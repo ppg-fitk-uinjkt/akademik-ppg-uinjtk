@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { UploadCloud, FileCheck2, Eye, X } from 'lucide-react';
+import { prefetchPreviewUrl } from '../shared/DrivePreviewModal';
 
 export default function FileDropzone({
   label,
@@ -108,6 +109,8 @@ export default function FileDropzone({
             {existingUrl && (
               <button
                 type="button"
+                onMouseEnter={() => prefetchPreviewUrl(existingUrl)}
+                onFocus={() => prefetchPreviewUrl(existingUrl)}
                 onClick={() => onPreviewExisting?.(existingUrl, label)}
                 className="inline-flex items-center gap-1.5 text-xs font-bold ppg-text-primary hover:underline underline-offset-4"
               >

@@ -5,7 +5,7 @@ import Card from '../../components/ui/Card';
 import Badge from '../../components/ui/Badge';
 import StatusBanner from '../../components/ui/StatusBanner';
 import PageTransition from '../../components/ui/PageTransition';
-import DrivePreviewModal from '../../components/shared/DrivePreviewModal';
+import DrivePreviewModal, { prefetchPreviewUrl } from '../../components/shared/DrivePreviewModal';
 
 export default function ProfilePage() {
   const { activePeserta } = useAuth();
@@ -38,6 +38,7 @@ export default function ProfilePage() {
                   href={activePeserta.linkBuktiStatus}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onMouseEnter={() => prefetchPreviewUrl(activePeserta.linkBuktiStatus)}
                   onClick={(e) => {
                     e.preventDefault();
                     setPreview({
@@ -88,6 +89,7 @@ export default function ProfilePage() {
                       href={activePeserta.linkBuktiStatus}
                       target="_blank"
                       rel="noopener noreferrer"
+                      onMouseEnter={() => prefetchPreviewUrl(activePeserta.linkBuktiStatus)}
                       onClick={(e) => {
                         e.preventDefault();
                         setPreview({

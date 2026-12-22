@@ -30,7 +30,7 @@ import StatusBanner from '../../components/ui/StatusBanner';
 import PaginationBar from '../../components/ui/PaginationBar';
 import PageTransition from '../../components/ui/PageTransition';
 import { FormField, Input, Select } from '../../components/ui/Input';
-import DrivePreviewModal from '../../components/shared/DrivePreviewModal';
+import DrivePreviewModal, { prefetchPreviewUrl } from '../../components/shared/DrivePreviewModal';
 import MasterAndPlottingModal from '../../components/shared/MasterAndPlottingModal';
 import LaporDiriSummary from '../modules/lapor-diri/LaporDiriSummary';
 
@@ -423,7 +423,8 @@ export default function AdminLaporDiriPage({ onNavigate, viewMode = 'monitoring'
                           <Button
                             variant="outline"
                             size="sm"
-                            onClick={() => setPreview({ open: true, url: p.laporDiri.ijazahS1, title: `Ijazah S1 - ${p.nama}` })}
+                            onMouseEnter={() => prefetchPreviewUrl(p.laporDiri.ijazahS1)}
+                            onClick={() => setPreview({ open: true, url: p.laporDiri.ijazahS1, title: `Ijazah S1 - ${p.nama}`, mode: 'auto' })}
                           >
                             Ijazah
                           </Button>
@@ -432,7 +433,8 @@ export default function AdminLaporDiriPage({ onNavigate, viewMode = 'monitoring'
                           <Button
                             variant="outline"
                             size="sm"
-                            onClick={() => setPreview({ open: true, url: p.laporDiri.ktp, title: `KTP - ${p.nama}` })}
+                            onMouseEnter={() => prefetchPreviewUrl(p.laporDiri.ktp)}
+                            onClick={() => setPreview({ open: true, url: p.laporDiri.ktp, title: `KTP - ${p.nama}`, mode: 'auto' })}
                           >
                             KTP
                           </Button>
@@ -441,7 +443,8 @@ export default function AdminLaporDiriPage({ onNavigate, viewMode = 'monitoring'
                           <Button
                             variant="outline"
                             size="sm"
-                            onClick={() => setPreview({ open: true, url: p.laporDiri.pasFoto, title: `Pas Foto - ${p.nama}` })}
+                            onMouseEnter={() => prefetchPreviewUrl(p.laporDiri.pasFoto)}
+                            onClick={() => setPreview({ open: true, url: p.laporDiri.pasFoto, title: `Pas Foto - ${p.nama}`, mode: 'image' })}
                           >
                             Foto
                           </Button>
@@ -520,9 +523,10 @@ export default function AdminLaporDiriPage({ onNavigate, viewMode = 'monitoring'
 
       <DrivePreviewModal
         open={preview.open}
-        onClose={() => setPreview({ open: false, url: '', title: '' })}
+        onClose={() => setPreview({ open: false, url: '', title: '', mode: 'auto' })}
         url={preview.url}
         title={preview.title}
+        mode={preview.mode || 'auto'}
       />
 
       <Modal

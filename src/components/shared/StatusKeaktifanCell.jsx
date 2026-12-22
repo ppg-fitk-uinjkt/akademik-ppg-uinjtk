@@ -1,6 +1,7 @@
 import React from 'react';
 import { ShieldAlert, ShieldCheck } from 'lucide-react';
 import Badge from '../ui/Badge';
+import { prefetchPreviewUrl } from './DrivePreviewModal';
 
 /**
  * Menampilkan status keaktifan peserta:
@@ -29,6 +30,8 @@ export default function StatusKeaktifanCell({ peserta, onPreviewBukti, showReaso
           href={peserta.linkBuktiStatus}
           target="_blank"
           rel="noopener noreferrer"
+          onMouseEnter={() => prefetchPreviewUrl(peserta.linkBuktiStatus)}
+          onFocus={() => prefetchPreviewUrl(peserta.linkBuktiStatus)}
           onClick={(e) => {
             if (onPreviewBukti) {
               e.preventDefault();

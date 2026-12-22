@@ -29,7 +29,7 @@ import Modal from '../../components/ui/Modal';
 import StatusBanner from '../../components/ui/StatusBanner';
 import PageTransition from '../../components/ui/PageTransition';
 import { FormField, Input, Select, Textarea } from '../../components/ui/Input';
-import DrivePreviewModal from '../../components/shared/DrivePreviewModal';
+import DrivePreviewModal, { prefetchPreviewUrl } from '../../components/shared/DrivePreviewModal';
 import StatusChangeModal from '../../components/shared/StatusChangeModal';
 import MasterAndPlottingModal from '../../components/shared/MasterAndPlottingModal';
 
@@ -641,6 +641,7 @@ export default function VerifikasiLaporDiriAdminPage() {
                   size="sm"
                   icon={Eye}
                   disabled={!selected.diplomaUrl}
+                  onMouseEnter={() => prefetchPreviewUrl(selected.diplomaUrl)}
                   onClick={() => setPreview({ open: true, url: selected.diplomaUrl, title: `Pop-up Ijazah S1 - ${selected.namaIjazah}` })}
                 >
                   Pop-up Ijazah S1

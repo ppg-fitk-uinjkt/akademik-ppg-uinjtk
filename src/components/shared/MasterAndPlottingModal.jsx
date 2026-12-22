@@ -27,7 +27,7 @@ import Button from '../ui/Button';
 import Badge from '../ui/Badge';
 import StatusBanner from '../ui/StatusBanner';
 import { Textarea } from '../ui/Input';
-import DrivePreviewModal from './DrivePreviewModal';
+import DrivePreviewModal, { prefetchPreviewUrl } from './DrivePreviewModal';
 
 const MODES = [
   { id: 'master', label: '1. DB Peserta' },
@@ -532,6 +532,7 @@ export default function MasterAndPlottingModal({
                                 size="sm"
                                 variant="outline"
                                 icon={Eye}
+                                onMouseEnter={() => prefetchPreviewUrl(lnk.url)}
                                 onClick={() =>
                                   setLinkPreview({
                                     open: true,

@@ -24,6 +24,7 @@ import StatusBanner from '../../../components/ui/StatusBanner';
 import FileDropzone from '../../../components/ui/FileDropzone';
 import SearchableSelect from '../../../components/ui/SearchableSelect';
 import { FormField, Input, Select } from '../../../components/ui/Input';
+import { prefetchPreviewUrl } from '../../../components/shared/DrivePreviewModal';
 
 const REQUIRED_UPLOADS = [
   'riwayatS1File',
@@ -1133,14 +1134,27 @@ export default function LaporDiriForm({
               label: 'Pakta Integritas',
               required: true,
               extraAction: bootstrap.settings?.templatePakta ? (
-                <a
-                  href={bootstrap.settings.templatePakta}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-xs font-bold ppg-text-primary hover:underline"
-                >
-                  Unduh Template <ExternalLink className="w-3 h-3" />
-                </a>
+                <div className="inline-flex items-center gap-2.5 flex-wrap">
+                  <button
+                    type="button"
+                    onMouseEnter={() => prefetchPreviewUrl(bootstrap.settings.templatePakta)}
+                    onFocus={() => prefetchPreviewUrl(bootstrap.settings.templatePakta)}
+                    onClick={() =>
+                      onPreviewFile?.(bootstrap.settings.templatePakta, 'Pratinjau Template Pakta Integritas', 'auto')
+                    }
+                    className="inline-flex items-center gap-1 text-xs font-bold ppg-text-primary hover:underline"
+                  >
+                    <Eye className="w-3 h-3" /> Pratinjau
+                  </button>
+                  <a
+                    href={bootstrap.settings.templatePakta}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-xs font-bold ppg-text-primary hover:underline"
+                  >
+                    Unduh Template <ExternalLink className="w-3 h-3" />
+                  </a>
+                </div>
               ) : null,
             },
             {
@@ -1152,6 +1166,8 @@ export default function LaporDiriForm({
               extraAction: bootstrap.settings?.contohFoto ? (
                 <button
                   type="button"
+                  onMouseEnter={() => prefetchPreviewUrl(bootstrap.settings.contohFoto)}
+                  onFocus={() => prefetchPreviewUrl(bootstrap.settings.contohFoto)}
                   onClick={() =>
                     onPreviewFile?.(bootstrap.settings.contohFoto, 'Contoh Pas Foto 4x6 Background Merah', 'image')
                   }

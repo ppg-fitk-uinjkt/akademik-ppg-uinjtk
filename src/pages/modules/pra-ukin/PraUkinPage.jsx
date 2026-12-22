@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   Edit3,
   ExternalLink,
+  Eye,
   Loader2,
   Lock,
   Video,
@@ -18,6 +19,7 @@ import Modal from '../../../components/ui/Modal';
 import StatusBanner from '../../../components/ui/StatusBanner';
 import PageTransition from '../../../components/ui/PageTransition';
 import ClosedServiceView from '../../../components/shared/ClosedServiceView';
+import DrivePreviewModal from '../../../components/shared/DrivePreviewModal';
 
 export default function PraUkinPage({ onBack }) {
   const { activePeserta, isBypassMode, devPreviewMode } = useAuth();
@@ -37,6 +39,7 @@ export default function PraUkinPage({ onBack }) {
   const [inputVideo, setInputVideo] = useState('');
   const [inputPerangkat, setInputPerangkat] = useState('');
   const [saving, setSaving] = useState(false);
+  const [preview, setPreview] = useState({ open: false, url: '', title: '' });
 
   const modConfig = (bootstrap.moduls || []).find((m) => m.moduleKey === 'pra-ukin');
 
@@ -136,11 +139,21 @@ export default function PraUkinPage({ onBack }) {
               <div className="p-4 rounded-xl bg-amber-50/60 border border-amber-200">
                 <span className="block text-xs font-bold text-slate-500 mb-2">Video UKIN</span>
                 {ukin.linkVideo ? (
-                  <a href={ukin.linkVideo} target="_blank" rel="noopener noreferrer">
-                    <Button variant="orange" size="sm" icon={ExternalLink}>
-                      Buka Link Video
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      icon={Eye}
+                      onClick={() => setPreview({ open: true, url: ukin.linkVideo, title: 'Pratinjau Folder Video UKIN' })}
+                    >
+                      Pratinjau
                     </Button>
-                  </a>
+                    <a href={ukin.linkVideo} target="_blank" rel="noopener noreferrer">
+                      <Button variant="orange" size="sm" icon={ExternalLink}>
+                        Buka Link
+                      </Button>
+                    </a>
+                  </div>
                 ) : (
                   <span className="text-xs font-bold text-red-600">Belum isi</span>
                 )}
@@ -148,11 +161,21 @@ export default function PraUkinPage({ onBack }) {
               <div className="p-4 rounded-xl bg-amber-50/60 border border-amber-200">
                 <span className="block text-xs font-bold text-slate-500 mb-2">Perangkat UKIN</span>
                 {ukin.linkPerangkat ? (
-                  <a href={ukin.linkPerangkat} target="_blank" rel="noopener noreferrer">
-                    <Button variant="orange" size="sm" icon={ExternalLink}>
-                      Buka Link Perangkat
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      icon={Eye}
+                      onClick={() => setPreview({ open: true, url: ukin.linkPerangkat, title: 'Pratinjau Folder Perangkat UKIN' })}
+                    >
+                      Pratinjau
                     </Button>
-                  </a>
+                    <a href={ukin.linkPerangkat} target="_blank" rel="noopener noreferrer">
+                      <Button variant="orange" size="sm" icon={ExternalLink}>
+                        Buka Link
+                      </Button>
+                    </a>
+                  </div>
                 ) : (
                   <span className="text-xs font-bold text-red-600">Belum isi</span>
                 )}
@@ -254,6 +277,12 @@ export default function PraUkinPage({ onBack }) {
           </div>
         </div>
       </Modal>
+      <DrivePreviewModal
+        open={preview.open}
+        onClose={() => setPreview({ open: false, url: '', title: '' })}
+        url={preview.url}
+        title={preview.title}
+      />
     </PageTransition>
   );
 }

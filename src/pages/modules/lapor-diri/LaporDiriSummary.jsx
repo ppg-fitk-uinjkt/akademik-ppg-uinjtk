@@ -2,6 +2,7 @@ import React from 'react';
 import { Eye, Edit3, ArrowLeft } from 'lucide-react';
 import Button from '../../../components/ui/Button';
 import Card from '../../../components/ui/Card';
+import { prefetchPreviewUrl } from '../../../components/shared/DrivePreviewModal';
 
 const formatDateId = (val) => {
   if (!val) return '';
@@ -35,6 +36,8 @@ export default function LaporDiriSummary({ data, onRequestEdit, onBack, onPrevie
                 {item.fileUrl && (
                   <button
                     type="button"
+                    onMouseEnter={() => prefetchPreviewUrl(item.fileUrl)}
+                    onFocus={() => prefetchPreviewUrl(item.fileUrl)}
                     onClick={() => onPreviewFile?.(item.fileUrl, item.label)}
                     className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg border border-emerald-600 bg-emerald-50 text-emerald-700 hover:bg-emerald-600 hover:text-white text-xs font-bold transition"
                   >
