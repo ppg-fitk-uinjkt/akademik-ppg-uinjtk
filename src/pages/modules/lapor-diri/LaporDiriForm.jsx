@@ -287,8 +287,12 @@ export default function LaporDiriForm({
       return;
     }
 
+    const ijazahName = String(form.namaIjazahS1 || '').trim().toUpperCase();
     const prepared = {
       ...form,
+      noAkun: peserta?.noAkun || form.noPeserta || '',
+      noPeserta: peserta?.noAkun || form.noPeserta || '',
+      namaLengkap: peserta?.nama || form.namaLengkap || ijazahName,
       recommendedBidang: '',
       autoLinearityStatus: liveLinearity.status,
       npk: padZeros(form.npk, 13),
@@ -298,7 +302,7 @@ export default function LaporDiriForm({
       dom_rw: padRtRw(form.dom_rw),
       sat_rt: padRtRw(form.sat_rt),
       sat_rw: padRtRw(form.sat_rw),
-      namaIjazahS1: String(form.namaIjazahS1 || '').trim().toUpperCase(),
+      namaIjazahS1: ijazahName,
       tempatlahir: String(form.tempatlahir || '').trim().toUpperCase(),
       namaAyah: String(form.namaAyah || '').trim().toUpperCase(),
       namaIbu: String(form.namaIbu || '').trim().toUpperCase(),
@@ -306,7 +310,7 @@ export default function LaporDiriForm({
     };
 
     const mustFill = [
-      ['namaIjazahS1', 'Nama Sesuai Ijazah S1'],
+      ['namaIjazahS1', 'Nama Lengkap (Sesuai Ijazah S1/S2)'],
       ['tempatlahir', 'Tempat Lahir'],
       ['tanggallahir', 'Tanggal Lahir'],
       ['disabilitas', 'Disabilitas'],
@@ -443,12 +447,9 @@ export default function LaporDiriForm({
 
       <form onSubmit={validateAndSubmit} noValidate>
         <SectionHeader>A. IDENTITAS DIRI</SectionHeader>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <FormField label="Nama Lengkap (Otomatis)">
-            <Input value={form.namaLengkap} readOnly className="bg-slate-100 font-bold" />
-          </FormField>
+        <div className="grid grid-cols-1 gap-4">
           <FormField
-            label="Nama Sesuai Ijazah S1"
+            label="Nama Lengkap (Sesuai Ijazah S1/S2)"
             required
             hint="TANPA GELAR, DAN DILARANG MENCANTUMKAN GELAR HAJI (H ATAU HJ) — OTOMATIS KAPITAL"
           >

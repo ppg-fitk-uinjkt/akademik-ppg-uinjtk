@@ -27,7 +27,7 @@ export default function ProfilePage() {
 
   return (
     <PageTransition className="space-y-5">
-      {isNonAktif ? (
+      {isNonAktif && (
         <StatusBanner
           tone="danger"
           title={
@@ -63,10 +63,6 @@ export default function ProfilePage() {
           {activePeserta.statusUpdatedBy && (
             <p className="text-xs opacity-80 mt-1">Diperbarui oleh: {activePeserta.statusUpdatedBy}</p>
           )}
-        </StatusBanner>
-      ) : (
-        <StatusBanner tone="success" title="Status Kepesertaan: AKTIF — Akses SSO Penuh">
-          Anda terdaftar aktif pada portal SSO peserta dan dapat mengakses seluruh menu layanan yang dibuka.
         </StatusBanner>
       )}
 

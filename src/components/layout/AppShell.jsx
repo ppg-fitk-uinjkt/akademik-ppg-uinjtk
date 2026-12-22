@@ -192,7 +192,7 @@ export default function AppShell({ activeRoute, onNavigate, children }) {
               }`}
             >
               <User className="w-4 h-4 shrink-0" />
-              <span className="truncate">Profil Saya (SSO)</span>
+              <span className="truncate">Profil Saya</span>
             </button>
 
             <div className="my-2 border-t border-white/15" />

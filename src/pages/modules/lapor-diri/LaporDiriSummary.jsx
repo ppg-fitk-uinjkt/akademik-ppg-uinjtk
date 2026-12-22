@@ -65,8 +65,8 @@ export default function LaporDiriSummary({ data, onRequestEdit, onBack, onPrevie
       <Section
         title="A. IDENTITAS DIRI"
         items={[
-          { label: 'Nama Lengkap', value: d.namaLengkap },
-          { label: 'Nama Sesuai Ijazah S1', value: d.namaIjazahS1 },
+          { label: 'Nomor Akun', value: d.noAkun || d.noPeserta },
+          { label: 'Nama Lengkap (Sesuai Ijazah S1/S2)', value: d.namaIjazahS1 },
           { label: 'Tempat Lahir', value: d.tempatlahir },
           { label: 'Tanggal Lahir', value: formatDateId(d.tanggallahir) },
           { label: 'NPK', value: d.npk },

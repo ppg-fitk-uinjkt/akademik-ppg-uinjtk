@@ -95,6 +95,7 @@ function getExistingLaporDataByAkun_(noPeserta) {
   const inferredJenisPt = String(rowData[68] || '').trim() || (/\b(uin|iain|stain|ptki|ptkin|iai|stai|stais|institut agama|sekolah tinggi agama)\b/i.test(s1UnivVal) ? 'PTKI' : 'Umum');
 
   return {
+    noAkun: cleanNoPeserta_(rowData[1]),
     namaLengkap: rowData[2],
     namaIjazahS1: rowData[3],
     tempatlahir: rowData[4],

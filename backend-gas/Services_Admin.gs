@@ -101,6 +101,7 @@ function handleGetMonitoring_(session, payload) {
       const s1ProdiVal = String(r[48] || '');
       const obj = {
         filled: true,
+        noAkun: cleanNoPeserta_(r[1]),
         revisiStatus: Number(r[COL_LAPOR_STATUS_REVISI] || 0),
         jenjangPendidikan: String(r[67] || '').trim() || (/\b(d4|d-iv|div)\b/i.test(s1ProdiVal) ? 'D4' : 'S1'),
         jenisPt: String(r[68] || '').trim() || (/\b(uin|iain|stain|ptki|ptkin|iai|stai|stais|institut agama|sekolah tinggi agama)\b/i.test(s1UnivVal) ? 'PTKI' : 'Umum'),
