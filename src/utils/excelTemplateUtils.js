@@ -1079,6 +1079,8 @@ export async function downloadStatusPesertaTemplateXlsx(pesertaList = [], includ
   );
   return rows.length;
 }
+
+export function mapRowsToLaporDiriImport(parsedRows) {
   return parsedRows
     .map((r) => {
       const noAkun = readLaporCell(r, 1, ['nomor akun', 'no akun', 'no_akun', 'akun']);
