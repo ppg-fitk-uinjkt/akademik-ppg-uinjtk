@@ -233,81 +233,115 @@ function handleImportPesertaBatch_(session, payload) {
   if (!rows.length) return { ok: false, message: 'Tidak ada baris peserta untuk diimpor.' };
 
   const lock = LockService.getScriptLock();
-  lock.waitLock(20000);
+  lock.waitLock(30000);
   try {
     const ss = getMasterSpreadsheet_();
     const pSheet = ss.getSheetByName(SHEETS.PESERTA);
+    const COLS = 32;
+    const lastRow = pSheet.getLastRow();
+    const pMatrix = lastRow >= 2
+      ? pSheet.getRange(2, 1, lastRow - 1, Math.max(pSheet.getLastColumn(), COLS)).getValues().map(function(r) { return padMatrixRow_(r, COLS); })
+      : [];
+    const indexMap = {};
+    for (let i = 0; i < pMatrix.length; i++) {
+      const k = normalizeNoPeserta_(pMatrix[i][1]);
+      if (k) indexMap[k] = i;
+    }
+
+    const newRows = [];
     let inserted = 0;
     let updated = 0;
+    let nextSeq = pMatrix.length + 1;
 
-    rows.forEach(function(item) {
+    for (let idx = 0; idx < rows.length; idx++) {
+      const item = rows[idx];
       const akun = cleanNoPeserta_(item.noAkun || '');
-      if (!akun || !item.nama) return;
-      const existingIdx = findUniqueNoPesertaRow_(pSheet, akun);
+      const norm = normalizeNoPeserta_(akun);
+      if (!norm || !item.nama) continue;
+
       const nonAktifPerm = String(item.nonAktifPermanen || '').toLowerCase() === 'ya';
       const statusAktif = nonAktifPerm ? 'Non-Aktif' : (item.statusAktif || 'Aktif');
-      if (existingIdx !== -1) {
-        pSheet.getRange(existingIdx, 3, 1, 12).setValues([[
-          "'" + (item.nim || ''),
-          safeSheetText_(item.nama),
-          safeSheetText_(item.kategoriPeserta || ''),
-          safeSheetText_(item.jk || 'Laki-laki'),
-          safeSheetText_(item.instansi || ''),
-          safeSheetText_(item.mapel || ''),
-          safeSheetText_(item.namaIjazah || ''),
-          safeSheetText_(item.namaIbu || ''),
-          safeSheetText_(item.email || ''),
-          "'" + (item.telp || ''),
-          "'" + (item.npkNuptk || ''),
-          "'" + (item.nik || ''),
-        ]]);
+      const existingIdx = indexMap[norm];
+
+      if (existingIdx !== undefined) {
+        const target = pMatrix[existingIdx];
+        target[2] = "'" + (item.nim || target[2] || '-');
+        target[3] = safeSheetText_(item.nama);
+        target[4] = safeSheetText_(item.kategoriPeserta || target[4] || '');
+        target[5] = safeSheetText_(item.jk || target[5] || 'Laki-laki');
+        target[6] = safeSheetText_(item.instansi || target[6] || '');
+        target[7] = safeSheetText_(item.mapel || target[7] || '');
+        target[8] = safeSheetText_(item.namaIjazah || target[8] || '');
+        target[9] = safeSheetText_(item.namaIbu || target[9] || '');
+        target[10] = safeSheetText_(item.email || target[10] || '');
+        target[11] = "'" + cleanNoPeserta_(item.telp || target[11] || '');
+        target[12] = "'" + cleanNoPeserta_(item.npkNuptk || target[12] || '');
+        target[13] = "'" + cleanNoPeserta_(item.nik || target[13] || akun);
+        if (item.tempatLahir) target[17] = safeSheetText_(item.tempatLahir);
+        if (item.tanggalLahir) target[18] = safeSheetText_(item.tanggalLahir);
+        if (item.kelas !== undefined && item.kelas !== '') target[19] = safeSheetText_(item.kelas);
+        if (nonAktifPerm) {
+          target[20] = 'Non-Aktif';
+          target[21] = 'Non-Aktif Permanen dari Master Import';
+        }
         updated++;
       } else {
-        const nextNo = pSheet.getLastRow();
-        pSheet.appendRow([
-          item.no || nextNo,
-          "'" + akun,
-          "'" + (item.nim || ''),
-          safeSheetText_(item.nama),
-          safeSheetText_(item.kategoriPeserta || 'PPG Daljab 2026'),
-          safeSheetText_(item.jk || 'Laki-laki'),
-          safeSheetText_(item.instansi || ''),
-          safeSheetText_(item.mapel || ''),
-          safeSheetText_(item.namaIjazah || ''),
-          safeSheetText_(item.namaIbu || ''),
-          safeSheetText_(item.email || ''),
-          "'" + (item.telp || ''),
-          "'" + (item.npkNuptk || ''),
-          "'" + (item.nik || ''),
-          safeSheetText_(item.nip || ''),
-          safeSheetText_(item.statusPegawai || ''),
-          safeSheetText_(item.golongan || ''),
-          safeSheetText_(item.tempatLahir || ''),
-          safeSheetText_(item.tanggalLahir || ''),
-          safeSheetText_(item.kelas || ''),
-          statusAktif,
-          nonAktifPerm ? 'Non-Aktif Permanen dari Master Import' : 'Import Master Excel 35 Kolom',
-          '',
-          new Date(),
-          session.nama,
-          safeSheetText_(item.waliKelas || ''),
-          "'" + (item.waWaliKelas || ''),
-          safeSheetText_(item.linkGrupWa || ''),
-          ''
-        ]);
+        const row = padMatrixRow_([], COLS);
+        row[0] = item.no || nextSeq;
+        row[1] = "'" + akun;
+        row[2] = "'" + (item.nim || '-');
+        row[3] = safeSheetText_(item.nama);
+        row[4] = safeSheetText_(item.kategoriPeserta || 'PPG Daljab 2026');
+        row[5] = safeSheetText_(item.jk || 'Laki-laki');
+        row[6] = safeSheetText_(item.instansi || '');
+        row[7] = safeSheetText_(item.mapel || '');
+        row[8] = safeSheetText_(item.namaIjazah || '');
+        row[9] = safeSheetText_(item.namaIbu || '');
+        row[10] = safeSheetText_(item.email || '');
+        row[11] = "'" + cleanNoPeserta_(item.telp || '');
+        row[12] = "'" + cleanNoPeserta_(item.npkNuptk || '');
+        row[13] = "'" + cleanNoPeserta_(item.nik || akun);
+        row[14] = safeSheetText_(item.nip || '');
+        row[15] = safeSheetText_(item.statusPegawai || '');
+        row[16] = safeSheetText_(item.golongan || '');
+        row[17] = safeSheetText_(item.tempatLahir || '');
+        row[18] = safeSheetText_(item.tanggalLahir || '');
+        row[19] = safeSheetText_(item.kelas || '');
+        row[20] = statusAktif;
+        row[21] = nonAktifPerm ? 'Non-Aktif Permanen dari Master Import' : 'Import Master Excel';
+        row[22] = '';
+        row[23] = new Date();
+        row[24] = session.nama;
+        row[25] = safeSheetText_(item.waliKelas || '');
+        row[26] = "'" + cleanNoPeserta_(item.waWaliKelas || '');
+        row[27] = safeSheetText_(item.linkGrupWa || '');
+        indexMap[norm] = pMatrix.length + newRows.length;
+        newRows.push(row);
+        nextSeq++;
         inserted++;
       }
-    });
+    }
 
-    appendAuditLog_({
-      actorRole: session.role,
-      actorId: session.userId,
-      actorName: session.nama,
-      targetSheet: SHEETS.PESERTA,
-      actionType: 'MASTER_IMPORT',
-      summary: 'Import Batch Template Master Peserta: ' + inserted + ' baru, ' + updated + ' diperbarui',
-      afterData: { inserted: inserted, updated: updated },
-    });
+    if (updated > 0 && pMatrix.length > 0) {
+      pSheet.getRange(2, 1, pMatrix.length, COLS).setValues(pMatrix);
+    }
+    if (newRows.length > 0) {
+      pSheet.getRange(2 + pMatrix.length, 1, newRows.length, COLS).setValues(newRows);
+    }
+
+    if (!payload.isChunk || payload.isFinalChunk) {
+      appendAuditLog_({
+        actorRole: session.role,
+        actorId: session.userId,
+        actorName: session.nama,
+        targetSheet: SHEETS.PESERTA,
+        actionType: 'MASTER_IMPORT',
+        summary: 'Import Batch Template Master Peserta: ' + inserted + ' baru, ' + updated + ' diperbarui' + (payload.totalRows ? ' (Total ' + payload.totalRows + ' baris)' : ''),
+        afterData: { inserted: inserted, updated: updated },
+      });
+    } else {
+      bumpDataVersion_();
+    }
 
     return { ok: true, data: { inserted: inserted, updated: updated } };
   } finally {
@@ -321,42 +355,63 @@ function handleImportPlottingBatch_(session, payload) {
   if (!rows.length) return { ok: false, message: 'Tidak ada data plotting yang diunggah.' };
 
   const lock = LockService.getScriptLock();
-  lock.waitLock(20000);
+  lock.waitLock(30000);
   try {
     const ss = getMasterSpreadsheet_();
     const pSheet = ss.getSheetByName(SHEETS.PESERTA);
+    const lastRow = pSheet.getLastRow();
+    if (lastRow < 2) return { ok: true, data: { updated: 0, skippedNonAktif: 0 } };
+
+    const COLS = 32;
+    const pMatrix = pSheet.getRange(2, 1, lastRow - 1, Math.max(pSheet.getLastColumn(), COLS)).getValues().map(function(r) { return padMatrixRow_(r, COLS); });
+    const indexMap = {};
+    for (let i = 0; i < pMatrix.length; i++) {
+      const k = normalizeNoPeserta_(pMatrix[i][1]);
+      if (k) indexMap[k] = i;
+    }
+
     let updated = 0;
     let skippedNonAktif = 0;
 
-    rows.forEach(function(item) {
-      const akun = cleanNoPeserta_(item.noAkun || '');
-      if (!akun) return;
-      const idx = findUniqueNoPesertaRow_(pSheet, akun);
-      if (idx === -1) return;
-      const statusAktif = String(pSheet.getRange(idx, 21).getValue() || 'Aktif').toLowerCase();
+    for (let idx = 0; idx < rows.length; idx++) {
+      const item = rows[idx];
+      const norm = normalizeNoPeserta_(item.noAkun || '');
+      if (!norm) continue;
+      const rowPos = indexMap[norm];
+      if (rowPos === undefined) continue;
+      const target = pMatrix[rowPos];
+      const statusAktif = String(target[20] || 'Aktif').toLowerCase();
       if (statusAktif === 'non-aktif') {
         skippedNonAktif++;
-        return; // Hanya peserta Aktif yang diizinkan diplot
+        continue;
       }
-      if (item.kelas !== undefined) pSheet.getRange(idx, 20).setValue(safeSheetText_(item.kelas));
-      if (item.waliKelas !== undefined) pSheet.getRange(idx, 26).setValue(safeSheetText_(item.waliKelas));
-      if (item.waWaliKelas !== undefined) pSheet.getRange(idx, 27).setValue("'" + cleanNoPeserta_(item.waWaliKelas));
-      if (item.linkGrupWa !== undefined) pSheet.getRange(idx, 28).setValue(safeSheetText_(item.linkGrupWa));
-      if (item.verifikatorLinieritas !== undefined) pSheet.getRange(idx, 30).setValue(safeSheetText_(item.verifikatorLinieritas));
-      if (item.verifikatorUkin !== undefined) pSheet.getRange(idx, 31).setValue(safeSheetText_(item.verifikatorUkin));
-      if (item.verifikatorRpl !== undefined) pSheet.getRange(idx, 32).setValue(safeSheetText_(item.verifikatorRpl));
+      if (item.kelas !== undefined) target[19] = safeSheetText_(item.kelas);
+      if (item.waliKelas !== undefined) target[25] = safeSheetText_(item.waliKelas);
+      if (item.waWaliKelas !== undefined) target[26] = "'" + cleanNoPeserta_(item.waWaliKelas);
+      if (item.linkGrupWa !== undefined) target[27] = safeSheetText_(item.linkGrupWa);
+      if (item.verifikatorLinieritas !== undefined) target[29] = safeSheetText_(item.verifikatorLinieritas);
+      if (item.verifikatorUkin !== undefined) target[30] = safeSheetText_(item.verifikatorUkin);
+      if (item.verifikatorRpl !== undefined) target[31] = safeSheetText_(item.verifikatorRpl);
       updated++;
-    });
+    }
 
-    appendAuditLog_({
-      actorRole: session.role,
-      actorId: session.userId,
-      actorName: session.nama,
-      targetSheet: SHEETS.PESERTA,
-      actionType: 'PLOTTING_BATCH',
-      summary: 'Import Plotting Batch (Aktif only): ' + updated + ' diperbarui, ' + skippedNonAktif + ' Non-Aktif dilewati',
-      afterData: { updated: updated, skippedNonAktif: skippedNonAktif },
-    });
+    if (updated > 0) {
+      pSheet.getRange(2, 1, pMatrix.length, COLS).setValues(pMatrix);
+    }
+
+    if (!payload.isChunk || payload.isFinalChunk) {
+      appendAuditLog_({
+        actorRole: session.role,
+        actorId: session.userId,
+        actorName: session.nama,
+        targetSheet: SHEETS.PESERTA,
+        actionType: 'PLOTTING_BATCH',
+        summary: 'Import Plotting Batch (Aktif only): ' + updated + ' diperbarui, ' + skippedNonAktif + ' Non-Aktif dilewati' + (payload.totalRows ? ' (Total ' + payload.totalRows + ' baris)' : ''),
+        afterData: { updated: updated, skippedNonAktif: skippedNonAktif },
+      });
+    } else {
+      bumpDataVersion_();
+    }
 
     return { ok: true, data: { updated: updated, skippedNonAktif: skippedNonAktif } };
   } finally {

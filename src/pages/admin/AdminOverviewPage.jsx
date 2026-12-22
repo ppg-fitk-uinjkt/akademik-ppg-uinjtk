@@ -13,6 +13,7 @@ import {
   Sliders,
 } from 'lucide-react';
 import { callApi } from '../../services/apiClient';
+import { useMonitoringData } from '../../services/monitoringStore';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import Card from '../../components/ui/Card';
@@ -29,27 +30,12 @@ export default function AdminOverviewPage({ onNavigate }) {
   const { enterBypassPreview } = useAuth();
   const { showToast } = useToast();
 
-  const [loading, setLoading] = useState(true);
-  const [data, setData] = useState({ peserta: [], moduls: [] });
+  const { data, loading, forceRefresh: loadMonitoring } = useMonitoringData();
   const [kelasFilter, setKelasFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [statusModalTarget, setStatusModalTarget] = useState(null);
   const [verifModalTarget, setVerifModalTarget] = useState(null);
   const [preview, setPreview] = useState({ open: false, url: '', title: '' });
-
-  const loadMonitoring = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await callApi('admin.getMonitoring');
-      if (res?.ok && res.data) setData(res.data);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    loadMonitoring();
-  }, [loadMonitoring]);
 
   const kelasList = useMemo(() => {
     const set = new Set((data.peserta || []).map((p) => p.kelas).filter(Boolean));

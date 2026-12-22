@@ -191,6 +191,7 @@ function readDb() {
 }
 
 function writeDb(db) {
+  db.__version = String(Date.now());
   localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
 }
 
@@ -571,6 +572,10 @@ export async function mockCall(action, payload = {}, token = '') {
     if (session.role !== 'admin' && session.role !== 'wali_kelas' && !hasPermission(session, 'lihat_monitoring')) {
       return { ok: false, message: 'Akses ditolak.' };
     }
+    const currentVersion = String(db.__version || '1');
+    if (payload?.knownVersion && String(payload.knownVersion) === currentVersion) {
+      return { ok: true, data: { unchanged: true, version: currentVersion } };
+    }
     const list = db.peserta
       .filter((p) => {
         if (session.role === 'admin') return true;
@@ -636,6 +641,8 @@ export async function mockCall(action, payload = {}, token = '') {
     return {
       ok: true,
       data: {
+        unchanged: false,
+        version: currentVersion,
         peserta: list,
         moduls: [...db.moduls].sort((a, b) => a.urutan - b.urutan),
         settings: db.settings,

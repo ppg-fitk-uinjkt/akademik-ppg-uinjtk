@@ -18,6 +18,7 @@ import {
   Users,
 } from 'lucide-react';
 import { callApi } from '../../services/apiClient';
+import { fetchMonitoring } from '../../services/monitoringStore';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { DEFAULT_LINEARITY_MASTER } from '../../utils/linearityEngine';
@@ -62,20 +63,20 @@ export default function VerifikasiLaporDiriAdminPage() {
   const [newProdiLine, setNewProdiLine] = useState('');
   const [savingMaster, setSavingMaster] = useState(false);
 
-  const loadRecords = useCallback(async () => {
-    setLoading(true);
+  const loadRecords = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
     try {
-      const [res, monRes, linRes] = await Promise.all([
+      const [res, monData, linRes] = await Promise.all([
         callApi('verifikasi.list'),
-        role === 'admin' ? callApi('admin.getMonitoring') : Promise.resolve(null),
+        role === 'admin' ? fetchMonitoring({ force: false }) : Promise.resolve(null),
         callApi('linieritas.getMaster'),
       ]);
       if (res?.ok && res.data?.records) setRecords(res.data.records);
-      if (monRes?.ok && monRes.data) {
-        if (monRes.data.staff) setStaff(monRes.data.staff);
-        if (monRes.data.peserta) {
+      if (monData) {
+        if (monData.staff) setStaff(monData.staff);
+        if (monData.peserta) {
           const map = {};
-          monRes.data.peserta.forEach((p) => {
+          monData.peserta.forEach((p) => {
             map[p.noAkun] = p;
           });
           setPesertaMap(map);
@@ -85,9 +86,9 @@ export default function VerifikasiLaporDiriAdminPage() {
         setMasterData(linRes.data);
       }
     } catch (err) {
-      showToast('error', err?.message || 'Gagal memuat daftar verifikasi.');
+      if (!silent) showToast('error', err?.message || 'Gagal memuat daftar verifikasi.');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [role, showToast]);
 
@@ -116,6 +117,12 @@ export default function VerifikasiLaporDiriAdminPage() {
 
   useEffect(() => {
     loadRecords();
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        loadRecords({ silent: true });
+      }
+    }, 30000);
+    return () => clearInterval(timer);
   }, [loadRecords]);
 
   const studyOptions = useMemo(

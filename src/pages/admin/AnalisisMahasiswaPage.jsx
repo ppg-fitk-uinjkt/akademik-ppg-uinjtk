@@ -13,6 +13,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { callApi } from '../../services/apiClient';
+import { useMonitoringData } from '../../services/monitoringStore';
 import { useToast } from '../../context/ToastContext';
 import { loadPptxGen } from '../../utils/externalLibs';
 import Card from '../../components/ui/Card';
@@ -104,7 +105,8 @@ export default function AnalisisMahasiswaPage() {
   const [filters, setFilters] = useState({ mapel: '', dana: '', prov: '', kab: '', laporStatus: '', statusAktif: '' });
   const [sortState, setSortState] = useState({ prov: 'count', kab: 'count' });
   const [exploreCol, setExploreCol] = useState('');
-  const [loadingPortal, setLoadingPortal] = useState(false);
+  const { peserta, refreshing: loadingPortal, forceRefresh: forceRefreshMonitoring } = useMonitoringData();
+  const [verRecords, setVerRecords] = useState([]);
   const [exportingPpt, setExportingPpt] = useState(false);
 
   const resolveHeader = useCallback(
@@ -162,16 +164,28 @@ export default function AnalisisMahasiswaPage() {
     setExploreCol(safeCols.includes('Status Lapor Diri') ? 'Status Lapor Diri' : safeCols.includes('Mapel') ? 'Mapel' : safeCols[0] || '');
   }, []);
 
-  const loadPortalData = useCallback(async () => {
-    setLoadingPortal(true);
+  const loadVerRecords = useCallback(async () => {
     try {
-      const [monRes, verRes] = await Promise.all([
-        callApi('admin.getMonitoring'),
-        callApi('verifikasi.list'),
-      ]);
-      const list = monRes?.ok ? (monRes.data?.peserta || []) : [];
+      const verRes = await callApi('verifikasi.list');
+      setVerRecords(verRes?.ok ? (verRes.data?.records || []) : []);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const loadPortalData = useCallback(async () => {
+    await Promise.all([forceRefreshMonitoring(), loadVerRecords()]);
+  }, [forceRefreshMonitoring, loadVerRecords]);
+
+  useEffect(() => {
+    loadVerRecords();
+  }, [loadVerRecords, peserta]);
+
+  useEffect(() => {
+    try {
+      const list = peserta || [];
       const verMap = new Map();
-      (verRes?.ok ? verRes.data?.records || [] : []).forEach((v) => {
+      verRecords.forEach((v) => {
         verMap.set(String(v.noAkun || '').trim(), v);
       });
 
@@ -217,14 +231,8 @@ export default function AnalisisMahasiswaPage() {
       });
     } catch (err) {
       showToast('error', err?.message || 'Gagal menyinkronkan data analisis.');
-    } finally {
-      setLoadingPortal(false);
     }
-  }, [ingestDataset, showToast]);
-
-  useEffect(() => {
-    loadPortalData();
-  }, [loadPortalData]);
+  }, [peserta, verRecords, ingestDataset, showToast]);
 
   const getFilterMap = (except = null) => {
     const out = {};

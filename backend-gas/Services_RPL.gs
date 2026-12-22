@@ -309,49 +309,97 @@ function handleImportRplBatch_(session, payload) {
   const rows = Array.isArray(payload.rows) ? payload.rows : [];
   if (!rows.length) return { ok: false, message: 'Tidak ada baris RPL.' };
   const lock = LockService.getScriptLock();
-  lock.waitLock(20000);
+  lock.waitLock(30000);
   try {
     const ss = getMasterSpreadsheet_();
     const rSheet = ensureSheet_(ss, SHEETS.RPL, [
       'Timestamp', 'No_Peserta', 'Nama_Lengkap', 'Pedagogik', 'Perangkat',
       'Profesional', 'Administrasi', 'Inovasi', 'Status_Revisi', 'Verif_Status', 'Catatan_Verifikator'
     ]);
-    let updated = 0;
-    rows.forEach(function(item) {
+    const R_COLS = 11;
+    const rLast = rSheet.getLastRow();
+    const rMatrix = rLast >= 2
+      ? rSheet.getRange(2, 1, rLast - 1, Math.max(rSheet.getLastColumn(), R_COLS)).getValues().map(function(r) { return padMatrixRow_(r, R_COLS); })
+      : [];
+    const rMap = {};
+    for (let i = 0; i < rMatrix.length; i++) {
+      const k = normalizeNoPeserta_(rMatrix[i][1]);
+      if (k) rMap[k] = i;
+    }
+
+    const pSheet = ss.getSheetByName(SHEETS.PESERTA);
+    const P_COLS = 32;
+    const pLast = pSheet ? pSheet.getLastRow() : 0;
+    const pMatrix = pSheet && pLast >= 2
+      ? pSheet.getRange(2, 1, pLast - 1, Math.max(pSheet.getLastColumn(), P_COLS)).getValues().map(function(r) { return padMatrixRow_(r, P_COLS); })
+      : [];
+    const pMap = {};
+    for (let i = 0; i < pMatrix.length; i++) {
+      const k = normalizeNoPeserta_(pMatrix[i][1]);
+      if (k) pMap[k] = i;
+    }
+
+    const newRRows = [];
+    let updatedExisting = 0;
+    let pUpdated = 0;
+    let total = 0;
+    const now = new Date();
+
+    for (let idx = 0; idx < rows.length; idx++) {
+      const item = rows[idx];
       const noAkun = cleanNoPeserta_(item.noAkun || '');
-      if (!noAkun) return;
-      const idx = findUniqueNoPesertaRow_(rSheet, noAkun);
-      if (idx !== -1) {
-        rSheet.getRange(idx, 4, 1, 5).setValues([[
-          safeSheetText_(item.pedagogik || ''),
-          safeSheetText_(item.perangkat || ''),
-          safeSheetText_(item.profesional || ''),
-          safeSheetText_(item.administrasi || ''),
-          safeSheetText_(item.inovasi || ''),
-        ]]);
+      const norm = normalizeNoPeserta_(noAkun);
+      if (!norm) continue;
+
+      const rPos = rMap[norm];
+      if (rPos !== undefined) {
+        const target = rMatrix[rPos];
+        if (item.pedagogik) target[3] = safeSheetText_(item.pedagogik);
+        if (item.perangkat) target[4] = safeSheetText_(item.perangkat);
+        if (item.profesional) target[5] = safeSheetText_(item.profesional);
+        if (item.administrasi) target[6] = safeSheetText_(item.administrasi);
+        if (item.inovasi) target[7] = safeSheetText_(item.inovasi);
+        updatedExisting++;
       } else {
-        rSheet.appendRow([
-          new Date(), "'" + noAkun, safeSheetText_(item.nama || ''),
+        rMap[norm] = rMatrix.length + newRRows.length;
+        newRRows.push([
+          now, "'" + noAkun, safeSheetText_(item.nama || ''),
           safeSheetText_(item.pedagogik || ''), safeSheetText_(item.perangkat || ''),
           safeSheetText_(item.profesional || ''), safeSheetText_(item.administrasi || ''),
           safeSheetText_(item.inovasi || ''), 0, 'Menunggu Penilaian', ''
         ]);
       }
-      if (item.verifikatorRpl !== undefined) {
-        const pSheet = ss.getSheetByName(SHEETS.PESERTA);
-        const pIdx = findUniqueNoPesertaRow_(pSheet, noAkun);
-        if (pIdx !== -1 && String(pSheet.getRange(pIdx, 21).getValue() || 'Aktif').toLowerCase() !== 'non-aktif') {
-          pSheet.getRange(pIdx, 32).setValue(safeSheetText_(item.verifikatorRpl));
+
+      if (item.verifikatorRpl !== undefined && pMap[norm] !== undefined) {
+        const pt = pMatrix[pMap[norm]];
+        if (String(pt[20] || 'Aktif').toLowerCase() !== 'non-aktif') {
+          pt[31] = safeSheetText_(item.verifikatorRpl);
+          pUpdated++;
         }
       }
-      updated++;
-    });
-    appendAuditLog_({
-      actorRole: session.role, actorId: session.userId, actorName: session.nama,
-      targetSheet: SHEETS.RPL, actionType: 'RPL_IMPORT',
-      summary: 'Import Batch Data RPL (' + updated + ' peserta)',
-    });
-    return { ok: true, data: { updated: updated } };
+      total++;
+    }
+
+    if (updatedExisting > 0 && rMatrix.length > 0) {
+      rSheet.getRange(2, 1, rMatrix.length, R_COLS).setValues(rMatrix);
+    }
+    if (newRRows.length > 0) {
+      rSheet.getRange(2 + rMatrix.length, 1, newRRows.length, R_COLS).setValues(newRRows);
+    }
+    if (pUpdated > 0 && pMatrix.length > 0 && pSheet) {
+      pSheet.getRange(2, 1, pMatrix.length, P_COLS).setValues(pMatrix);
+    }
+
+    if (!payload.isChunk || payload.isFinalChunk) {
+      appendAuditLog_({
+        actorRole: session.role, actorId: session.userId, actorName: session.nama,
+        targetSheet: SHEETS.RPL, actionType: 'RPL_IMPORT',
+        summary: 'Import Batch Data RPL (' + total + ' peserta diproses' + (payload.totalRows ? ' dari ' + payload.totalRows : '') + ')',
+      });
+    } else {
+      bumpDataVersion_();
+    }
+    return { ok: true, data: { updated: total } };
   } finally {
     lock.releaseLock();
   }

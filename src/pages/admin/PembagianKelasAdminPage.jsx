@@ -11,10 +11,12 @@ import {
   XCircle,
 } from 'lucide-react';
 import { callApi } from '../../services/apiClient';
+import { useMonitoringData } from '../../services/monitoringStore';
 import { useToast } from '../../context/ToastContext';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import Badge from '../../components/ui/Badge';
+import PaginationBar from '../../components/ui/PaginationBar';
 import PageTransition from '../../components/ui/PageTransition';
 import { Input, Select } from '../../components/ui/Input';
 import MasterAndPlottingModal from '../../components/shared/MasterAndPlottingModal';
@@ -27,33 +29,31 @@ export default function PembagianKelasAdminPage({ viewMode = 'monitoring' }) {
     setTab(viewMode);
   }, [viewMode]);
 
+  const { peserta, loading, forceRefresh: refreshMonitoring } = useMonitoringData();
   const [resume, setResume] = useState([]);
-  const [peserta, setPeserta] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [selectedKelas, setSelectedKelas] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [plotSearch, setPlotSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const pageSize = 25;
   const [plottingOpen, setPlottingOpen] = useState(false);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  const loadResume = useCallback(async () => {
     try {
-      const [resResume, resMon] = await Promise.all([
-        callApi('kelas.getResume'),
-        callApi('admin.getMonitoring'),
-      ]);
+      const resResume = await callApi('kelas.getResume');
       if (resResume?.ok && resResume.data) setResume(resResume.data);
-      if (resMon?.ok && resMon.data?.peserta) setPeserta(resMon.data.peserta);
     } catch (err) {
       showToast('error', err?.message || 'Gagal memuat resume pembagian kelas.');
-    } finally {
-      setLoading(false);
     }
   }, [showToast]);
 
+  const loadData = useCallback(async () => {
+    await Promise.all([refreshMonitoring(), loadResume()]);
+  }, [refreshMonitoring, loadResume]);
+
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    loadResume();
+  }, [loadResume, peserta]);
 
   const filtered = useMemo(() => {
     return selectedKelas === 'ALL'
@@ -106,6 +106,17 @@ export default function PembagianKelasAdminPage({ viewMode = 'monitoring' }) {
       return true;
     });
   }, [peserta, plotSearch, selectedKelas]);
+
+  const totalPages = Math.max(1, Math.ceil(activePesertaList.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const pagedActivePeserta = useMemo(
+    () => activePesertaList.slice((safePage - 1) * pageSize, safePage * pageSize),
+    [activePesertaList, safePage]
+  );
+
+  useEffect(() => {
+    setPage(1);
+  }, [plotSearch, selectedKelas]);
 
   return (
     <PageTransition className="space-y-5">
@@ -193,10 +204,10 @@ export default function PembagianKelasAdminPage({ viewMode = 'monitoring' }) {
                 <tbody className="divide-y divide-slate-100">
                   {loading ? (
                     <tr><td colSpan={5} className="px-4 py-8 text-center text-slate-500">Memuat data peserta...</td></tr>
-                  ) : activePesertaList.length === 0 ? (
+                  ) : pagedActivePeserta.length === 0 ? (
                     <tr><td colSpan={5} className="px-4 py-8 text-center text-slate-500">Tidak ada peserta aktif.</td></tr>
                   ) : (
-                    activePesertaList.map((p) => {
+                    pagedActivePeserta.map((p) => {
                       const ld = p.laporDiri || {};
                       const prov = ld.sat_prov_nama || p.provinsiTugas || p.provinsi || '-';
                       const kab = ld.sat_kab_nama || p.kabupatenTugas || p.kabupaten || '-';
@@ -242,6 +253,14 @@ export default function PembagianKelasAdminPage({ viewMode = 'monitoring' }) {
                 </tbody>
               </table>
             </div>
+            <PaginationBar
+              page={safePage}
+              totalPages={totalPages}
+              totalItems={activePesertaList.length}
+              pageSize={pageSize}
+              onPageChange={setPage}
+              label="peserta aktif"
+            />
           </div>
         </div>
       ) : (

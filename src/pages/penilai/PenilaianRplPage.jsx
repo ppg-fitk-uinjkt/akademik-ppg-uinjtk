@@ -36,8 +36,8 @@ export default function PenilaianRplPage() {
   const [saving, setSaving] = useState(false);
   const [preview, setPreview] = useState({ open: false, url: '', title: '' });
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  const loadData = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
     try {
       const [listRes, rubRes] = await Promise.all([
         callApi('rpl.listForAssessor'),
@@ -46,14 +46,20 @@ export default function PenilaianRplPage() {
       if (listRes?.ok && Array.isArray(listRes.data)) setList(listRes.data);
       if (rubRes?.ok && rubRes.data) setRubrik(rubRes.data);
     } catch (err) {
-      showToast('error', err?.message || 'Gagal memuat daftar penilaian RPL.');
+      if (!silent) showToast('error', err?.message || 'Gagal memuat daftar penilaian RPL.');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [showToast]);
 
   useEffect(() => {
     loadData();
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        loadData({ silent: true });
+      }
+    }, 30000);
+    return () => clearInterval(timer);
   }, [loadData]);
 
   const stats = useMemo(() => {

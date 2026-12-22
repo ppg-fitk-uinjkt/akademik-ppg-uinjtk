@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ClipboardCheck, Eye, GraduationCap, Loader2, ShieldCheck, Users } from 'lucide-react';
 import { callApi } from '../../services/apiClient';
+import { useMonitoringData } from '../../services/monitoringStore';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import Card from '../../components/ui/Card';
@@ -16,24 +17,9 @@ export default function WaliKelasDashboardPage({ onNavigate }) {
   const { user, enterBypassPreview } = useAuth();
   const { showToast } = useToast();
 
-  const [loading, setLoading] = useState(true);
-  const [peserta, setPeserta] = useState([]);
+  const { peserta, loading, forceRefresh: loadData } = useMonitoringData();
   const [verifTarget, setVerifTarget] = useState(null);
   const [preview, setPreview] = useState({ open: false, url: '', title: '' });
-
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await callApi('admin.getMonitoring');
-      if (res?.ok && res.data?.peserta) setPeserta(res.data.peserta);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
 
   const stats = useMemo(() => ({
     total: peserta.length,

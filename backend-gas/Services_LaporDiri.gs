@@ -379,148 +379,202 @@ function handleImportLaporDiriBatch_(session, payload) {
   if (!rows.length) return { ok: false, message: 'Tidak ada baris Lapor Diri untuk diimpor.' };
 
   const lock = LockService.getScriptLock();
-  lock.waitLock(20000);
+  lock.waitLock(30000);
   try {
     const ss = getMasterSpreadsheet_();
     const lSheet = ensureSheet_(ss, SHEETS.LAPOR_DIRI, getLaporDiriSheetHeaders_());
     const pSheet = ss.getSheetByName(SHEETS.PESERTA);
+
+    const L_COLS = 70;
+    const lLast = lSheet.getLastRow();
+    const lMatrix = lLast >= 2
+      ? lSheet.getRange(2, 1, lLast - 1, Math.max(lSheet.getLastColumn(), L_COLS)).getValues().map(function(r) { return padMatrixRow_(r, L_COLS); })
+      : [];
+    const lMap = {};
+    for (let i = 0; i < lMatrix.length; i++) {
+      const k = normalizeNoPeserta_(lMatrix[i][1]);
+      if (k) lMap[k] = i;
+    }
+
+    const P_COLS = 32;
+    const pLast = pSheet ? pSheet.getLastRow() : 0;
+    const pMatrix = pSheet && pLast >= 2
+      ? pSheet.getRange(2, 1, pLast - 1, Math.max(pSheet.getLastColumn(), P_COLS)).getValues().map(function(r) { return padMatrixRow_(r, P_COLS); })
+      : [];
+    const pMap = {};
+    for (let i = 0; i < pMatrix.length; i++) {
+      const k = normalizeNoPeserta_(pMatrix[i][1]);
+      if (k) pMap[k] = i;
+    }
+
+    const newLRows = [];
+    const newPRows = [];
     let inserted = 0;
     let updated = 0;
+    let pUpdatedCount = 0;
+    let pNextNo = pMatrix.length + 1;
+    const now = new Date();
 
-    rows.forEach(function(item) {
+    for (let idx = 0; idx < rows.length; idx++) {
+      const item = rows[idx];
       const noAkun = cleanNoPeserta_(item.noAkun || '');
-      if (!noAkun) return;
-      const targetRow = findUniqueNoPesertaRow_(lSheet, noAkun);
-      const prev = targetRow !== -1 ? getExistingLaporDataByAkun_(noAkun) : null;
-      const pick = function(key) {
+      const norm = normalizeNoPeserta_(noAkun);
+      if (!norm) continue;
+
+      const existingPos = lMap[norm];
+      const prevRow = existingPos !== undefined ? lMatrix[existingPos] : null;
+      const pick = function(key, colIdx) {
         const val = item[key];
         if (val !== undefined && val !== null && String(val).trim() !== '') return val;
-        return prev && prev[key] !== undefined ? prev[key] : '';
+        return prevRow ? prevRow[colIdx] : '';
       };
 
-      const rawRev = item.revisiStatus !== undefined && item.revisiStatus !== '' ? Number(item.revisiStatus) : (prev ? prev.revisiStatus : 0);
+      const rawRev = item.revisiStatus !== undefined && item.revisiStatus !== ''
+        ? Number(item.revisiStatus)
+        : (prevRow ? Number(prevRow[66] || 0) : 0);
       const revStatus = isNaN(rawRev) ? 0 : Math.min(MAX_REVISI, Math.max(0, rawRev));
+      const kawinVal = item.statusKawin || item.nikah || (prevRow ? prevRow[12] : '') || '';
+
       const rowData = [
-        item.timestamp ? item.timestamp : new Date(),
+        item.timestamp ? item.timestamp : (prevRow ? prevRow[0] : now),
         "'" + noAkun,
-        safeSheetText_(pick('namaLengkap')),
-        safeSheetText_(String(pick('namaIjazahS1') || '').toUpperCase()),
-        safeSheetText_(String(pick('tempatlahir') || '').toUpperCase()),
-        pick('tanggallahir'),
-        "'" + normalizeStoredDigits_(pick('npk'), 13),
-        "'" + normalizeStoredDigits_(pick('nuptk'), 16),
-        "'" + normalizeStoredDigits_(pick('nisn'), 10),
-        safeSheetText_(pick('disabilitas')),
-        safeSheetText_(pick('statusGuru')),
-        safeSheetText_(pick('nip')),
-        safeSheetText_(item.statusKawin || item.nikah || (prev ? prev.statusKawin : '') || ''),
-        safeSheetText_(pick('emailPribadi')),
-        safeSheetText_(String(pick('namaAyah') || '').toUpperCase()),
-        safeSheetText_(String(pick('namaIbu') || '').toUpperCase()),
-        "'" + cleanNoPeserta_(pick('whatsapp')),
-        "'" + cleanNoPeserta_(pick('kontakDarurat')),
-        safeSheetText_(pick('hubDarurat')),
-        safeSheetText_(pick('dom_jalan')),
-        "'" + normalizeStoredRtRw_(pick('dom_rt')),
-        "'" + normalizeStoredRtRw_(pick('dom_rw')),
-        safeSheetText_(pick('dom_prov')), safeSheetText_(pick('dom_prov_nama')),
-        safeSheetText_(pick('dom_kab')), safeSheetText_(pick('dom_kab_nama')),
-        safeSheetText_(pick('dom_kec')), safeSheetText_(pick('dom_kec_nama')),
-        safeSheetText_(pick('dom_kel')), safeSheetText_(pick('dom_kel_nama')),
-        safeSheetText_(pick('dom_kodepos')),
-        safeSheetText_(pick('satker_nama')),
-        safeSheetText_(pick('JenjangMengajar')),
-        safeSheetText_(pick('sat_jalan')),
-        "'" + normalizeStoredRtRw_(pick('sat_rt')),
-        "'" + normalizeStoredRtRw_(pick('sat_rw')),
-        safeSheetText_(pick('sat_prov')), safeSheetText_(pick('sat_prov_nama')),
-        safeSheetText_(pick('sat_kab')), safeSheetText_(pick('sat_kab_nama')),
-        safeSheetText_(pick('sat_kec')), safeSheetText_(pick('sat_kec_nama')),
-        safeSheetText_(pick('sat_kel')), safeSheetText_(pick('sat_kel_nama')),
-        safeSheetText_(pick('sat_kodepos')),
-        pick('tmtMengajar'),
-        safeSheetText_(pick('honor')),
-        safeSheetText_(pick('s1Univ')),
-        safeSheetText_(pick('s1Prodi')),
-        pick('s1Lulus'),
-        safeSheetText_(pick('s1NoIjazah')),
-        safeSheetText_(pick('riwayatS1File')),
-        safeSheetText_(pick('s2Univ')),
-        safeSheetText_(pick('s2Prodi')),
-        pick('s2Lulus'),
-        safeSheetText_(pick('s2NoIjazah')),
-        safeSheetText_(pick('riwayatS2File')),
-        safeSheetText_(pick('ijazahS1')),
-        safeSheetText_(pick('transkripS1')),
-        safeSheetText_(pick('izinSekolah')),
-        safeSheetText_(pick('skGuru')),
-        safeSheetText_(pick('paktaIntegritas')),
-        safeSheetText_(pick('pasFoto')),
-        safeSheetText_(pick('ktp')),
-        safeSheetText_(pick('ketSehat')),
-        safeSheetText_(pick('motivasi')),
+        safeSheetText_(pick('namaLengkap', 2)),
+        safeSheetText_(String(pick('namaIjazahS1', 3) || '').toUpperCase()),
+        safeSheetText_(String(pick('tempatlahir', 4) || '').toUpperCase()),
+        pick('tanggallahir', 5),
+        "'" + normalizeStoredDigits_(pick('npk', 6), 13),
+        "'" + normalizeStoredDigits_(pick('nuptk', 7), 16),
+        "'" + normalizeStoredDigits_(pick('nisn', 8), 10),
+        safeSheetText_(pick('disabilitas', 9)),
+        safeSheetText_(pick('statusGuru', 10)),
+        safeSheetText_(pick('nip', 11)),
+        safeSheetText_(kawinVal),
+        safeSheetText_(pick('emailPribadi', 13)),
+        safeSheetText_(String(pick('namaAyah', 14) || '').toUpperCase()),
+        safeSheetText_(String(pick('namaIbu', 15) || '').toUpperCase()),
+        "'" + cleanNoPeserta_(pick('whatsapp', 16)),
+        "'" + cleanNoPeserta_(pick('kontakDarurat', 17)),
+        safeSheetText_(pick('hubDarurat', 18)),
+        safeSheetText_(pick('dom_jalan', 19)),
+        "'" + normalizeStoredRtRw_(pick('dom_rt', 20)),
+        "'" + normalizeStoredRtRw_(pick('dom_rw', 21)),
+        safeSheetText_(pick('dom_prov', 22)), safeSheetText_(pick('dom_prov_nama', 23)),
+        safeSheetText_(pick('dom_kab', 24)), safeSheetText_(pick('dom_kab_nama', 25)),
+        safeSheetText_(pick('dom_kec', 26)), safeSheetText_(pick('dom_kec_nama', 27)),
+        safeSheetText_(pick('dom_kel', 28)), safeSheetText_(pick('dom_kel_nama', 29)),
+        safeSheetText_(pick('dom_kodepos', 30)),
+        safeSheetText_(pick('satker_nama', 31)),
+        safeSheetText_(pick('JenjangMengajar', 32)),
+        safeSheetText_(pick('sat_jalan', 33)),
+        "'" + normalizeStoredRtRw_(pick('sat_rt', 34)),
+        "'" + normalizeStoredRtRw_(pick('sat_rw', 35)),
+        safeSheetText_(pick('sat_prov', 36)), safeSheetText_(pick('sat_prov_nama', 37)),
+        safeSheetText_(pick('sat_kab', 38)), safeSheetText_(pick('sat_kab_nama', 39)),
+        safeSheetText_(pick('sat_kec', 40)), safeSheetText_(pick('sat_kec_nama', 41)),
+        safeSheetText_(pick('sat_kel', 42)), safeSheetText_(pick('sat_kel_nama', 43)),
+        safeSheetText_(pick('sat_kodepos', 44)),
+        pick('tmtMengajar', 45),
+        safeSheetText_(pick('honor', 46)),
+        safeSheetText_(pick('s1Univ', 47)),
+        safeSheetText_(pick('s1Prodi', 48)),
+        pick('s1Lulus', 49),
+        safeSheetText_(pick('s1NoIjazah', 50)),
+        safeSheetText_(pick('riwayatS1File', 51)),
+        safeSheetText_(pick('s2Univ', 52)),
+        safeSheetText_(pick('s2Prodi', 53)),
+        pick('s2Lulus', 54),
+        safeSheetText_(pick('s2NoIjazah', 55)),
+        safeSheetText_(pick('riwayatS2File', 56)),
+        safeSheetText_(pick('ijazahS1', 57)),
+        safeSheetText_(pick('transkripS1', 58)),
+        safeSheetText_(pick('izinSekolah', 59)),
+        safeSheetText_(pick('skGuru', 60)),
+        safeSheetText_(pick('paktaIntegritas', 61)),
+        safeSheetText_(pick('pasFoto', 62)),
+        safeSheetText_(pick('ktp', 63)),
+        safeSheetText_(pick('ketSehat', 64)),
+        safeSheetText_(pick('motivasi', 65)),
         revStatus,
-        safeSheetText_(pick('jenjangPendidikan') || 'S1'),
-        safeSheetText_(pick('jenisPt') || 'Umum'),
-        safeSheetText_(pick('statusLaporDiri') || (revStatus === 0 ? 'Sudah Mengisi' : 'Revisi Ke-' + revStatus)),
+        safeSheetText_(pick('jenjangPendidikan', 67) || 'S1'),
+        safeSheetText_(pick('jenisPt', 68) || 'Umum'),
+        safeSheetText_(pick('statusLaporDiri', 69) || (revStatus === 0 ? 'Sudah Mengisi' : 'Revisi Ke-' + revStatus)),
       ];
 
-      if (targetRow !== -1) {
-        lSheet.getRange(targetRow, 1, 1, rowData.length).setValues([rowData]);
+      if (existingPos !== undefined) {
+        lMatrix[existingPos] = rowData;
         updated++;
       } else {
-        lSheet.appendRow(rowData);
+        lMap[norm] = lMatrix.length + newLRows.length;
+        newLRows.push(rowData);
         inserted++;
       }
 
       if (pSheet) {
-        const pIdx = findUniqueNoPesertaRow_(pSheet, noAkun);
-        if (pIdx !== -1) {
-          if (rowData[31]) pSheet.getRange(pIdx, 7).setValue(rowData[31]);
-          if (rowData[3]) pSheet.getRange(pIdx, 9).setValue(rowData[3]);
-          if (rowData[13]) pSheet.getRange(pIdx, 11).setValue(rowData[13]);
-          if (rowData[16] && rowData[16] !== "'") pSheet.getRange(pIdx, 12).setValue(rowData[16]);
-          if (rowData[4]) pSheet.getRange(pIdx, 18).setValue(rowData[4]);
-          if (rowData[5]) pSheet.getRange(pIdx, 19).setValue(rowData[5]);
+        const pPos = pMap[norm];
+        if (pPos !== undefined) {
+          const pRow = pMatrix[pPos];
+          if (rowData[31]) pRow[6] = rowData[31];
+          if (rowData[3]) pRow[8] = rowData[3];
+          if (rowData[13]) pRow[10] = rowData[13];
+          if (rowData[16] && rowData[16] !== "'") pRow[11] = rowData[16];
+          if (rowData[4]) pRow[17] = rowData[4];
+          if (rowData[5]) pRow[18] = rowData[5];
+          pUpdatedCount++;
         } else {
-          const nextNo = Math.max(pSheet.getLastRow(), 1);
-          pSheet.appendRow([
-            nextNo,
-            "'" + noAkun,
-            '-',
-            rowData[2] || ('Peserta ' + noAkun),
-            'PPG Daljab 2026',
-            'Laki-laki',
-            rowData[31] || '-',
-            'Pendidikan Agama Islam',
-            rowData[3] || '',
-            rowData[15] || '',
-            rowData[13] || '',
-            rowData[16] && rowData[16] !== "'" ? rowData[16] : '',
-            rowData[6] && rowData[6] !== "'" ? rowData[6] : '',
-            "'" + noAkun,
-            rowData[11] || '',
-            rowData[10] || '',
-            '',
-            rowData[4] || '',
-            rowData[5] || '',
-            '',
-            'Aktif',
-            'Auto-registrasi dari Import Lapor Diri',
-            '',
-            new Date(),
-            session.nama,
-          ]);
+          const pRowNew = padMatrixRow_([], P_COLS);
+          pRowNew[0] = pNextNo++;
+          pRowNew[1] = "'" + noAkun;
+          pRowNew[2] = '-';
+          pRowNew[3] = rowData[2] || ('Peserta ' + noAkun);
+          pRowNew[4] = 'PPG Daljab 2026';
+          pRowNew[5] = 'Laki-laki';
+          pRowNew[6] = rowData[31] || '-';
+          pRowNew[7] = 'Pendidikan Agama Islam';
+          pRowNew[8] = rowData[3] || '';
+          pRowNew[9] = rowData[15] || '';
+          pRowNew[10] = rowData[13] || '';
+          pRowNew[11] = rowData[16] && rowData[16] !== "'" ? rowData[16] : '';
+          pRowNew[12] = rowData[6] && rowData[6] !== "'" ? rowData[6] : '';
+          pRowNew[13] = "'" + noAkun;
+          pRowNew[14] = rowData[11] || '';
+          pRowNew[15] = rowData[10] || '';
+          pRowNew[17] = rowData[4] || '';
+          pRowNew[18] = rowData[5] || '';
+          pRowNew[20] = 'Aktif';
+          pRowNew[21] = 'Auto-registrasi dari Import Lapor Diri';
+          pRowNew[23] = now;
+          pRowNew[24] = session.nama;
+          pMap[norm] = pMatrix.length + newPRows.length;
+          newPRows.push(pRowNew);
         }
       }
-    });
+    }
 
-    appendAuditLog_({
-      actorRole: session.role, actorId: session.userId, actorName: session.nama,
-      targetSheet: SHEETS.LAPOR_DIRI, actionType: 'LAPOR_DIRI_IMPORT',
-      summary: 'Import Batch Data Lapor Diri 66-Kolom: ' + inserted + ' baru, ' + updated + ' diperbarui',
-      afterData: { inserted: inserted, updated: updated },
-    });
+    if (updated > 0 && lMatrix.length > 0) {
+      lSheet.getRange(2, 1, lMatrix.length, L_COLS).setValues(lMatrix);
+    }
+    if (newLRows.length > 0) {
+      lSheet.getRange(2 + lMatrix.length, 1, newLRows.length, L_COLS).setValues(newLRows);
+    }
+    if (pSheet) {
+      if (pUpdatedCount > 0 && pMatrix.length > 0) {
+        pSheet.getRange(2, 1, pMatrix.length, P_COLS).setValues(pMatrix);
+      }
+      if (newPRows.length > 0) {
+        pSheet.getRange(2 + pMatrix.length, 1, newPRows.length, P_COLS).setValues(newPRows);
+      }
+    }
+
+    if (!payload.isChunk || payload.isFinalChunk) {
+      appendAuditLog_({
+        actorRole: session.role, actorId: session.userId, actorName: session.nama,
+        targetSheet: SHEETS.LAPOR_DIRI, actionType: 'LAPOR_DIRI_IMPORT',
+        summary: 'Import Batch Data Lapor Diri 66-Kolom: ' + inserted + ' baru, ' + updated + ' diperbarui' + (payload.totalRows ? ' (Total ' + payload.totalRows + ' baris)' : ''),
+        afterData: { inserted: inserted, updated: updated },
+      });
+    } else {
+      bumpDataVersion_();
+    }
 
     return { ok: true, data: { inserted: inserted, updated: updated } };
   } finally {

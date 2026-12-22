@@ -1,6 +1,11 @@
 import { mockCall } from './mockDatabase';
 
 const TOKEN_STORAGE_KEY = 'ppg_sso_session_token';
+const cacheResetListeners = new Set();
+
+export function registerCacheResetListener(fn) {
+  if (typeof fn === 'function') cacheResetListeners.add(fn);
+}
 
 /**
  * Mode data:
@@ -18,6 +23,7 @@ export function setStoredToken(token) {
     sessionStorage.setItem(TOKEN_STORAGE_KEY, token);
   } else {
     sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+    cacheResetListeners.forEach((fn) => fn());
   }
 }
 

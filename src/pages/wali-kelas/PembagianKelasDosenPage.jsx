@@ -17,6 +17,7 @@ import { useToast } from '../../context/ToastContext';
 import Card from '../../components/ui/Card';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
+import PaginationBar from '../../components/ui/PaginationBar';
 import PageTransition from '../../components/ui/PageTransition';
 import { Input, Select } from '../../components/ui/Input';
 
@@ -37,6 +38,8 @@ export default function PembagianKelasDosenPage({ readOnly = false }) {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [kelasFilter, setKelasFilter] = useState('ALL');
+  const [page, setPage] = useState(1);
+  const pageSize = 25;
   const [groupLink, setGroupLink] = useState('');
   const [savingLink, setSavingLink] = useState(false);
 
@@ -44,8 +47,8 @@ export default function PembagianKelasDosenPage({ readOnly = false }) {
   const [rowEdits, setRowEdits] = useState({});
   const [savingRow, setSavingRow] = useState('');
 
-  const loadStudents = useCallback(async () => {
-    setLoading(true);
+  const loadStudents = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
     try {
       const res = await callApi('kelas.getDosenStudents');
       if (res?.ok && Array.isArray(res.data)) {
@@ -67,14 +70,20 @@ export default function PembagianKelasDosenPage({ readOnly = false }) {
         setRowEdits(edits);
       }
     } catch (err) {
-      showToast('error', err?.message || 'Gagal memuat daftar mahasiswa perwalian.');
+      if (!silent) showToast('error', err?.message || 'Gagal memuat daftar mahasiswa perwalian.');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [showToast]);
 
   useEffect(() => {
     loadStudents();
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        loadStudents({ silent: true });
+      }
+    }, 30000);
+    return () => clearInterval(timer);
   }, [loadStudents]);
 
   const stats = useMemo(() => {
@@ -110,6 +119,17 @@ export default function PembagianKelasDosenPage({ readOnly = false }) {
       return true;
     });
   }, [students, search, statusFilter, readOnly, kelasFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const pagedFiltered = useMemo(
+    () => filtered.slice((safePage - 1) * pageSize, safePage * pageSize),
+    [filtered, safePage]
+  );
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, statusFilter, kelasFilter]);
 
   const handleSaveGroupLink = async () => {
     if (!groupLink.trim()) {
@@ -261,10 +281,10 @@ export default function PembagianKelasDosenPage({ readOnly = false }) {
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr><td colSpan={5} className="px-4 py-8 text-center text-slate-500">Memuat data mahasiswa...</td></tr>
-              ) : filtered.length === 0 ? (
+              ) : pagedFiltered.length === 0 ? (
                 <tr><td colSpan={5} className="px-4 py-8 text-center text-slate-500">Tidak ada mahasiswa aktif sesuai filter.</td></tr>
               ) : (
-                filtered.map((s) => {
+                pagedFiltered.map((s) => {
                   const edit = rowEdits[s.noAkun] || { type: '', reason: '' };
                   const rawDaruratNum = s.waDaruratRaw || (s.darurat && s.darurat !== '-' ? s.darurat.split('(')[0].trim() : '');
                   const waPribadi = formatWaNumber(s.waPribadi);
@@ -360,6 +380,14 @@ export default function PembagianKelasDosenPage({ readOnly = false }) {
             </tbody>
           </table>
         </div>
+        <PaginationBar
+          page={safePage}
+          totalPages={totalPages}
+          totalItems={filtered.length}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          label="mahasiswa perwalian"
+        />
       </div>
     </PageTransition>
   );

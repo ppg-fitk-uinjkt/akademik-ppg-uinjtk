@@ -72,94 +72,107 @@ function getStaffListForSession_(ss, session) {
   });
 }
 
-function handleGetMonitoring_(session) {
+function handleGetMonitoring_(session, payload) {
   if (session.role !== 'admin' && session.role !== 'wali_kelas' && !hasPermission_(session, 'lihat_monitoring')) {
     return { ok: false, message: 'Akses ditolak.' };
   }
+  const currentVersion = getDataVersion_();
+  if (payload && payload.knownVersion && String(payload.knownVersion) === String(currentVersion)) {
+    return { ok: true, data: { unchanged: true, version: currentVersion } };
+  }
+
   const ss = getMasterSpreadsheet_();
   const tz = ss.getSpreadsheetTimeZone();
   const pSheet = ss.getSheetByName(SHEETS.PESERTA);
+
+  const setIf = function(obj, key, val) {
+    if (val !== undefined && val !== null && val !== '') obj[key] = val;
+  };
 
   const laporIndex = {};
   const lSheet = ss.getSheetByName(SHEETS.LAPOR_DIRI);
   if (lSheet && lSheet.getLastRow() >= 2) {
     const lRows = lSheet.getRange(2, 1, lSheet.getLastRow() - 1, Math.max(lSheet.getLastColumn(), 70)).getValues();
-    lRows.forEach(function(r) {
+    for (let i = 0; i < lRows.length; i++) {
+      const r = lRows[i];
+      const akun = normalizeNoPeserta_(r[1]);
+      if (!akun) continue;
       const s1UnivVal = String(r[47] || '');
       const s1ProdiVal = String(r[48] || '');
-      laporIndex[normalizeNoPeserta_(r[1])] = {
+      const obj = {
         filled: true,
         revisiStatus: Number(r[COL_LAPOR_STATUS_REVISI] || 0),
-        namaLengkap: String(r[2] || ''),
-        namaIjazahS1: String(r[3] || ''),
-        tempatlahir: String(r[4] || ''),
-        tanggallahir: formatDateForInput_(r[5], tz),
-        npk: normalizeStoredDigits_(r[6], 13),
-        nuptk: normalizeStoredDigits_(r[7], 16),
-        nisn: normalizeStoredDigits_(r[8], 10),
-        disabilitas: String(r[9] || ''),
-        statusGuru: String(r[10] || ''),
-        nip: String(r[11] || ''),
-        statusKawin: String(r[12] || ''),
-        nikah: String(r[12] || ''),
-        emailPribadi: String(r[13] || ''),
-        namaAyah: String(r[14] || ''),
-        namaIbu: String(r[15] || ''),
-        whatsapp: cleanNoPeserta_(r[16]),
-        kontakDarurat: cleanNoPeserta_(r[17]),
-        hubDarurat: String(r[18] || ''),
-        dom_jalan: String(r[19] || ''),
-        dom_rt: normalizeStoredRtRw_(r[20]),
-        dom_rw: normalizeStoredRtRw_(r[21]),
-        dom_prov: String(r[22] || ''),
-        dom_prov_nama: String(r[23] || r[22] || ''),
-        dom_kab: String(r[24] || ''),
-        dom_kab_nama: String(r[25] || r[24] || ''),
-        dom_kec: String(r[26] || ''),
-        dom_kec_nama: String(r[27] || r[26] || ''),
-        dom_kel: String(r[28] || ''),
-        dom_kel_nama: String(r[29] || r[28] || ''),
-        dom_kodepos: String(r[30] || ''),
-        satker_nama: String(r[31] || ''),
-        JenjangMengajar: String(r[32] || ''),
-        sat_jalan: String(r[33] || ''),
-        sat_rt: normalizeStoredRtRw_(r[34]),
-        sat_rw: normalizeStoredRtRw_(r[35]),
-        sat_prov: String(r[36] || ''),
-        sat_prov_nama: String(r[37] || r[36] || ''),
-        sat_kab: String(r[38] || ''),
-        sat_kab_nama: String(r[39] || r[38] || ''),
-        sat_kec: String(r[40] || ''),
-        sat_kec_nama: String(r[41] || r[40] || ''),
-        sat_kel: String(r[42] || ''),
-        sat_kel_nama: String(r[43] || r[42] || ''),
-        sat_kodepos: String(r[44] || ''),
-        tmtMengajar: formatDateForInput_(r[45], tz),
-        honor: String(r[46] || ''),
-        s1Univ: s1UnivVal,
-        s1Prodi: s1ProdiVal,
-        s1Lulus: formatDateForInput_(r[49], tz),
-        s1NoIjazah: String(r[50] || ''),
-        riwayatS1File: String(r[51] || ''),
-        s2Univ: String(r[52] || ''),
-        s2Prodi: String(r[53] || ''),
-        s2Lulus: formatDateForInput_(r[54], tz),
-        s2NoIjazah: String(r[55] || ''),
-        riwayatS2File: String(r[56] || ''),
-        ijazahS1: String(r[57] || ''),
-        transkripS1: String(r[58] || ''),
-        izinSekolah: String(r[59] || ''),
-        skGuru: String(r[60] || ''),
-        paktaIntegritas: String(r[61] || ''),
-        pasFoto: String(r[62] || ''),
-        ktp: String(r[63] || ''),
-        ketSehat: String(r[64] || ''),
-        motivasi: String(r[65] || ''),
         jenjangPendidikan: String(r[67] || '').trim() || (/\b(d4|d-iv|div)\b/i.test(s1ProdiVal) ? 'D4' : 'S1'),
         jenisPt: String(r[68] || '').trim() || (/\b(uin|iain|stain|ptki|ptkin|iai|stai|stais|institut agama|sekolah tinggi agama)\b/i.test(s1UnivVal) ? 'PTKI' : 'Umum'),
-        statusLaporDiri: String(r[69] || ''),
       };
-    });
+      setIf(obj, 'namaLengkap', String(r[2] || ''));
+      setIf(obj, 'namaIjazahS1', String(r[3] || ''));
+      setIf(obj, 'tempatlahir', String(r[4] || ''));
+      setIf(obj, 'tanggallahir', fastDateYmd_(r[5]));
+      if (r[6]) setIf(obj, 'npk', normalizeStoredDigits_(r[6], 13));
+      if (r[7]) setIf(obj, 'nuptk', normalizeStoredDigits_(r[7], 16));
+      if (r[8]) setIf(obj, 'nisn', normalizeStoredDigits_(r[8], 10));
+      setIf(obj, 'disabilitas', String(r[9] || ''));
+      setIf(obj, 'statusGuru', String(r[10] || ''));
+      setIf(obj, 'nip', String(r[11] || ''));
+      setIf(obj, 'statusKawin', String(r[12] || ''));
+      setIf(obj, 'nikah', String(r[12] || ''));
+      setIf(obj, 'emailPribadi', String(r[13] || ''));
+      setIf(obj, 'namaAyah', String(r[14] || ''));
+      setIf(obj, 'namaIbu', String(r[15] || ''));
+      setIf(obj, 'whatsapp', cleanNoPeserta_(r[16]));
+      setIf(obj, 'kontakDarurat', cleanNoPeserta_(r[17]));
+      setIf(obj, 'hubDarurat', String(r[18] || ''));
+      setIf(obj, 'dom_jalan', String(r[19] || ''));
+      setIf(obj, 'dom_rt', normalizeStoredRtRw_(r[20]));
+      setIf(obj, 'dom_rw', normalizeStoredRtRw_(r[21]));
+      setIf(obj, 'dom_prov', String(r[22] || ''));
+      setIf(obj, 'dom_prov_nama', String(r[23] || r[22] || ''));
+      setIf(obj, 'dom_kab', String(r[24] || ''));
+      setIf(obj, 'dom_kab_nama', String(r[25] || r[24] || ''));
+      setIf(obj, 'dom_kec', String(r[26] || ''));
+      setIf(obj, 'dom_kec_nama', String(r[27] || r[26] || ''));
+      setIf(obj, 'dom_kel', String(r[28] || ''));
+      setIf(obj, 'dom_kel_nama', String(r[29] || r[28] || ''));
+      setIf(obj, 'dom_kodepos', String(r[30] || ''));
+      setIf(obj, 'satker_nama', String(r[31] || ''));
+      setIf(obj, 'JenjangMengajar', String(r[32] || ''));
+      setIf(obj, 'sat_jalan', String(r[33] || ''));
+      setIf(obj, 'sat_rt', normalizeStoredRtRw_(r[34]));
+      setIf(obj, 'sat_rw', normalizeStoredRtRw_(r[35]));
+      setIf(obj, 'sat_prov', String(r[36] || ''));
+      setIf(obj, 'sat_prov_nama', String(r[37] || r[36] || ''));
+      setIf(obj, 'sat_kab', String(r[38] || ''));
+      setIf(obj, 'sat_kab_nama', String(r[39] || r[38] || ''));
+      setIf(obj, 'sat_kec', String(r[40] || ''));
+      setIf(obj, 'sat_kec_nama', String(r[41] || r[40] || ''));
+      setIf(obj, 'sat_kel', String(r[42] || ''));
+      setIf(obj, 'sat_kel_nama', String(r[43] || r[42] || ''));
+      setIf(obj, 'sat_kodepos', String(r[44] || ''));
+      setIf(obj, 'tmtMengajar', fastDateYmd_(r[45]));
+      setIf(obj, 'honor', String(r[46] || ''));
+      setIf(obj, 's1Univ', s1UnivVal);
+      setIf(obj, 's1Prodi', s1ProdiVal);
+      setIf(obj, 's1Lulus', fastDateYmd_(r[49]));
+      setIf(obj, 's1NoIjazah', String(r[50] || ''));
+      setIf(obj, 'riwayatS1File', String(r[51] || ''));
+      setIf(obj, 's2Univ', String(r[52] || ''));
+      setIf(obj, 's2Prodi', String(r[53] || ''));
+      setIf(obj, 's2Lulus', fastDateYmd_(r[54]));
+      setIf(obj, 's2NoIjazah', String(r[55] || ''));
+      setIf(obj, 'riwayatS2File', String(r[56] || ''));
+      setIf(obj, 'ijazahS1', String(r[57] || ''));
+      setIf(obj, 'transkripS1', String(r[58] || ''));
+      setIf(obj, 'izinSekolah', String(r[59] || ''));
+      setIf(obj, 'skGuru', String(r[60] || ''));
+      setIf(obj, 'paktaIntegritas', String(r[61] || ''));
+      setIf(obj, 'pasFoto', String(r[62] || ''));
+      setIf(obj, 'ktp', String(r[63] || ''));
+      setIf(obj, 'ketSehat', String(r[64] || ''));
+      setIf(obj, 'motivasi', String(r[65] || ''));
+      setIf(obj, 'statusLaporDiri', String(r[69] || ''));
+      laporIndex[akun] = obj;
+    }
   }
 
   const rplScoreMap = {};
@@ -280,6 +293,8 @@ function handleGetMonitoring_(session) {
   return {
     ok: true,
     data: {
+      unchanged: false,
+      version: currentVersion,
       peserta: list,
       moduls: getModulConfigList_(),
       settings: getSystemSettingsMap_(),

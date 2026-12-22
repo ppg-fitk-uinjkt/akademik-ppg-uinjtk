@@ -176,43 +176,97 @@ function handleImportPraUkinBatch_(session, payload) {
   const rows = Array.isArray(payload.rows) ? payload.rows : [];
   if (!rows.length) return { ok: false, message: 'Tidak ada baris Pra UKIN.' };
   const lock = LockService.getScriptLock();
-  lock.waitLock(20000);
+  lock.waitLock(30000);
   try {
     const ss = getMasterSpreadsheet_();
     const sheet = ensureSheet_(ss, SHEETS.PRA_UKIN, [
       'No_Akun', 'NIM', 'Nama', 'Link_Video', 'Link_Perangkat',
       'Verif_Video', 'Verif_Perangkat', 'Catatan_Video', 'Catatan_Perangkat', 'Verifikator', 'Updated_At'
     ]);
-    let updated = 0;
-    rows.forEach(function(item) {
+    const U_COLS = 11;
+    const uLast = sheet.getLastRow();
+    const uMatrix = uLast >= 2
+      ? sheet.getRange(2, 1, uLast - 1, Math.max(sheet.getLastColumn(), U_COLS)).getValues().map(function(r) { return padMatrixRow_(r, U_COLS); })
+      : [];
+    const uMap = {};
+    for (let i = 0; i < uMatrix.length; i++) {
+      const k = normalizeNoPeserta_(uMatrix[i][0]);
+      if (k) uMap[k] = i;
+    }
+
+    const pSheet = ss.getSheetByName(SHEETS.PESERTA);
+    const P_COLS = 32;
+    const pLast = pSheet ? pSheet.getLastRow() : 0;
+    const pMatrix = pSheet && pLast >= 2
+      ? pSheet.getRange(2, 1, pLast - 1, Math.max(pSheet.getLastColumn(), P_COLS)).getValues().map(function(r) { return padMatrixRow_(r, P_COLS); })
+      : [];
+    const pMap = {};
+    for (let i = 0; i < pMatrix.length; i++) {
+      const k = normalizeNoPeserta_(pMatrix[i][1]);
+      if (k) pMap[k] = i;
+    }
+
+    const newURows = [];
+    let updatedExisting = 0;
+    let pUpdated = 0;
+    let total = 0;
+    const now = new Date();
+
+    for (let idx = 0; idx < rows.length; idx++) {
+      const item = rows[idx];
       const noAkun = cleanNoPeserta_(item.noAkun || '');
-      if (!noAkun) return;
-      const existing = getPraUkinByAkun_(noAkun);
-      const vid = item.linkVideo || existing.linkVideo || '';
-      const per = item.linkPerangkat || existing.linkPerangkat || '';
-      const v1 = item.verifVideo || existing.verifVideo || 'Belum Dinilai';
-      const v2 = item.verifPerangkat || existing.verifPerangkat || 'Belum Dinilai';
-      if (existing.row) {
-        sheet.getRange(existing.row, 4, 1, 4).setValues([[vid, per, v1, v2]]);
-        sheet.getRange(existing.row, 11).setValue(new Date());
+      const norm = normalizeNoPeserta_(noAkun);
+      if (!norm) continue;
+
+      const uPos = uMap[norm];
+      if (uPos !== undefined) {
+        const target = uMatrix[uPos];
+        if (item.linkVideo) target[3] = safeSheetText_(item.linkVideo);
+        if (item.linkPerangkat) target[4] = safeSheetText_(item.linkPerangkat);
+        if (item.verifVideo) target[5] = safeSheetText_(item.verifVideo);
+        if (item.verifPerangkat) target[6] = safeSheetText_(item.verifPerangkat);
+        target[10] = now;
+        updatedExisting++;
       } else {
-        sheet.appendRow(["'" + noAkun, '', item.nama || '', vid, per, v1, v2, '', '', session.nama, new Date()]);
+        uMap[norm] = uMatrix.length + newURows.length;
+        newURows.push([
+          "'" + noAkun, '', safeSheetText_(item.nama || ''),
+          safeSheetText_(item.linkVideo || ''), safeSheetText_(item.linkPerangkat || ''),
+          safeSheetText_(item.verifVideo || 'Belum Dinilai'), safeSheetText_(item.verifPerangkat || 'Belum Dinilai'),
+          '', '', session.nama, now
+        ]);
       }
-      if (item.verifikatorUkin !== undefined) {
-        const pSheet = ss.getSheetByName(SHEETS.PESERTA);
-        const pIdx = findUniqueNoPesertaRow_(pSheet, noAkun);
-        if (pIdx !== -1 && String(pSheet.getRange(pIdx, 21).getValue() || 'Aktif').toLowerCase() !== 'non-aktif') {
-          pSheet.getRange(pIdx, 31).setValue(safeSheetText_(item.verifikatorUkin));
+
+      if (item.verifikatorUkin !== undefined && pMap[norm] !== undefined) {
+        const pt = pMatrix[pMap[norm]];
+        if (String(pt[20] || 'Aktif').toLowerCase() !== 'non-aktif') {
+          pt[30] = safeSheetText_(item.verifikatorUkin);
+          pUpdated++;
         }
       }
-      updated++;
-    });
-    appendAuditLog_({
-      actorRole: session.role, actorId: session.userId, actorName: session.nama,
-      targetSheet: SHEETS.PRA_UKIN, actionType: 'UKIN_IMPORT',
-      summary: 'Import Batch Pra UKIN (' + updated + ' peserta)',
-    });
-    return { ok: true, data: { updated: updated } };
+      total++;
+    }
+
+    if (updatedExisting > 0 && uMatrix.length > 0) {
+      sheet.getRange(2, 1, uMatrix.length, U_COLS).setValues(uMatrix);
+    }
+    if (newURows.length > 0) {
+      sheet.getRange(2 + uMatrix.length, 1, newURows.length, U_COLS).setValues(newURows);
+    }
+    if (pUpdated > 0 && pMatrix.length > 0 && pSheet) {
+      pSheet.getRange(2, 1, pMatrix.length, P_COLS).setValues(pMatrix);
+    }
+
+    if (!payload.isChunk || payload.isFinalChunk) {
+      appendAuditLog_({
+        actorRole: session.role, actorId: session.userId, actorName: session.nama,
+        targetSheet: SHEETS.PRA_UKIN, actionType: 'UKIN_IMPORT',
+        summary: 'Import Batch Pra UKIN (' + total + ' peserta diproses' + (payload.totalRows ? ' dari ' + payload.totalRows : '') + ')',
+      });
+    } else {
+      bumpDataVersion_();
+    }
+    return { ok: true, data: { updated: total } };
   } finally {
     lock.releaseLock();
   }

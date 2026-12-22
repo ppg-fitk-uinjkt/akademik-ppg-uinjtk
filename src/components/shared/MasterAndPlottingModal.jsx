@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Download, Eye, Upload } from 'lucide-react';
 import { callApi } from '../../services/apiClient';
+import { invalidateMonitoringCache } from '../../services/monitoringStore';
 import { useToast } from '../../context/ToastContext';
 import {
   downloadActivePlottingTemplateCsv,
@@ -52,6 +53,7 @@ export default function MasterAndPlottingModal({
   const [parsedRows, setParsedRows] = useState([]);
   const [rawText, setRawText] = useState('');
   const [saving, setSaving] = useState(false);
+  const [importProgress, setImportProgress] = useState(null);
   const [linkPreview, setLinkPreview] = useState({ open: false, url: '', title: '' });
 
   useEffect(() => {
@@ -59,6 +61,7 @@ export default function MasterAndPlottingModal({
       setMode(initialMode);
       setParsedRows([]);
       setRawText('');
+      setImportProgress(null);
     }
   }, [open, initialMode]);
 
@@ -132,11 +135,51 @@ export default function MasterAndPlottingModal({
           : mode === 'ukin_io'
           ? 'admin.importPraUkinBatch'
           : 'admin.importPlottingBatch';
-      const res = await callApi(action, { rows: cleanRows });
-      if (!res?.ok) throw new Error(res?.message || 'Gagal mengimpor data.');
-      showToast('success', 'Data Excel (.xlsx) berhasil diimpor & disinkronkan ke database.');
+
+      const CHUNK_SIZE = 400;
+      const totalRows = cleanRows.length;
+      const totalChunks = Math.ceil(totalRows / CHUNK_SIZE);
+      let totalInserted = 0;
+      let totalUpdated = 0;
+
+      for (let i = 0; i < totalChunks; i++) {
+        const start = i * CHUNK_SIZE;
+        const chunk = cleanRows.slice(start, start + CHUNK_SIZE);
+        setImportProgress({
+          currentChunk: i + 1,
+          totalChunks,
+          processed: start,
+          totalRows,
+        });
+        const res = await callApi(action, {
+          rows: chunk,
+          isChunk: totalChunks > 1,
+          chunkIndex: i,
+          totalChunks,
+          totalRows,
+          isFinalChunk: i === totalChunks - 1,
+        });
+        if (!res?.ok) {
+          throw new Error(`Batch ${i + 1}/${totalChunks} gagal: ${res?.message || 'Gagal mengimpor data.'}`);
+        }
+        totalInserted += Number(res.data?.inserted || 0);
+        totalUpdated += Number(res.data?.updated || 0);
+        setImportProgress({
+          currentChunk: i + 1,
+          totalChunks,
+          processed: Math.min(start + chunk.length, totalRows),
+          totalRows,
+        });
+      }
+
+      invalidateMonitoringCache();
+      showToast(
+        'success',
+        `Berhasil mengimpor ${totalRows.toLocaleString('id-ID')} baris (${totalInserted.toLocaleString('id-ID')} baru, ${totalUpdated.toLocaleString('id-ID')} diperbarui).`
+      );
       setParsedRows([]);
       setRawText('');
+      setImportProgress(null);
       onSuccess?.();
       onClose?.();
     } catch (err) {
@@ -362,6 +405,26 @@ export default function MasterAndPlottingModal({
         )}
 
         {/* Live Preview */}
+        {importProgress && (
+          <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 space-y-2">
+            <div className="flex items-center justify-between text-xs font-bold text-blue-900">
+              <span>
+                Mengirim batch {importProgress.currentChunk} / {importProgress.totalChunks}...
+              </span>
+              <span>
+                {importProgress.processed.toLocaleString('id-ID')} / {importProgress.totalRows.toLocaleString('id-ID')} baris (
+                {Math.round((importProgress.processed / Math.max(1, importProgress.totalRows)) * 100)}%)
+              </span>
+            </div>
+            <div className="w-full h-2.5 bg-blue-100 rounded-full overflow-hidden">
+              <div
+                className="h-full ppg-header-grad transition-all duration-200"
+                style={{ width: `${Math.round((importProgress.processed / Math.max(1, importProgress.totalRows)) * 100)}%` }}
+              />
+            </div>
+          </div>
+        )}
+
         {parsedPreview.length > 0 && (
           <div className="border border-slate-200 rounded-xl overflow-hidden">
             <div className="bg-slate-50 px-3 py-2 border-b border-slate-200 flex items-center justify-between">

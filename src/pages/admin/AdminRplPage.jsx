@@ -14,11 +14,13 @@ import {
   Users,
 } from 'lucide-react';
 import { callApi } from '../../services/apiClient';
+import { useMonitoringData } from '../../services/monitoringStore';
 import { useToast } from '../../context/ToastContext';
 import Card from '../../components/ui/Card';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
 import Modal from '../../components/ui/Modal';
+import PaginationBar from '../../components/ui/PaginationBar';
 import PageTransition from '../../components/ui/PageTransition';
 import { FormField, Input, Select, Textarea } from '../../components/ui/Input';
 import DrivePreviewModal from '../../components/shared/DrivePreviewModal';
@@ -39,40 +41,32 @@ export default function AdminRplPage({ viewMode = 'monitoring' }) {
   useEffect(() => {
     setTab(viewMode);
   }, [viewMode]);
-  const [peserta, setPeserta] = useState([]);
-  const [staff, setStaff] = useState([]);
+  const { peserta, staff, loading, forceRefresh: refreshMonitoring } = useMonitoringData();
   const [rubrik, setRubrik] = useState(null);
-  const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [page, setPage] = useState(1);
+  const pageSize = 25;
   const [preview, setPreview] = useState({ open: false, url: '', title: '' });
   const [resetTarget, setResetTarget] = useState(null);
   const [resetCatatan, setResetCatatan] = useState('');
   const [saving, setSaving] = useState(false);
   const [ioModalOpen, setIoModalOpen] = useState(false);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [monRes, rubRes] = await Promise.all([
-        callApi('admin.getMonitoring'),
-        callApi('rpl.getRubrik'),
-      ]);
-      if (monRes?.ok && monRes.data) {
-        setPeserta(monRes.data.peserta || []);
-        setStaff(monRes.data.staff || []);
-      }
-      if (rubRes?.ok && rubRes.data) {
-        setRubrik(rubRes.data);
-      }
-    } finally {
-      setLoading(false);
+  const loadRubrik = useCallback(async () => {
+    const rubRes = await callApi('rpl.getRubrik');
+    if (rubRes?.ok && rubRes.data) {
+      setRubrik(rubRes.data);
     }
   }, []);
 
+  const loadData = useCallback(async () => {
+    await Promise.all([refreshMonitoring(), loadRubrik()]);
+  }, [refreshMonitoring, loadRubrik]);
+
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    loadRubrik();
+  }, [loadRubrik]);
 
   const rplAssessors = useMemo(
     () =>
@@ -106,6 +100,17 @@ export default function AdminRplPage({ viewMode = 'monitoring' }) {
       return true;
     });
   }, [peserta, query, statusFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const pagedFiltered = useMemo(
+    () => filtered.slice((safePage - 1) * pageSize, safePage * pageSize),
+    [filtered, safePage]
+  );
+
+  useEffect(() => {
+    setPage(1);
+  }, [query, statusFilter]);
 
   const handlePlotPenilai = async (noAkun, staffId) => {
     try {
@@ -384,10 +389,10 @@ export default function AdminRplPage({ viewMode = 'monitoring' }) {
                 <tbody className="divide-y divide-slate-100">
                   {loading ? (
                     <tr><td colSpan={5} className="px-4 py-8 text-center text-slate-500">Memuat data RPL...</td></tr>
-                  ) : filtered.length === 0 ? (
+                  ) : pagedFiltered.length === 0 ? (
                     <tr><td colSpan={5} className="px-4 py-8 text-center text-slate-500">Tidak ada data sesuai filter.</td></tr>
                   ) : (
-                    filtered.map((p) => (
+                    pagedFiltered.map((p) => (
                       <tr key={p.noAkun} className="hover:bg-slate-50">
                         <td className="px-4 py-3">
                           <p className="font-bold text-slate-900">{p.nama}</p>
@@ -460,6 +465,14 @@ export default function AdminRplPage({ viewMode = 'monitoring' }) {
                 </tbody>
               </table>
             </div>
+            <PaginationBar
+              page={safePage}
+              totalPages={totalPages}
+              totalItems={filtered.length}
+              pageSize={pageSize}
+              onPageChange={setPage}
+              label="peserta RPL"
+            />
           </div>
         </>
       ) : (

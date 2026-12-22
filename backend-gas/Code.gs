@@ -34,6 +34,42 @@ function getProp_(key, fallback) {
   return val || fallback || '';
 }
 
+function getDataVersion_() {
+  try {
+    const cached = CacheService.getScriptCache().get('DATA_VERSION');
+    if (cached) return cached;
+  } catch {}
+  return getProp_('DATA_VERSION', '1');
+}
+
+function bumpDataVersion_() {
+  const v = String(Date.now());
+  try {
+    CacheService.getScriptCache().put('DATA_VERSION', v, 21600);
+  } catch {}
+  try {
+    PropertiesService.getScriptProperties().setProperty('DATA_VERSION', v);
+  } catch {}
+  return v;
+}
+
+function fastDateYmd_(val) {
+  if (val === null || val === undefined || val === '') return '';
+  if (val instanceof Date && !isNaN(val.getTime())) {
+    const y = val.getFullYear();
+    const m = val.getMonth() + 1;
+    const d = val.getDate();
+    return y + '-' + (m < 10 ? '0' + m : m) + '-' + (d < 10 ? '0' + d : d);
+  }
+  return String(val);
+}
+
+function padMatrixRow_(row, len) {
+  const out = Array.isArray(row) ? row.slice(0, len) : [];
+  while (out.length < len) out.push('');
+  return out;
+}
+
 function getMasterSpreadsheet_() {
   const id = getProp_('SPREADSHEET_ID');
   return id ? SpreadsheetApp.openById(id) : SpreadsheetApp.getActiveSpreadsheet();

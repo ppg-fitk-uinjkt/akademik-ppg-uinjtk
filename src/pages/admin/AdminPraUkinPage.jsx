@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, ClipboardCheck, Clock, Eye, FileSpreadsheet, Search, Users, Video } from 'lucide-react';
 import { callApi } from '../../services/apiClient';
+import { useMonitoringData } from '../../services/monitoringStore';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import Card from '../../components/ui/Card';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
+import PaginationBar from '../../components/ui/PaginationBar';
 import PageTransition from '../../components/ui/PageTransition';
 import { Input, Select } from '../../components/ui/Input';
 import DrivePreviewModal from '../../components/shared/DrivePreviewModal';
@@ -21,31 +23,14 @@ export default function AdminPraUkinPage({ viewMode = 'live' }) {
     setTab(role === 'admin' ? viewMode : 'live');
   }, [viewMode, role]);
 
-  const [peserta, setPeserta] = useState([]);
-  const [staff, setStaff] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const { peserta, staff, loading, forceRefresh: loadData } = useMonitoringData();
   const [query, setQuery] = useState('');
   const [kelasFilter, setKelasFilter] = useState('ALL');
+  const [page, setPage] = useState(1);
+  const pageSize = 25;
   const [verifTarget, setVerifTarget] = useState(null);
   const [preview, setPreview] = useState({ open: false, url: '', title: '' });
   const [ioModalOpen, setIoModalOpen] = useState(false);
-
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await callApi('admin.getMonitoring');
-      if (res?.ok && res.data) {
-        setPeserta(res.data.peserta || []);
-        setStaff(res.data.staff || []);
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
 
   const ukinAssessors = useMemo(
     () =>
@@ -81,6 +66,17 @@ export default function AdminPraUkinPage({ viewMode = 'live' }) {
       return true;
     });
   }, [peserta, kelasFilter, query]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const pagedFiltered = useMemo(
+    () => filtered.slice((safePage - 1) * pageSize, safePage * pageSize),
+    [filtered, safePage]
+  );
+
+  useEffect(() => {
+    setPage(1);
+  }, [query, kelasFilter]);
 
   const classSummary = useMemo(() => {
     const map = {};
@@ -289,10 +285,10 @@ export default function AdminPraUkinPage({ viewMode = 'live' }) {
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr><td colSpan={5} className="px-4 py-8 text-center text-slate-500">Memuat data Pra UKIN...</td></tr>
-              ) : filtered.length === 0 ? (
+              ) : pagedFiltered.length === 0 ? (
                 <tr><td colSpan={5} className="px-4 py-8 text-center text-slate-500">Tidak ada peserta sesuai filter.</td></tr>
               ) : (
-                filtered.map((p) => (
+                pagedFiltered.map((p) => (
                   <tr key={p.noAkun} className="hover:bg-slate-50">
                     <td className="px-4 py-3">
                       <p className="font-bold text-slate-900">{p.nama}</p>
@@ -367,6 +363,14 @@ export default function AdminPraUkinPage({ viewMode = 'live' }) {
             </tbody>
           </table>
         </div>
+        <PaginationBar
+          page={safePage}
+          totalPages={totalPages}
+          totalItems={filtered.length}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          label="peserta Pra UKIN"
+        />
       </div>
         </>
       )}

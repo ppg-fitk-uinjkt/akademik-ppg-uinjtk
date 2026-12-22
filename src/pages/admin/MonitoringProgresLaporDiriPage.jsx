@@ -11,6 +11,7 @@ import {
   Users,
 } from 'lucide-react';
 import { callApi } from '../../services/apiClient';
+import { useMonitoringData } from '../../services/monitoringStore';
 import { useToast } from '../../context/ToastContext';
 import { loadXlsx } from '../../utils/externalLibs';
 import Card from '../../components/ui/Card';
@@ -94,18 +95,31 @@ export default function MonitoringProgresLaporDiriPage() {
   const [bnFilter, setBnFilter] = useState('__ALL__');
   const [bnSearch, setBnSearch] = useState('');
   const [bnSelectedId, setBnSelectedId] = useState(null);
-  const [loadingPortal, setLoadingPortal] = useState(false);
+  const { peserta, refreshing: loadingPortal, forceRefresh: forceRefreshMonitoring } = useMonitoringData();
+  const [verRecords, setVerRecords] = useState([]);
+
+  const loadVerRecords = useCallback(async () => {
+    try {
+      const verRes = await callApi('verifikasi.list');
+      setVerRecords(verRes?.ok ? (verRes.data?.records || []) : []);
+    } catch {
+      // ignore background error
+    }
+  }, []);
 
   const loadPortalData = useCallback(async () => {
-    setLoadingPortal(true);
+    await Promise.all([forceRefreshMonitoring(), loadVerRecords()]);
+  }, [forceRefreshMonitoring, loadVerRecords]);
+
+  useEffect(() => {
+    loadVerRecords();
+  }, [loadVerRecords, peserta]);
+
+  useEffect(() => {
     try {
-      const [monRes, verRes] = await Promise.all([
-        callApi('admin.getMonitoring'),
-        callApi('verifikasi.list'),
-      ]);
-      const list = monRes?.ok ? (monRes.data?.peserta || []) : [];
+      const list = peserta || [];
       const verMap = new Map();
-      (verRes?.ok ? verRes.data?.records || [] : []).forEach((v) => {
+      verRecords.forEach((v) => {
         verMap.set(normalizeAccount(v.noAkun), {
           overallStatus: v.overallStatus || '',
           autoStatus: v.autoLinearity?.status || '',
@@ -213,14 +227,8 @@ export default function MonitoringProgresLaporDiriPage() {
     } catch (err) {
       setNotice({ tone: 'danger', text: `Gagal menyinkronkan data portal: ${err?.message}` });
       showToast('error', err?.message || 'Gagal memuat data portal.');
-    } finally {
-      setLoadingPortal(false);
     }
-  }, [showToast]);
-
-  useEffect(() => {
-    loadPortalData();
-  }, [loadPortalData]);
+  }, [peserta, verRecords, showToast]);
 
   const filteredDatabaseRows = useMemo(() => {
     if (statusPesertaFilter === 'all') return databaseRows;

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Download, Edit2, Eye, FileSpreadsheet, Plus, Power, RotateCcw } from 'lucide-react';
 import { callApi } from '../../services/apiClient';
+import { useMonitoringData } from '../../services/monitoringStore';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { downloadIntegratedRekapCsv } from '../../utils/excelTemplateUtils';
@@ -19,8 +20,7 @@ export default function PesertaManagementPage({ onNavigate }) {
   const { enterBypassPreview } = useAuth();
   const { showToast } = useToast();
 
-  const [peserta, setPeserta] = useState([]);
-  const [staff, setStaff] = useState([]);
+  const { peserta, staff, forceRefresh: refreshMonitoring } = useMonitoringData();
   const [verifikasiRecords, setVerifikasiRecords] = useState([]);
   const [formModal, setFormModal] = useState({ open: false, isEdit: false, data: {} });
   const [statusTarget, setStatusTarget] = useState(null);
@@ -31,23 +31,20 @@ export default function PesertaManagementPage({ onNavigate }) {
   const [templateModal, setTemplateModal] = useState({ open: false, mode: 'master' });
   const [saving, setSaving] = useState(false);
 
-  const loadData = useCallback(async () => {
-    const [monRes, verRes] = await Promise.all([
-      callApi('admin.getMonitoring'),
-      callApi('verifikasi.list'),
-    ]);
-    if (monRes?.ok && monRes.data) {
-      if (monRes.data.peserta) setPeserta(monRes.data.peserta);
-      if (monRes.data.staff) setStaff(monRes.data.staff);
-    }
+  const loadVerif = useCallback(async () => {
+    const verRes = await callApi('verifikasi.list');
     if (verRes?.ok && verRes.data?.records) {
       setVerifikasiRecords(verRes.data.records);
     }
   }, []);
 
+  const loadData = useCallback(async () => {
+    await Promise.all([refreshMonitoring(), loadVerif()]);
+  }, [refreshMonitoring, loadVerif]);
+
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    loadVerif();
+  }, [loadVerif]);
 
   const openAdd = () => {
     setFormModal({

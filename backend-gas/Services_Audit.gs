@@ -32,6 +32,7 @@ function appendAuditLog_(entry) {
       safeSheetText_(entry.catatan || ''),
       entry.buktiUrl || ''
     ]);
+    bumpDataVersion_();
   } finally {
     lock.releaseLock();
   }

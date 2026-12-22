@@ -281,11 +281,14 @@ function handleBypassInspect_(session, payload) {
   };
 }
 
+const BULAN_ID_FAST_ = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+
 function mapPesertaRowToProfile_(row, tz) {
   const tglRaw = row[18];
   let ttlDate = '-';
   if (tglRaw instanceof Date && !isNaN(tglRaw.getTime())) {
-    ttlDate = Utilities.formatDate(tglRaw, tz || 'Asia/Jakarta', 'dd MMMM yyyy');
+    const d = tglRaw.getDate();
+    ttlDate = (d < 10 ? '0' + d : d) + ' ' + BULAN_ID_FAST_[tglRaw.getMonth()] + ' ' + tglRaw.getFullYear();
   } else if (tglRaw) {
     ttlDate = String(tglRaw);
   }

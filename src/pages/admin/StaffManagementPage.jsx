@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { BadgeCheck, Edit2, Eye, EyeOff, KeyRound, Plus, ShieldCheck } from 'lucide-react';
 import { callApi } from '../../services/apiClient';
+import { useMonitoringData } from '../../services/monitoringStore';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import Card from '../../components/ui/Card';
@@ -28,19 +29,10 @@ const DEFAULT_PERMS_BY_ROLE = {
 export default function StaffManagementPage() {
   const { user, refreshSession } = useAuth();
   const { showToast } = useToast();
-  const [staff, setStaff] = useState([]);
+  const { staff, forceRefresh: loadStaff } = useMonitoringData();
   const [modal, setModal] = useState({ open: false, isEdit: false, form: {} });
   const [showPassword, setShowPassword] = useState(false);
   const [saving, setSaving] = useState(false);
-
-  const loadStaff = useCallback(async () => {
-    const res = await callApi('admin.getMonitoring');
-    if (res?.ok && res.data?.staff) setStaff(res.data.staff);
-  }, []);
-
-  useEffect(() => {
-    loadStaff();
-  }, [loadStaff]);
 
   const handleRoleChange = (nextRole) => {
     setModal((p) => {
