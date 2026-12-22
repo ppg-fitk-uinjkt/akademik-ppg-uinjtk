@@ -37,7 +37,18 @@ export async function callApi(action, payload = {}) {
     body: JSON.stringify({ action, payload }),
   });
 
-  const data = await res.json();
+  const text = await res.text();
+  let data = null;
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      throw new Error(`Respons server bukan JSON valid (HTTP ${res.status}). Pastikan endpoint /api/gas aktif.`);
+    }
+  }
+  if (!data) {
+    throw new Error(`Respons kosong dari /api/gas (HTTP ${res.status}). Pastikan Pages Functions / Worker API aktif.`);
+  }
   if (!res.ok && !data?.message) {
     throw new Error(`HTTP ${res.status}`);
   }
