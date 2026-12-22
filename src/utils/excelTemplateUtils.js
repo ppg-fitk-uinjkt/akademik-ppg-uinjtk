@@ -94,11 +94,8 @@ export const PRA_UKIN_TEMPLATE_COLUMNS = [
 
 export const STATUS_PESERTA_COLUMNS = [
   'Nomor Akun',
-  'Nama Lengkap',
-  'Kelas',
-  'Status Saat Ini',
   'Ubah Status (Aktif / Non-Aktif)',
-  'Alasan Non-Aktif (Mengundurkan diri / Meninggal / Sakit Keras / Sudah PPG / Tidak Linier)',
+  'Alasan Non-Aktif',
   'Keterangan / Catatan Tambahan',
   'Link Bukti (URL Drive / Dokumen)',
 ];
@@ -993,35 +990,64 @@ function parseLaporRevisiStatus(rawStatus) {
   return 0;
 }
 
-export function mapRowsToStatusPesertaImport(parsedRows) {
+const KNOWN_NON_AKTIF_REASONS = [
+  'Mengundurkan diri',
+  'Meninggal',
+  'Sakit Keras',
+  'Sudah PPG',
+  'Tidak Linier',
+];
+
+function parseStatusReasonAndDetail(rawCatatan) {
+  const raw = String(rawCatatan || '').trim();
+  if (!raw) return { alasan: '', keterangan: '' };
+  const matched = KNOWN_NON_AKTIF_REASONS.find((r) => raw.toLowerCase().startsWith(r.toLowerCase()));
+  if (!matched) return { alasan: '', keterangan: raw };
+  const rest = raw.slice(matched.length).replace(/^\s*[—\-–:|]+\s*/, '').trim();
+  return { alasan: matched, keterangan: rest };
+}
+
+export function mapRowsToStatusPesertaImport(parsedRows, pesertaList = []) {
+  const nameByAkun = new Map();
+  (pesertaList || []).forEach((p) => {
+    const ak = String(p.noAkun || '').trim();
+    if (ak) nameByAkun.set(ak, p.nama || '');
+  });
+
   return parsedRows
     .map((r) => {
       const noAkun = String(r['nomor akun'] || r['no akun'] || r['no_akun'] || '').trim();
+      if (!noAkun) return null;
+
       const rawStatus = String(
         r['ubah status (aktif / non-aktif)'] ??
           r['ubah status'] ??
+          r['trigger ubah status'] ??
           r['status baru'] ??
           r['status keaktifan'] ??
           r['status'] ??
           ''
       ).trim();
-      if (!noAkun || !rawStatus) return null;
-
-      const isNonAktif = /non[-\s]?aktif|tidak aktif|mengundurkan|meninggal|sakit|sudah ppg|tidak linier/i.test(rawStatus);
-      const statusAktif = isNonAktif ? 'Non-Aktif' : /^aktif$/i.test(rawStatus) ? 'Aktif' : '';
-      if (!statusAktif) return null;
 
       const alasanKategori = String(
-        r['alasan non-aktif (mengundurkan diri / meninggal / sakit keras / sudah ppg / tidak linier)'] ??
-          r['alasan non-aktif'] ??
+        r['alasan non-aktif'] ??
+          r['trigger alasan non-aktif'] ??
+          r['alasan non-aktif (mengundurkan diri / meninggal / sakit keras / sudah ppg / tidak linier)'] ??
           r['alasan'] ??
           ''
       ).trim();
+
+      const isNonAktif =
+        /non[-\s]?aktif|tidak aktif|mengundurkan|meninggal|sakit|sudah ppg|tidak linier/i.test(rawStatus) ||
+        (!rawStatus && /mengundurkan|meninggal|sakit|sudah ppg|tidak linier/i.test(alasanKategori));
+      const statusAktif = isNonAktif ? 'Non-Aktif' : /^aktif$/i.test(rawStatus) ? 'Aktif' : '';
+      if (!statusAktif) return null;
+
       const keterangan = String(
-        r['keterangan / catatan tambahan'] ?? r['keterangan'] ?? r['catatan'] ?? ''
+        r['keterangan / catatan tambahan'] ?? r['keterangan'] ?? r['catatan tambahan'] ?? r['catatan'] ?? ''
       ).trim();
       const linkBuktiStatus = String(
-        r['link bukti (url drive / dokumen)'] ?? r['link bukti'] ?? r['bukti'] ?? ''
+        r['link bukti (url drive / dokumen)'] ?? r['link bukti'] ?? r['url bukti'] ?? r['bukti'] ?? ''
       ).trim();
 
       const finalCatatan =
@@ -1034,8 +1060,7 @@ export function mapRowsToStatusPesertaImport(parsedRows) {
       return {
         __links: extractRowLinks(r),
         noAkun,
-        nama: r['nama lengkap'] || r['nama'] || '',
-        kelas: r['kelas'] || '',
+        nama: r['nama lengkap'] || r['nama'] || nameByAkun.get(noAkun) || '',
         statusAktif,
         alasanKategori,
         keterangan,
@@ -1046,33 +1071,55 @@ export function mapRowsToStatusPesertaImport(parsedRows) {
     .filter(Boolean);
 }
 
-export async function downloadStatusPesertaTemplateXlsx(pesertaList = [], includeRows = true) {
-  const rows = includeRows
-    ? (pesertaList || []).map((p) => [
+export async function downloadStatusPesertaTemplateXlsx(pesertaList = [], modeType = 'template_sample') {
+  const mode = typeof modeType === 'boolean' ? (modeType ? 'template_accounts' : 'template_sample') : modeType;
+  let rows = [];
+  let filename = 'Template_NonAktif_Peserta.xlsx';
+
+  if (mode === 'export_non_aktif' || mode === 'export_all') {
+    const source =
+      mode === 'export_non_aktif'
+        ? (pesertaList || []).filter((p) => p.statusAktif === 'Non-Aktif')
+        : pesertaList || [];
+    rows = source.map((p) => {
+      const { alasan, keterangan } = parseStatusReasonAndDetail(p.catatanStatus);
+      return [
         p.noAkun || '',
-        p.nama || '',
-        p.kelas === 'Belum Diplot' ? '' : (p.kelas || ''),
         p.statusAktif || 'Aktif',
-        '',
-        '',
-        '',
+        alasan,
+        keterangan,
         p.linkBuktiStatus || '',
-      ])
-    : [
-        [
-          '317300000001',
-          'CONTOH NAMA PESERTA',
-          'PAI-A',
-          'Aktif',
-          'Non-Aktif',
-          'Mengundurkan diri',
-          'Surat pengunduran diri No. 01/PPG/2026 (Link boleh dikosongkan jika file di-upload di web)',
-          'https://drive.google.com/file/d/CONTOH_FILE_ID/view',
-        ],
       ];
+    });
+    filename = mode === 'export_non_aktif' ? 'Export_Peserta_NonAktif.xlsx' : 'Export_Status_Keaktifan_Peserta.xlsx';
+  } else if (mode === 'template_accounts') {
+    rows = (pesertaList || []).map((p) => {
+      const isNonAktif = p.statusAktif === 'Non-Aktif';
+      const { alasan, keterangan } = isNonAktif ? parseStatusReasonAndDetail(p.catatanStatus) : { alasan: '', keterangan: '' };
+      return [
+        p.noAkun || '',
+        isNonAktif ? 'Non-Aktif' : '',
+        alasan,
+        keterangan,
+        isNonAktif ? (p.linkBuktiStatus || '') : '',
+      ];
+    });
+    filename = 'Template_Status_Daftar_Akun.xlsx';
+  } else {
+    rows = [
+      [
+        '317300000001',
+        'Non-Aktif',
+        'Mengundurkan diri',
+        'Surat pengunduran diri No. 01/PPG/2026 (Link boleh kosong bila upload file di web)',
+        'https://drive.google.com/file/d/CONTOH_FILE_ID/view',
+      ],
+    ];
+    filename = 'Template_NonAktif_Peserta.xlsx';
+  }
 
   await triggerXlsxDownload(
-    includeRows ? 'Template_Status_NonAktif_Peserta.xlsx' : 'Template_Status_NonAktif_Contoh.xlsx',
+    filename,
     'Status_Peserta',
     STATUS_PESERTA_COLUMNS,
     rows

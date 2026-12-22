@@ -122,9 +122,9 @@ export default function MasterAndPlottingModal({
     if (mode === 'linieritas_io') return enrich(mapRowsToLinieritasPlotting(sourceRows, staff));
     if (mode === 'rpl_io') return enrich(mapRowsToRplImport(sourceRows, staff));
     if (mode === 'ukin_io') return enrich(mapRowsToPraUkinImport(sourceRows, staff));
-    if (mode === 'status_io') return enrich(mapRowsToStatusPesertaImport(sourceRows));
+    if (mode === 'status_io') return enrich(mapRowsToStatusPesertaImport(sourceRows, peserta));
     return enrich(mapRowsToPlottingWalas(sourceRows));
-  }, [sourceRows, mode, staff]);
+  }, [sourceRows, mode, staff, peserta]);
 
   const handleFileUpload = async (e) => {
     const file = e.target.files?.[0];
@@ -359,8 +359,8 @@ export default function MasterAndPlottingModal({
             Kolom: <code>Nomor Akun, Nama Lengkap, Kelas, Link Video, Link Perangkat, Hasil Verifikasi Link 1 &amp; 2, Penilai Pra UKIN</code>.
           </StatusBanner>
         ) : mode === 'status_io' ? (
-          <StatusBanner tone="warning" title="Template Non-Aktif & Aktivasi Status Peserta (.XLSX — Bukti Upload & Link)">
-            Isi kolom <code>Ubah Status (Aktif / Non-Aktif)</code> hanya untuk peserta yang ingin diubah (baris kosong otomatis dilewati). Bukti bisa diisi langsung lewat kolom <strong>Link Bukti</strong> di Excel, atau dengan <strong>Upload File</strong> per baris / kolektif di bawah sebelum disimpan.
+          <StatusBanner tone="warning" title="Template, Import & Export Status Non-Aktif 5 Kolom (.XLSX)">
+            Format ringkas 5 kolom: <code>Nomor Akun</code>, <code>Ubah Status (Aktif / Non-Aktif)</code>, <code>Alasan Non-Aktif</code>, <code>Keterangan / Catatan Tambahan</code>, <code>Link Bukti (URL Drive / Dokumen)</code>. Bukti bisa diisi Link URL di Excel maupun Upload File per baris / kolektif di bawah.
           </StatusBanner>
         ) : mode === 'rekap' ? (
           <StatusBanner tone="success" title="Ekspor Formal Excel (.XLSX) Lapor Diri & Rekap Terpadu">
@@ -455,22 +455,33 @@ export default function MasterAndPlottingModal({
                   size="sm"
                   icon={Download}
                   onClick={async () => {
-                    const total = await downloadStatusPesertaTemplateXlsx(peserta, true);
-                    showToast('success', `Template Status Non-Aktif (.xlsx) diunduh (${total} peserta).`);
+                    await downloadStatusPesertaTemplateXlsx(peserta, 'template_sample');
+                    showToast('success', 'Template 5-kolom Non-Aktif (.xlsx) berhasil diunduh.');
                   }}
                 >
-                  Unduh Template Status (.xlsx +Daftar)
+                  Unduh Template (.xlsx)
                 </Button>
                 <Button
                   variant="outline"
                   size="sm"
                   icon={Download}
                   onClick={async () => {
-                    await downloadStatusPesertaTemplateXlsx(peserta, false);
-                    showToast('success', 'Contoh Format Template Non-Aktif (.xlsx) diunduh.');
+                    const total = await downloadStatusPesertaTemplateXlsx(peserta, 'template_accounts');
+                    showToast('success', `Template 5-kolom berisi ${total} Nomor Akun (.xlsx) diunduh.`);
                   }}
                 >
-                  Unduh Contoh Format (.xlsx)
+                  Template + Nomor Akun (.xlsx)
+                </Button>
+                <Button
+                  variant="emerald"
+                  size="sm"
+                  icon={Download}
+                  onClick={async () => {
+                    const total = await downloadStatusPesertaTemplateXlsx(peserta, 'export_non_aktif');
+                    showToast('success', `Export Non-Aktif 5-kolom (.xlsx) selesai (${total} peserta).`);
+                  }}
+                >
+                  Export Non-Aktif (.xlsx)
                 </Button>
               </>
             ) : mode === 'rekap' ? (
@@ -496,6 +507,17 @@ export default function MasterAndPlottingModal({
                   }}
                 >
                   Ekspor Rekap Semua Modul (.xlsx)
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  icon={Download}
+                  onClick={async () => {
+                    const total = await downloadStatusPesertaTemplateXlsx(peserta, 'export_non_aktif');
+                    showToast('success', `Export Non-Aktif (.xlsx) selesai (${total} peserta).`);
+                  }}
+                >
+                  Export Non-Aktif (.xlsx)
                 </Button>
               </>
             ) : (

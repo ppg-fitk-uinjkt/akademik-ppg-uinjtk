@@ -33,6 +33,7 @@ export default function AdminOverviewPage({ onNavigate }) {
   const { data, loading, forceRefresh: loadMonitoring } = useMonitoringData();
   const [kelasFilter, setKelasFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
+  const [processFilter, setProcessFilter] = useState('ALL');
   const [statusModalTarget, setStatusModalTarget] = useState(null);
   const [verifModalTarget, setVerifModalTarget] = useState(null);
   const [preview, setPreview] = useState({ open: false, url: '', title: '' });
@@ -46,9 +47,28 @@ export default function AdminOverviewPage({ onNavigate }) {
     return (data.peserta || []).filter((p) => {
       if (kelasFilter !== 'ALL' && p.kelas !== kelasFilter) return false;
       if (statusFilter !== 'ALL' && p.statusAktif !== statusFilter) return false;
+      if (processFilter === 'LAPOR_DIRI' && (p.statusAktif === 'Non-Aktif' || !p.laporDiri?.filled)) return false;
+      if (processFilter === 'BELUM_LAPOR' && (p.statusAktif === 'Non-Aktif' || p.laporDiri?.filled)) return false;
+      if (processFilter === 'RPL' && (p.statusAktif === 'Non-Aktif' || !p.rpl?.filled)) return false;
+      if (processFilter === 'BELUM_RPL' && (p.statusAktif === 'Non-Aktif' || p.rpl?.filled)) return false;
+      if (
+        processFilter === 'UKIN_SELESAI' &&
+        (p.statusAktif === 'Non-Aktif' ||
+          p.praUkin?.verifVideo !== 'Sesuai' ||
+          p.praUkin?.verifPerangkat !== 'Sesuai')
+      ) {
+        return false;
+      }
+      if (
+        processFilter === 'UKIN_BELUM' &&
+        (p.statusAktif === 'Non-Aktif' ||
+          (p.praUkin?.verifVideo === 'Sesuai' && p.praUkin?.verifPerangkat === 'Sesuai'))
+      ) {
+        return false;
+      }
       return true;
     });
-  }, [data.peserta, kelasFilter, statusFilter]);
+  }, [data.peserta, kelasFilter, statusFilter, processFilter]);
 
   const stats = useMemo(() => {
     const all = data.peserta || [];
@@ -177,18 +197,87 @@ export default function AdminOverviewPage({ onNavigate }) {
     },
   ];
 
-  const KpiCard = ({ label, value, sub, icon: Icon, color }) => (
-    <Card bodyClassName="p-4 flex items-center gap-3.5">
-      <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${color}`}>
-        <Icon className="w-5 h-5" />
-      </div>
-      <div className="min-w-0">
-        <p className="text-xs font-bold text-slate-500 truncate">{label}</p>
-        <p className="text-xl font-extrabold text-slate-900">{value}</p>
-        {sub && <p className="text-[11px] text-slate-500 truncate">{sub}</p>}
-      </div>
-    </Card>
-  );
+  const activeKpiKey = useMemo(() => {
+    if (processFilter === 'LAPOR_DIRI') return 'LAPOR_DIRI';
+    if (processFilter === 'RPL') return 'RPL';
+    if (processFilter === 'UKIN_SELESAI') return 'UKIN_SELESAI';
+    if (statusFilter === 'Aktif' && processFilter === 'ALL') return 'AKTIF';
+    if (statusFilter === 'Non-Aktif' && processFilter === 'ALL') return 'NON_AKTIF';
+    if (statusFilter === 'ALL' && processFilter === 'ALL') return 'ALL';
+    return '';
+  }, [statusFilter, processFilter]);
+
+  const scrollToTable = () => {
+    const el = document.getElementById('admin-overview-table');
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const handleKpiSelect = (key) => {
+    if (key === 'ALL') {
+      setStatusFilter('ALL');
+      setProcessFilter('ALL');
+    } else if (key === 'AKTIF') {
+      setStatusFilter('Aktif');
+      setProcessFilter('ALL');
+    } else if (key === 'NON_AKTIF') {
+      setStatusFilter('Non-Aktif');
+      setProcessFilter('ALL');
+    } else if (key === 'LAPOR_DIRI') {
+      setStatusFilter('Aktif');
+      setProcessFilter('LAPOR_DIRI');
+    } else if (key === 'RPL') {
+      setStatusFilter('Aktif');
+      setProcessFilter('RPL');
+    } else if (key === 'UKIN_SELESAI') {
+      setStatusFilter('Aktif');
+      setProcessFilter('UKIN_SELESAI');
+    }
+    scrollToTable();
+  };
+
+  const kpiTargetRouteMap = {
+    ALL: { label: 'Buka Manajemen Peserta', route: '/admin/peserta' },
+    AKTIF: { label: 'Buka Analisis Mahasiswa', route: '/admin/analisis-mahasiswa' },
+    NON_AKTIF: { label: 'Kelola / Template Non-Aktif', route: '/admin/peserta' },
+    LAPOR_DIRI: { label: 'Buka Monitoring Lapor Diri', route: '/admin/lapor-diri/monitoring' },
+    RPL: { label: 'Buka Monitoring RPL', route: '/admin/rpl/monitoring' },
+    UKIN_SELESAI: { label: 'Buka Monitoring Pra UKIN', route: '/admin/pra-ukin/monitoring' },
+  };
+
+  const activeKpiMeta = {
+    ALL: 'Semua Peserta',
+    AKTIF: 'Peserta Aktif (SSO)',
+    NON_AKTIF: 'Peserta Non-Aktif',
+    LAPOR_DIRI: 'Sudah Mengisi Lapor Diri (Aktif)',
+    RPL: 'Sudah Mengisi RPL (Aktif)',
+    UKIN_SELESAI: 'UKIN Selesai / Sesuai (Aktif)',
+  }[activeKpiKey];
+
+  const KpiCard = ({ kpiKey, label, value, sub, icon: Icon, color, activeRing }) => {
+    const isActive = activeKpiKey === kpiKey;
+    return (
+      <button
+        type="button"
+        onClick={() => handleKpiSelect(kpiKey)}
+        className={`w-full text-left rounded-2xl bg-white border transition shadow-sm hover:shadow-md hover:-translate-y-0.5 cursor-pointer p-4 flex items-center gap-3.5 ${
+          isActive
+            ? `border-blue-500 ring-2 ${activeRing || 'ring-blue-500/25'}`
+            : 'border-slate-200 hover:border-slate-300'
+        }`}
+      >
+        <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${color}`}>
+          <Icon className="w-5 h-5" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-bold text-slate-500 truncate">{label}</p>
+          <p className="text-xl font-extrabold text-slate-900">{value}</p>
+          <p className="text-[11px] font-semibold text-blue-600 truncate">
+            {sub || (isActive ? 'Sedang ditampilkan' : 'Klik untuk lihat data')}
+          </p>
+        </div>
+      </button>
+    );
+  };
 
   return (
     <PageTransition className="space-y-5">
@@ -209,14 +298,56 @@ export default function AdminOverviewPage({ onNavigate }) {
         </div>
       </div>
 
-      {/* KPI Strip */}
+      {/* KPI Strip — Seluruh kartu dapat diklik */}
       <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
-        <KpiCard label="Total Peserta" value={stats.total} icon={Users} color="bg-blue-50 text-blue-600" />
-        <KpiCard label="Peserta Aktif" value={stats.aktif} icon={ShieldCheck} color="bg-emerald-50 text-emerald-600" />
-        <KpiCard label="Non-Aktif" value={stats.nonAktif} icon={ShieldX} color="bg-red-50 text-red-600" />
-        <KpiCard label="Lapor Diri" value={`${stats.laporDone}/${stats.total}`} icon={FileCheck2} color="bg-emerald-50 text-emerald-700" />
-        <KpiCard label="Sudah RPL" value={`${stats.rplDone}/${stats.total}`} icon={BookOpenCheck} color="bg-cyan-50 text-cyan-600" />
-        <KpiCard label="UKIN Sesuai" value={`${stats.ukinVerified}/${stats.total}`} icon={Video} color="bg-amber-50 text-amber-600" />
+        <KpiCard
+          kpiKey="ALL"
+          label="Total Peserta"
+          value={stats.total}
+          icon={Users}
+          color="bg-blue-50 text-blue-600"
+          activeRing="ring-blue-500/25"
+        />
+        <KpiCard
+          kpiKey="AKTIF"
+          label="Peserta Aktif"
+          value={stats.aktif}
+          icon={ShieldCheck}
+          color="bg-emerald-50 text-emerald-600"
+          activeRing="ring-emerald-500/25"
+        />
+        <KpiCard
+          kpiKey="NON_AKTIF"
+          label="Non-Aktif"
+          value={stats.nonAktif}
+          icon={ShieldX}
+          color="bg-red-50 text-red-600"
+          activeRing="ring-red-500/25"
+        />
+        <KpiCard
+          kpiKey="LAPOR_DIRI"
+          label="Lapor Diri"
+          value={`${stats.laporDone}/${stats.aktif}`}
+          icon={FileCheck2}
+          color="bg-emerald-50 text-emerald-700"
+          activeRing="ring-emerald-500/25"
+        />
+        <KpiCard
+          kpiKey="RPL"
+          label="Sudah RPL"
+          value={`${stats.rplDone}/${stats.aktif}`}
+          icon={BookOpenCheck}
+          color="bg-cyan-50 text-cyan-600"
+          activeRing="ring-cyan-500/25"
+        />
+        <KpiCard
+          kpiKey="UKIN_SELESAI"
+          label="Ukin Selesai"
+          value={`${stats.ukinVerified}/${stats.aktif}`}
+          icon={Video}
+          color="bg-amber-50 text-amber-600"
+          activeRing="ring-amber-500/25"
+        />
       </div>
 
       {/* Status Modul Ringkas */}
@@ -236,6 +367,41 @@ export default function AdminOverviewPage({ onNavigate }) {
       </Card>
 
       {/* Tabel Monitoring Terintegrasi */}
+      <div id="admin-overview-table" className="space-y-3 scroll-mt-20">
+        <div className="p-3.5 rounded-2xl bg-white border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-bold text-slate-600">Tampilan Data:</span>
+            <Badge tone="info">{activeKpiMeta || 'Filter Kustom'}</Badge>
+            <span className="font-semibold text-slate-700">
+              Menampilkan <strong>{filteredPeserta.length}</strong> peserta
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {(activeKpiKey !== 'ALL' || kelasFilter !== 'ALL') && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setKelasFilter('ALL');
+                  setStatusFilter('ALL');
+                  setProcessFilter('ALL');
+                }}
+              >
+                Tampilkan Semua
+              </Button>
+            )}
+            {kpiTargetRouteMap[activeKpiKey] && (
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => onNavigate(kpiTargetRouteMap[activeKpiKey].route)}
+              >
+                {kpiTargetRouteMap[activeKpiKey].label} →
+              </Button>
+            )}
+          </div>
+        </div>
+
       {loading ? (
         <div className="py-12 text-center text-slate-500">
           <Loader2 className="w-7 h-7 animate-spin text-blue-600 mx-auto mb-2" />
@@ -269,10 +435,24 @@ export default function AdminOverviewPage({ onNavigate }) {
                 <option value="Aktif">Aktif</option>
                 <option value="Non-Aktif">Non-Aktif</option>
               </select>
+              <select
+                value={processFilter}
+                onChange={(e) => setProcessFilter(e.target.value)}
+                className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold"
+              >
+                <option value="ALL">Semua Progres Modul</option>
+                <option value="LAPOR_DIRI">Sudah Lapor Diri</option>
+                <option value="BELUM_LAPOR">Belum Lapor Diri</option>
+                <option value="RPL">Sudah RPL</option>
+                <option value="BELUM_RPL">Belum RPL</option>
+                <option value="UKIN_SELESAI">UKIN Selesai (Sesuai)</option>
+                <option value="UKIN_BELUM">UKIN Belum Selesai</option>
+              </select>
             </>
           }
         />
       )}
+      </div>
 
       <StatusChangeModal
         open={Boolean(statusModalTarget)}
