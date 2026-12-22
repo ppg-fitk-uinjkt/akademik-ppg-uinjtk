@@ -61,7 +61,10 @@ export default function PesertaManagementPage({ onNavigate }) {
   const handleSavePeserta = async () => {
     setSaving(true);
     try {
-      const res = await callApi('admin.upsertPeserta', formModal.data);
+      const res = await callApi('admin.upsertPeserta', {
+        ...formModal.data,
+        isNew: !formModal.isEdit,
+      });
       if (!res?.ok) throw new Error(res?.message || 'Gagal menyimpan peserta.');
       showToast('success', 'Data peserta disimpan & tercatat di Log_Update.');
       setFormModal({ open: false, isEdit: false, data: {} });

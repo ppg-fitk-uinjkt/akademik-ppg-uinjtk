@@ -127,7 +127,7 @@ export default function LaporDiriSummary({ data, onRequestEdit, onBack, onPrevie
           { label: 'Kategori Perguruan Tinggi', value: d.jenisPt || 'Umum' },
           { label: 'Perguruan Tinggi S1', value: d.s1Univ },
           { label: 'Program Studi S1', value: d.s1Prodi },
-          { label: 'Status Deteksi Otomatis Linieritas', value: d.autoLinearityStatus || 'Menunggu evaluasi' },
+          ...(readOnly ? [{ label: 'Status Deteksi Otomatis Linieritas', value: d.autoLinearityStatus || 'Menunggu evaluasi' }] : []),
           { label: 'Tanggal/Tahun Lulus S1', value: formatDateId(d.s1Lulus) },
           { label: 'Nomor Ijazah S1', value: d.s1NoIjazah },
           { label: 'File Ijazah S1 (Riwayat)', fileUrl: d.riwayatS1File || '' },

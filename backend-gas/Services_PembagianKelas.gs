@@ -250,7 +250,7 @@ function handleImportPesertaBatch_(session, payload) {
 
     const newRows = [];
     let inserted = 0;
-    let updated = 0;
+    let skipped = 0;
     let nextSeq = pMatrix.length + 1;
 
     for (let idx = 0; idx < rows.length; idx++) {
@@ -259,107 +259,66 @@ function handleImportPesertaBatch_(session, payload) {
       const norm = normalizeNoPeserta_(akun);
       if (!norm || !item.nama) continue;
 
+      // Kunci Nomor Akun: jika sudah ada di database atau ganda di batch, JANGAN timpa dan JANGAN gandakan
+      if (indexMap[norm] !== undefined) {
+        skipped++;
+        continue;
+      }
+
       const nonAktifPerm = String(item.nonAktifPermanen || '').toLowerCase() === 'ya';
       const statusAktif = nonAktifPerm ? 'Non-Aktif' : (item.statusAktif || 'Aktif');
-      const existingIdx = indexMap[norm];
 
-      if (existingIdx !== undefined) {
-        const target = pMatrix[existingIdx];
-        target[2] = "'" + (item.nim || target[2] || '-');
-        target[3] = safeSheetText_(item.nama);
-        if (item.kategoriPeserta) target[4] = safeSheetText_(item.kategoriPeserta);
-        if (item.jk) target[5] = safeSheetText_(item.jk);
-        if (item.instansi) target[6] = safeSheetText_(item.instansi);
-        if (item.mapel) target[7] = safeSheetText_(item.mapel);
-        if (item.namaIjazah) target[8] = safeSheetText_(item.namaIjazah);
-        if (item.namaIbu) target[9] = safeSheetText_(item.namaIbu);
-        if (item.email) target[10] = safeSheetText_(item.email);
-        if (item.telp) target[11] = "'" + cleanNoPeserta_(item.telp);
-        if (item.npkNuptk) target[12] = "'" + cleanNoPeserta_(item.npkNuptk);
-        if (item.nik) target[13] = "'" + cleanNoPeserta_(item.nik);
-        if (item.nip) target[14] = safeSheetText_(item.nip);
-        if (item.statusPegawai) target[15] = safeSheetText_(item.statusPegawai);
-        if (item.golongan) target[16] = safeSheetText_(item.golongan);
-        if (item.tempatLahir) target[17] = safeSheetText_(item.tempatLahir);
-        if (item.tanggalLahir) target[18] = safeSheetText_(item.tanggalLahir);
-        if (item.kelas !== undefined && item.kelas !== '') target[19] = safeSheetText_(item.kelas);
-        if (nonAktifPerm) {
-          target[20] = 'Non-Aktif';
-          target[21] = 'Non-Aktif Permanen dari Master Import';
-        }
-        if (item.provinsi) target[32] = safeSheetText_(item.provinsi).toUpperCase();
-        if (item.kabupaten) target[33] = safeSheetText_(item.kabupaten).toUpperCase();
-        if (item.kecamatan) target[34] = safeSheetText_(item.kecamatan).toUpperCase();
-        if (item.kelurahan) target[35] = safeSheetText_(item.kelurahan).toUpperCase();
-        if (item.jalan) target[36] = safeSheetText_(item.jalan);
-        if (item.rt) target[37] = safeSheetText_(item.rt);
-        if (item.rw) target[38] = safeSheetText_(item.rw);
-        if (item.kodePos) target[39] = safeSheetText_(item.kodePos);
-        if (item.alamatTempatTugas) target[40] = safeSheetText_(item.alamatTempatTugas);
-        if (item.provinsiTugas) target[41] = safeSheetText_(item.provinsiTugas).toUpperCase();
-        if (item.kabupatenTugas) target[42] = safeSheetText_(item.kabupatenTugas).toUpperCase();
-        if (item.jenjang) target[43] = safeSheetText_(item.jenjang);
-        if (item.gelombang) target[44] = safeSheetText_(item.gelombang);
-        if (item.sumberDana) target[45] = safeSheetText_(item.sumberDana);
-        if (item.statusGuru) target[46] = safeSheetText_(item.statusGuru);
-        if (item.nonAktifPermanen) target[47] = safeSheetText_(item.nonAktifPermanen);
-        updated++;
-      } else {
-        const row = padMatrixRow_([], COLS);
-        row[0] = item.no || nextSeq;
-        row[1] = "'" + akun;
-        row[2] = "'" + (item.nim || '-');
-        row[3] = safeSheetText_(item.nama);
-        row[4] = safeSheetText_(item.kategoriPeserta || '');
-        row[5] = safeSheetText_(item.jk || 'Laki-laki');
-        row[6] = safeSheetText_(item.instansi || '');
-        row[7] = safeSheetText_(item.mapel || '');
-        row[8] = safeSheetText_(item.namaIjazah || '');
-        row[9] = safeSheetText_(item.namaIbu || '');
-        row[10] = safeSheetText_(item.email || '');
-        row[11] = "'" + cleanNoPeserta_(item.telp || '');
-        row[12] = "'" + cleanNoPeserta_(item.npkNuptk || '');
-        row[13] = "'" + cleanNoPeserta_(item.nik || akun);
-        row[14] = safeSheetText_(item.nip || '');
-        row[15] = safeSheetText_(item.statusPegawai || '');
-        row[16] = safeSheetText_(item.golongan || '');
-        row[17] = safeSheetText_(item.tempatLahir || '');
-        row[18] = safeSheetText_(item.tanggalLahir || '');
-        row[19] = safeSheetText_(item.kelas || '');
-        row[20] = statusAktif;
-        row[21] = nonAktifPerm ? 'Non-Aktif Permanen dari Master Import' : 'Import Master Excel';
-        row[22] = '';
-        row[23] = new Date();
-        row[24] = session.nama;
-        row[25] = safeSheetText_(item.waliKelas || '');
-        row[26] = "'" + cleanNoPeserta_(item.waWaliKelas || '');
-        row[27] = safeSheetText_(item.linkGrupWa || '');
-        row[32] = safeSheetText_(item.provinsi || '').toUpperCase();
-        row[33] = safeSheetText_(item.kabupaten || '').toUpperCase();
-        row[34] = safeSheetText_(item.kecamatan || '').toUpperCase();
-        row[35] = safeSheetText_(item.kelurahan || '').toUpperCase();
-        row[36] = safeSheetText_(item.jalan || '');
-        row[37] = safeSheetText_(item.rt || '');
-        row[38] = safeSheetText_(item.rw || '');
-        row[39] = safeSheetText_(item.kodePos || '');
-        row[40] = safeSheetText_(item.alamatTempatTugas || '');
-        row[41] = safeSheetText_(item.provinsiTugas || item.provinsi || '').toUpperCase();
-        row[42] = safeSheetText_(item.kabupatenTugas || item.kabupaten || '').toUpperCase();
-        row[43] = safeSheetText_(item.jenjang || '');
-        row[44] = safeSheetText_(item.gelombang || '');
-        row[45] = safeSheetText_(item.sumberDana || '');
-        row[46] = safeSheetText_(item.statusGuru || '');
-        row[47] = safeSheetText_(item.nonAktifPermanen || 'Tidak');
-        indexMap[norm] = pMatrix.length + newRows.length;
-        newRows.push(row);
-        nextSeq++;
-        inserted++;
-      }
+      const row = padMatrixRow_([], COLS);
+      row[0] = item.no || nextSeq;
+      row[1] = "'" + akun;
+      row[2] = "'" + (item.nim || '-');
+      row[3] = safeSheetText_(item.nama);
+      row[4] = safeSheetText_(item.kategoriPeserta || '');
+      row[5] = safeSheetText_(item.jk || 'Laki-laki');
+      row[6] = safeSheetText_(item.instansi || '');
+      row[7] = safeSheetText_(item.mapel || '');
+      row[8] = safeSheetText_(item.namaIjazah || '');
+      row[9] = safeSheetText_(item.namaIbu || '');
+      row[10] = safeSheetText_(item.email || '');
+      row[11] = "'" + cleanNoPeserta_(item.telp || '');
+      row[12] = "'" + cleanNoPeserta_(item.npkNuptk || '');
+      row[13] = "'" + cleanNoPeserta_(item.nik || akun);
+      row[14] = safeSheetText_(item.nip || '');
+      row[15] = safeSheetText_(item.statusPegawai || '');
+      row[16] = safeSheetText_(item.golongan || '');
+      row[17] = safeSheetText_(item.tempatLahir || '');
+      row[18] = safeSheetText_(item.tanggalLahir || '');
+      row[19] = safeSheetText_(item.kelas || '');
+      row[20] = statusAktif;
+      row[21] = nonAktifPerm ? 'Non-Aktif Permanen dari Master Import' : 'Import Master Excel';
+      row[22] = '';
+      row[23] = new Date();
+      row[24] = session.nama;
+      row[25] = safeSheetText_(item.waliKelas || '');
+      row[26] = "'" + cleanNoPeserta_(item.waWaliKelas || '');
+      row[27] = safeSheetText_(item.linkGrupWa || '');
+      row[32] = safeSheetText_(item.provinsi || '').toUpperCase();
+      row[33] = safeSheetText_(item.kabupaten || '').toUpperCase();
+      row[34] = safeSheetText_(item.kecamatan || '').toUpperCase();
+      row[35] = safeSheetText_(item.kelurahan || '').toUpperCase();
+      row[36] = safeSheetText_(item.jalan || '');
+      row[37] = safeSheetText_(item.rt || '');
+      row[38] = safeSheetText_(item.rw || '');
+      row[39] = safeSheetText_(item.kodePos || '');
+      row[40] = safeSheetText_(item.alamatTempatTugas || '');
+      row[41] = safeSheetText_(item.provinsiTugas || item.provinsi || '').toUpperCase();
+      row[42] = safeSheetText_(item.kabupatenTugas || item.kabupaten || '').toUpperCase();
+      row[43] = safeSheetText_(item.jenjang || '');
+      row[44] = safeSheetText_(item.gelombang || '');
+      row[45] = safeSheetText_(item.sumberDana || '');
+      row[46] = safeSheetText_(item.statusGuru || '');
+      row[47] = safeSheetText_(item.nonAktifPermanen || 'Tidak');
+      indexMap[norm] = pMatrix.length + newRows.length;
+      newRows.push(row);
+      nextSeq++;
+      inserted++;
     }
 
-    if (updated > 0 && pMatrix.length > 0) {
-      pSheet.getRange(2, 1, pMatrix.length, COLS).setValues(pMatrix);
-    }
     if (newRows.length > 0) {
       pSheet.getRange(2 + pMatrix.length, 1, newRows.length, COLS).setValues(newRows);
     }
@@ -371,14 +330,14 @@ function handleImportPesertaBatch_(session, payload) {
         actorName: session.nama,
         targetSheet: SHEETS.PESERTA,
         actionType: 'MASTER_IMPORT',
-        summary: 'Import Batch Template Master Peserta: ' + inserted + ' baru, ' + updated + ' diperbarui' + (payload.totalRows ? ' (Total ' + payload.totalRows + ' baris)' : ''),
-        afterData: { inserted: inserted, updated: updated },
+        summary: 'Import Batch Template Master Peserta (Anti-Duplikat): ' + inserted + ' baru ditambahkan' + (skipped ? ', ' + skipped + ' sudah terdaftar dilewati' : ''),
+        afterData: { inserted: inserted, updated: 0, skipped: skipped },
       });
     } else {
       bumpDataVersion_();
     }
 
-    return { ok: true, data: { inserted: inserted, updated: updated } };
+    return { ok: true, data: { inserted: inserted, updated: 0, skipped: skipped } };
   } finally {
     lock.releaseLock();
   }

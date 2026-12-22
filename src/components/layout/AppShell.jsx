@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   LogOut,
@@ -27,9 +27,11 @@ import {
   ChevronDown,
   ChevronRight,
   DatabaseBackup,
+  CalendarRange,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useConfig } from '../../context/ConfigContext';
+import { clearMonitoringCache } from '../../services/monitoringStore';
 import { resolveIcon } from '../../utils/iconResolver';
 import Badge from '../ui/Badge';
 import Button from '../ui/Button';
@@ -45,7 +47,21 @@ export default function AppShell({ activeRoute, onNavigate, children }) {
     exitBypassPreview,
     logout,
   } = useAuth();
-  const { bootstrap } = useConfig();
+  const {
+    bootstrap,
+    periodState,
+    selectedPeriodId,
+    selectedPeriodMeta,
+    isViewingArchivedPeriod,
+    refreshPeriods,
+    selectPeriod,
+  } = useConfig();
+
+  useEffect(() => {
+    if (role === 'admin' && !isBypassMode) {
+      refreshPeriods();
+    }
+  }, [role, isBypassMode, refreshPeriods]);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [openGroups, setOpenGroups] = useState({
     'lapor-diri': true,
@@ -83,9 +99,11 @@ export default function AppShell({ activeRoute, onNavigate, children }) {
             icon: FileCheck2,
             children: [
               { key: '/admin/lapor-diri/monitoring', label: 'Monitoring Lapor Diri', icon: BarChart3 },
+              { key: '/admin/lapor-diri/sementara', label: 'Hasil Lapor Diri Sementara', icon: ClipboardCheck },
               { key: '/admin/lapor-diri/pengaturan', label: 'Pengaturan Lapor Diri', icon: Sliders },
             ],
           },
+          { key: '/admin/verifikasi-lapor-diri', label: 'Verifikasi Linieritas', icon: BadgeCheck },
           {
             type: 'group',
             id: 'rpl',
@@ -112,7 +130,6 @@ export default function AppShell({ activeRoute, onNavigate, children }) {
               { key: '/admin/pra-ukin/live', label: 'Live Verifikasi UKIN', icon: ClipboardCheck },
             ],
           },
-          { key: '/admin/verifikasi-lapor-diri', label: 'Hasil Verif Linieritas', icon: BadgeCheck },
           {
             type: 'group',
             id: 'kelas',
@@ -141,7 +158,7 @@ export default function AppShell({ activeRoute, onNavigate, children }) {
             : []),
           { key: '/wali-kelas/pra-ukin', label: 'Pra UKIN', icon: Video },
           ...(userPerms.includes('verifikasi_lapor_diri')
-            ? [{ key: '/wali-kelas/linieritas', label: 'Verif Linieritas', icon: BadgeCheck }]
+            ? [{ key: '/wali-kelas/linieritas', label: 'Verifikasi Linieritas', icon: BadgeCheck }]
             : []),
           { key: '/wali-kelas/grup', label: 'Grup WA', icon: UsersRound },
           { key: '/admin/logs', label: 'Log Kelas', icon: History },
@@ -149,11 +166,11 @@ export default function AppShell({ activeRoute, onNavigate, children }) {
       : role === 'verifikator'
       ? [
           { type: 'section', label: 'Layanan Verifikator / Penilai' },
+          ...(userPerms.includes('verifikasi_lapor_diri')
+            ? [{ key: '/verifikator', label: 'Verifikasi Linieritas', icon: BadgeCheck }]
+            : []),
           ...(userPerms.includes('penilaian_rpl')
             ? [{ key: '/verifikator/rpl', label: 'Penilaian RPL', icon: BookOpenCheck }]
-            : []),
-          ...(userPerms.includes('verifikasi_lapor_diri')
-            ? [{ key: '/verifikator', label: 'Verif Linieritas', icon: BadgeCheck }]
             : []),
           ...(userPerms.includes('verifikasi_pra_ukin')
             ? [{ key: '/verifikator/pra-ukin', label: 'Verif Pra UKIN', icon: Video }]
@@ -188,6 +205,31 @@ export default function AppShell({ activeRoute, onNavigate, children }) {
                   ? 'Portal Verifikator'
                   : 'Portal Wali Kelas'}
         </p>
+        {role === 'admin' && !isBypassMode && periodState?.activePeriod && (
+          <div className="mt-2.5">
+            <label className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-blue-100/80 mb-1">
+              <CalendarRange className="w-3 h-3 shrink-0" />
+              Periode Data
+            </label>
+            <select
+              value={selectedPeriodId || periodState.activePeriod.periodId}
+              onChange={(e) => {
+                clearMonitoringCache();
+                selectPeriod(e.target.value);
+              }}
+              className="w-full rounded-xl bg-white/15 hover:bg-white/20 border border-white/25 text-white text-xs font-bold px-2.5 py-2 focus:outline-none focus:ring-2 focus:ring-white/40 cursor-pointer"
+            >
+              <option value={periodState.activePeriod.periodId} className="text-slate-900 bg-white">
+                [Aktif] {periodState.activePeriod.namaPeriode}
+              </option>
+              {(periodState.periods || []).map((per) => (
+                <option key={per.periodId} value={per.periodId} className="text-slate-900 bg-white">
+                  [Arsip] {per.namaPeriode} ({per.tahun})
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
       </div>
 
       <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-1">
@@ -404,6 +446,29 @@ export default function AppShell({ activeRoute, onNavigate, children }) {
               className="underline text-white hover:text-amber-200 shrink-0"
             >
               Keluar Mode Dev
+            </button>
+          </div>
+        )}
+
+        {/* Archive Period Indicator Bar (Admin Only) */}
+        {role === 'admin' && !isBypassMode && isViewingArchivedPeriod && (
+          <div className="bg-indigo-950 text-indigo-100 px-4 sm:px-6 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs font-semibold border-t border-indigo-700">
+            <div className="flex items-center gap-2">
+              <CalendarRange className="w-4 h-4 text-amber-300 shrink-0" />
+              <span>
+                <strong>MODE ARSIP PERIODE (LIHAT SAJA):</strong> Sedang menampilkan data periode{' '}
+                <span className="underline text-white">{selectedPeriodMeta?.namaPeriode}</span> ({selectedPeriodMeta?.tahun})
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                clearMonitoringCache();
+                selectPeriod('');
+              }}
+              className="px-3 py-1 rounded-lg bg-white text-indigo-950 hover:bg-indigo-50 text-xs font-extrabold shrink-0 self-start sm:self-auto"
+            >
+              Kembali ke Periode Aktif
             </button>
           </div>
         )}

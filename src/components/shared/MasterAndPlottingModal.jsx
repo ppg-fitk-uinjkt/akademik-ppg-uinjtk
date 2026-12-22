@@ -110,6 +110,20 @@ export default function MasterAndPlottingModal({
     return parseDelimitedText(rawText).rows;
   }, [parsedRows, rawText, mode]);
 
+  const normAkunKey = (v) => {
+    const cleaned = String(v || '').trim().replace(/^'/, '').replace(/\s+/g, '');
+    return /^\d+$/.test(cleaned) ? cleaned.replace(/^0+(?=\d)/, '') : cleaned.toUpperCase();
+  };
+
+  const existingAkunSet = useMemo(() => {
+    const s = new Set();
+    (peserta || []).forEach((p) => {
+      const k = normAkunKey(p.noAkun);
+      if (k) s.add(k);
+    });
+    return s;
+  }, [peserta]);
+
   const parsedPreview = useMemo(() => {
     if (!sourceRows.length || mode === 'rekap') return [];
     const enrich = (mapped) =>
@@ -117,14 +131,37 @@ export default function MasterAndPlottingModal({
         ...item,
         __links: item.__links?.length ? item.__links : extractRowLinks(sourceRows[idx] || item),
       }));
-    if (mode === 'master') return enrich(mapRowsToMasterPeserta(sourceRows));
+    if (mode === 'master') {
+      const seenInFile = new Set();
+      return enrich(mapRowsToMasterPeserta(sourceRows)).map((row) => {
+        const k = normAkunKey(row.noAkun);
+        let __dupStatus = 'BARU';
+        if (existingAkunSet.has(k)) {
+          __dupStatus = 'SUDAH_ADA';
+        } else if (seenInFile.has(k)) {
+          __dupStatus = 'GANDA_FILE';
+        } else if (k) {
+          seenInFile.add(k);
+        }
+        return { ...row, __dupStatus };
+      });
+    }
     if (mode === 'lapor_diri_io') return enrich(mapRowsToLaporDiriImport(sourceRows));
     if (mode === 'linieritas_io') return enrich(mapRowsToLinieritasPlotting(sourceRows, staff));
     if (mode === 'rpl_io') return enrich(mapRowsToRplImport(sourceRows, staff));
     if (mode === 'ukin_io') return enrich(mapRowsToPraUkinImport(sourceRows, staff));
     if (mode === 'status_io') return enrich(mapRowsToStatusPesertaImport(sourceRows, peserta));
     return enrich(mapRowsToPlottingWalas(sourceRows));
-  }, [sourceRows, mode, staff, peserta]);
+  }, [sourceRows, mode, staff, peserta, existingAkunSet]);
+
+  const masterNewRowsCount = useMemo(
+    () => (mode === 'master' ? parsedPreview.filter((r) => r.__dupStatus === 'BARU').length : parsedPreview.length),
+    [mode, parsedPreview]
+  );
+  const masterSkippedCount = useMemo(
+    () => (mode === 'master' ? parsedPreview.length - masterNewRowsCount : 0),
+    [mode, parsedPreview, masterNewRowsCount]
+  );
 
   const handleFileUpload = async (e) => {
     const file = e.target.files?.[0];
@@ -158,7 +195,18 @@ export default function MasterAndPlottingModal({
     }
     setSaving(true);
     try {
-      let cleanRows = parsedPreview.map(({ __links, ...rest }) => rest);
+      let cleanRows = parsedPreview
+        .filter((r) => (mode === 'master' ? r.__dupStatus === 'BARU' : true))
+        .map(({ __links, __dupStatus, ...rest }) => rest);
+
+      if (mode === 'master' && !cleanRows.length) {
+        showToast(
+          'info',
+          `Seluruh ${parsedPreview.length.toLocaleString('id-ID')} Nomor Akun sudah terdaftar di database atau ganda di file. Tidak ada data baru untuk diimpor.`
+        );
+        setSaving(false);
+        return;
+      }
 
       if (mode === 'status_io') {
         const missingNote = cleanRows.find((r) => !String(r.catatan || '').trim());
@@ -244,6 +292,7 @@ export default function MasterAndPlottingModal({
       const totalChunks = Math.ceil(totalRows / CHUNK_SIZE);
       let totalInserted = 0;
       let totalUpdated = 0;
+      let totalSkipped = masterSkippedCount;
 
       for (let i = 0; i < totalChunks; i++) {
         const start = i * CHUNK_SIZE;
@@ -267,6 +316,7 @@ export default function MasterAndPlottingModal({
         }
         totalInserted += Number(res.data?.inserted || 0);
         totalUpdated += Number(res.data?.updated || 0);
+        totalSkipped += Number(res.data?.skipped || 0);
         setImportProgress({
           currentChunk: i + 1,
           totalChunks,
@@ -278,7 +328,9 @@ export default function MasterAndPlottingModal({
       invalidateMonitoringCache();
       showToast(
         'success',
-        `Berhasil mengimpor ${totalRows.toLocaleString('id-ID')} baris (${totalInserted.toLocaleString('id-ID')} baru, ${totalUpdated.toLocaleString('id-ID')} diperbarui).`
+        mode === 'master'
+          ? `Import Master selesai: ${totalInserted.toLocaleString('id-ID')} peserta baru masuk${totalSkipped ? `, ${totalSkipped.toLocaleString('id-ID')} Nomor Akun ganda/sudah ada dilewati` : ''}.`
+          : `Berhasil mengimpor ${totalRows.toLocaleString('id-ID')} baris (${totalInserted.toLocaleString('id-ID')} baru, ${totalUpdated.toLocaleString('id-ID')} diperbarui).`
       );
       setParsedRows([]);
       setRawText('');
@@ -307,10 +359,17 @@ export default function MasterAndPlottingModal({
               variant="primary"
               icon={CheckCircle2}
               loading={saving}
-              disabled={!parsedPreview.length}
+              disabled={mode === 'master' ? masterNewRowsCount === 0 : !parsedPreview.length}
               onClick={handleImport}
             >
-              Simpan {parsedPreview.length > 0 ? `(${parsedPreview.length} Baris)` : 'Import'}
+              Simpan{' '}
+              {mode === 'master'
+                ? parsedPreview.length > 0
+                  ? `(${masterNewRowsCount} Baru)`
+                  : 'Import'
+                : parsedPreview.length > 0
+                ? `(${parsedPreview.length} Baris)`
+                : 'Import'}
             </Button>
           )}
         </>
@@ -626,9 +685,20 @@ export default function MasterAndPlottingModal({
 
         {parsedPreview.length > 0 && (
           <div className="border border-slate-200 rounded-xl overflow-hidden">
-            <div className="bg-slate-50 px-3 py-2 border-b border-slate-200 flex items-center justify-between">
+            <div className="bg-slate-50 px-3 py-2 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-bold text-slate-700">Pratinjau Data Excel Terbaca</span>
-              <Badge tone="success">{parsedPreview.length} baris valid siap simpan</Badge>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {mode === 'master' ? (
+                  <>
+                    <Badge tone="success">{masterNewRowsCount} peserta baru akan diimpor</Badge>
+                    {masterSkippedCount > 0 && (
+                      <Badge tone="warning">{masterSkippedCount} sudah ada / ganda dilewati</Badge>
+                    )}
+                  </>
+                ) : (
+                  <Badge tone="success">{parsedPreview.length} baris valid siap simpan</Badge>
+                )}
+              </div>
             </div>
             <div className="max-h-56 overflow-auto">
               <table className="w-full text-left text-xs">
@@ -689,9 +759,18 @@ export default function MasterAndPlottingModal({
                           <td className="px-3 py-1.5">{row.mapel}</td>
                           <td className="px-3 py-1.5">{row.instansi}</td>
                           <td className="px-3 py-1.5">
-                            <Badge tone={String(row.nonAktifPermanen).toLowerCase() === 'ya' ? 'danger' : 'success'}>
-                              {String(row.nonAktifPermanen).toLowerCase() === 'ya' ? 'Non-Aktif' : 'Aktif'}
-                            </Badge>
+                            <div className="flex flex-wrap gap-1">
+                              <Badge tone={String(row.nonAktifPermanen).toLowerCase() === 'ya' ? 'danger' : 'success'}>
+                                {String(row.nonAktifPermanen).toLowerCase() === 'ya' ? 'Non-Aktif' : 'Aktif'}
+                              </Badge>
+                              {row.__dupStatus === 'SUDAH_ADA' ? (
+                                <Badge tone="warning">Sudah Ada (Lewati)</Badge>
+                              ) : row.__dupStatus === 'GANDA_FILE' ? (
+                                <Badge tone="danger">Ganda di File (Lewati)</Badge>
+                              ) : (
+                                <Badge tone="info">Baru (Impor)</Badge>
+                              )}
+                            </div>
                           </td>
                         </>
                       )}

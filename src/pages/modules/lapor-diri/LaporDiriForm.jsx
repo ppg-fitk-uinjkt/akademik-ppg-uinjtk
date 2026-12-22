@@ -317,6 +317,7 @@ export default function LaporDiriForm({
       namaLengkap: peserta?.nama || form.namaLengkap || ijazahName,
       recommendedBidang: '',
       autoLinearityStatus: liveLinearity.status,
+      autoLinearityReason: liveLinearity.reason,
       npk: padZeros(form.npk, 13),
       nuptk: padZeros(form.nuptk, 16),
       nisn: padZeros(form.nisn, 10),
@@ -1053,56 +1054,6 @@ export default function LaporDiriForm({
                 </div>
               </div>
             )}
-          </div>
-
-          {/* Indikator Deteksi Otomatis Linieritas */}
-          <div
-            className={`p-4 rounded-2xl border-2 transition ${
-              liveLinearity.status === 'LINIER'
-                ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
-                : liveLinearity.status === 'TIDAK LINIER'
-                ? 'bg-rose-50 border-rose-300 text-rose-950'
-                : 'bg-amber-50 border-amber-300 text-amber-950'
-            }`}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-              <div className="flex items-center gap-2">
-                {liveLinearity.status === 'LINIER' ? (
-                  <CheckCircle2 className="w-5 h-5 text-emerald-600" />
-                ) : liveLinearity.status === 'TIDAK LINIER' ? (
-                  <AlertTriangle className="w-5 h-5 text-rose-600" />
-                ) : (
-                  <HelpCircle className="w-5 h-5 text-amber-600" />
-                )}
-                <h4 className="font-extrabold text-sm">
-                  Hasil Deteksi Otomatis Linieritas Program Studi
-                </h4>
-              </div>
-              <Badge tone={liveLinearity.tone} className="text-xs font-extrabold">
-                {liveLinearity.status}
-              </Badge>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] mb-2.5">
-              <div className="p-2 rounded-lg bg-white/80 border border-black/5">
-                <span className="block text-slate-500">Jenjang</span>
-                <strong className="text-slate-900">{form.jenjangPendidikan || 'S1'}</strong>
-              </div>
-              <div className="p-2 rounded-lg bg-white/80 border border-black/5">
-                <span className="block text-slate-500">Program Studi</span>
-                <strong className="text-slate-900">{form.s1Prodi || '-'}</strong>
-              </div>
-              <div className="p-2 rounded-lg bg-white/80 border border-black/5">
-                <span className="block text-slate-500">TMT Pendidik</span>
-                <strong className="text-slate-900">{form.tmtMengajar || 'Belum diisi'}</strong>
-              </div>
-              <div className="p-2 rounded-lg bg-white/80 border border-black/5">
-                <span className="block text-slate-500">Bidang Terdaftar</span>
-                <strong className="text-slate-900">{peserta?.mapel || '-'}</strong>
-              </div>
-            </div>
-
-            <p className="text-xs font-medium leading-relaxed">{liveLinearity.reason}</p>
           </div>
         </div>
 

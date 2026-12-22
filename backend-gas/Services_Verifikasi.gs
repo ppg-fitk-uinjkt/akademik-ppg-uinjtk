@@ -265,6 +265,98 @@ function handleSaveVerifikasiAdmin_(session, payload) {
   }
 }
 
+function handleSaveVerifikasiBatchAdmin_(session, payload) {
+  if (!hasPermission_(session, 'verifikasi_lapor_diri')) {
+    return { ok: false, message: 'Akses ditolak. Diperlukan izin Verifikasi Linieritas dari Admin.' };
+  }
+  const items = Array.isArray(payload.items) ? payload.items : [];
+  if (!items.length) return { ok: false, message: 'Pilih minimal 1 peserta untuk disahkan.' };
+
+  const defaultStatus = payload.status === 'Tidak Sesuai' ? 'Tidak Sesuai' : 'Sesuai';
+  const defaultReason = String(payload.reason || '').trim();
+  if (defaultStatus === 'Tidak Sesuai' && !defaultReason) {
+    return { ok: false, message: 'Alasan wajib diisi untuk pengesahan Tidak Sesuai.' };
+  }
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const ss = getMasterSpreadsheet_();
+    const pSheet = ss.getSheetByName(SHEETS.PESERTA);
+    const scopeMap = {};
+    if (session.role !== 'admin' && pSheet && pSheet.getLastRow() >= 2) {
+      const pRows = pSheet.getRange(2, 1, pSheet.getLastRow() - 1, Math.max(pSheet.getLastColumn(), 30)).getValues();
+      pRows.forEach(function(r) {
+        const akun = cleanNoPeserta_(r[1]);
+        if (!akun) return;
+        const studyField = String(r[7] || '');
+        const plottedVerif = String(r[29] || '');
+        const allowedPlot = plottedVerif && plottedVerif === session.userId;
+        const allowedScope = !plottedVerif && matchesScopeBidang_(session, studyField);
+        if (allowedPlot || allowedScope) scopeMap[akun] = true;
+      });
+    }
+
+    const vSheet = ensureSheet_(ss, SHEETS.VERIFIKASI_LAPOR_DIRI, [
+      'No_Akun', 'Linearity_Status', 'Linearity_Reason', 'Updated_At', 'Updated_By'
+    ]);
+    const lastRow = vSheet.getLastRow();
+    const matrix = lastRow >= 2 ? vSheet.getRange(2, 1, lastRow - 1, 5).getValues() : [];
+    const indexByAkun = {};
+    for (let i = 0; i < matrix.length; i++) {
+      const k = cleanNoPeserta_(matrix[i][0]);
+      if (k) indexByAkun[k] = i;
+    }
+
+    const now = new Date();
+    const newRows = [];
+    let saved = 0;
+    let skipped = 0;
+
+    for (let i = 0; i < items.length; i++) {
+      const rawItem = items[i];
+      const noAkun = cleanNoPeserta_(typeof rawItem === 'string' ? rawItem : (rawItem && rawItem.noAkun) || '');
+      if (!noAkun) { skipped++; continue; }
+      if (session.role !== 'admin' && !scopeMap[noAkun]) { skipped++; continue; }
+
+      const st = (rawItem && rawItem.status) || defaultStatus;
+      const rs = st === 'Tidak Sesuai'
+        ? safeSheetText_((rawItem && rawItem.reason) || defaultReason)
+        : '';
+      const rowData = ["'" + noAkun, st, rs, now, session.nama];
+
+      if (indexByAkun[noAkun] !== undefined) {
+        matrix[indexByAkun[noAkun]] = rowData;
+      } else {
+        indexByAkun[noAkun] = matrix.length + newRows.length;
+        newRows.push(rowData);
+      }
+      saved++;
+    }
+
+    if (matrix.length > 0 && saved > 0) {
+      vSheet.getRange(2, 1, matrix.length, 5).setValues(matrix);
+    }
+    if (newRows.length > 0) {
+      vSheet.getRange(2 + matrix.length, 1, newRows.length, 5).setValues(newRows);
+    }
+
+    appendAuditLog_({
+      actorRole: session.role,
+      actorId: session.userId,
+      actorName: session.nama,
+      targetSheet: SHEETS.VERIFIKASI_LAPOR_DIRI,
+      actionType: 'VERIFIKASI_BATCH',
+      summary: 'Pengesahan Massal Linieritas (' + defaultStatus + '): ' + saved + ' peserta' + (skipped ? ', ' + skipped + ' dilewati' : ''),
+      afterData: { status: defaultStatus, saved: saved, skipped: skipped },
+    });
+
+    return { ok: true, data: { saved: saved, skipped: skipped } };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 function handleGetLinieritasMaster_() {
   const settings = getSystemSettingsMap_();
   const raw = settings['Linieritas_Master_JSON'];

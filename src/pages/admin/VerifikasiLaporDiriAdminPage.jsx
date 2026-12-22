@@ -21,7 +21,7 @@ import { callApi } from '../../services/apiClient';
 import { fetchMonitoring } from '../../services/monitoringStore';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
-import { DEFAULT_LINEARITY_MASTER } from '../../utils/linearityEngine';
+import { DEFAULT_LINEARITY_MASTER, evaluateLinearity } from '../../utils/linearityEngine';
 import Card from '../../components/ui/Card';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
@@ -53,6 +53,8 @@ export default function VerifikasiLaporDiriAdminPage() {
   const [selected, setSelected] = useState(null);
   const [form, setForm] = useState({});
   const [saving, setSaving] = useState(false);
+  const [selectedAkuns, setSelectedAkuns] = useState([]);
+  const [batchSaving, setBatchSaving] = useState(false);
   const [preview, setPreview] = useState({ open: false, url: '', title: '' });
   const [statusTarget, setStatusTarget] = useState(null);
   const [linPlotOpen, setLinPlotOpen] = useState(false);
@@ -125,22 +127,42 @@ export default function VerifikasiLaporDiriAdminPage() {
     return () => clearInterval(timer);
   }, [loadRecords]);
 
+  const evaluatedRecords = useMemo(() => {
+    return records.map((r) => {
+      const auto =
+        r.autoLinearity ||
+        evaluateLinearity(
+          {
+            bidangStudi: r.studyField || '',
+            jenjang: r.jenjangPendidikan || 'S1',
+            prodiS1: r.bachelorProgram || '',
+            prodiS2: r.s2Prodi || '',
+            tmtPendidik: r.tmtMengajar || '',
+            jenisPt: r.jenisPt || 'Umum',
+            ptName: r.bachelorInstitution || '',
+          },
+          masterData
+        );
+      return { ...r, autoLinearity: auto };
+    });
+  }, [records, masterData]);
+
   const studyOptions = useMemo(
-    () => [...new Set(records.map((r) => r.studyField).filter(Boolean))].sort(),
-    [records]
+    () => [...new Set(evaluatedRecords.map((r) => r.studyField).filter(Boolean))].sort(),
+    [evaluatedRecords]
   );
   const provOptions = useMemo(
-    () => [...new Set(records.map((r) => r.provinsiLms).filter(Boolean))].sort(),
-    [records]
+    () => [...new Set(evaluatedRecords.map((r) => r.provinsiLms).filter(Boolean))].sort(),
+    [evaluatedRecords]
   );
   const cityOptions = useMemo(() => {
-    const base = provFilter === 'all' ? records : records.filter((r) => r.provinsiLms === provFilter);
+    const base = provFilter === 'all' ? evaluatedRecords : evaluatedRecords.filter((r) => r.provinsiLms === provFilter);
     return [...new Set(base.map((r) => r.kotaLms).filter(Boolean))].sort();
-  }, [records, provFilter]);
+  }, [evaluatedRecords, provFilter]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return records.filter((r) => {
+    return evaluatedRecords.filter((r) => {
       if (studyFilter !== 'all' && r.studyField !== studyFilter) return false;
       if (provFilter !== 'all' && r.provinsiLms !== provFilter) return false;
       if (cityFilter !== 'all' && r.kotaLms !== cityFilter) return false;
@@ -154,17 +176,70 @@ export default function VerifikasiLaporDiriAdminPage() {
       }
       return true;
     });
-  }, [records, studyFilter, provFilter, cityFilter, statusFilter, autoFilter, query]);
+  }, [evaluatedRecords, studyFilter, provFilter, cityFilter, statusFilter, autoFilter, query]);
 
   const stats = useMemo(() => {
-    const total = records.length;
-    const completed = records.filter((r) => Boolean(r.overallStatus)).length;
-    const issue = records.filter((r) => r.overallStatus === 'Tidak Sesuai').length;
+    const total = evaluatedRecords.length;
+    const completed = evaluatedRecords.filter((r) => Boolean(r.overallStatus)).length;
+    const issue = evaluatedRecords.filter((r) => r.overallStatus === 'Tidak Sesuai').length;
     return { total, completed, pending: total - completed, issue };
-  }, [records]);
+  }, [evaluatedRecords]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const paged = filtered.slice((page - 1) * pageSize, page * pageSize);
+  const safePage = Math.min(page, totalPages);
+  const paged = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
+
+  const selectedSet = useMemo(() => new Set(selectedAkuns), [selectedAkuns]);
+  const allPagedSelected = paged.length > 0 && paged.every((r) => selectedSet.has(r.noAkun));
+
+  const toggleRowCheck = (noAkun) => {
+    setSelectedAkuns((prev) =>
+      prev.includes(noAkun) ? prev.filter((x) => x !== noAkun) : [...prev, noAkun]
+    );
+  };
+
+  const togglePageCheckAll = () => {
+    const pageAkuns = paged.map((r) => r.noAkun);
+    if (allPagedSelected) {
+      setSelectedAkuns((prev) => prev.filter((x) => !pageAkuns.includes(x)));
+    } else {
+      setSelectedAkuns((prev) => [...new Set([...prev, ...pageAkuns])]);
+    }
+  };
+
+  const selectAllAutoLinier = () => {
+    const targets = filtered
+      .filter((r) => r.autoLinearity?.status === 'LINIER' && r.linearity?.status !== 'Sesuai')
+      .map((r) => r.noAkun);
+    if (!targets.length) {
+      showToast('info', 'Tidak ada peserta berstatus Auto: LINIER yang menunggu pengesahan pada filter saat ini.');
+      return;
+    }
+    setSelectedAkuns(targets);
+    showToast('info', `${targets.length} peserta Auto: LINIER dicentang. Klik "ACC Massal (Sesuai)" untuk mengesahkan.`);
+  };
+
+  const handleBatchAcc = async () => {
+    if (!selectedAkuns.length) return;
+    setBatchSaving(true);
+    try {
+      const res = await callApi('verifikasi.saveBatch', {
+        items: selectedAkuns,
+        status: 'Sesuai',
+      });
+      if (!res?.ok) throw new Error(res?.message || 'Gagal mengesahkan massal.');
+      showToast(
+        'success',
+        `Pengesahan massal selesai: ${res.data?.saved ?? selectedAkuns.length} peserta disahkan "Sesuai" dan langsung tampil di menu Verifikasi Linieritas peserta.`
+      );
+      setSelectedAkuns([]);
+      loadRecords();
+    } catch (err) {
+      showToast('error', err?.message || 'Gagal menyimpan pengesahan massal.');
+    } finally {
+      setBatchSaving(false);
+    }
+  };
 
   const openVerifyModal = (row) => {
     setSelected(row);
@@ -232,9 +307,9 @@ export default function VerifikasiLaporDiriAdminPage() {
     <PageTransition className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-extrabold text-slate-900">Portal Verifikasi &amp; Master Linieritas</h2>
+          <h2 className="text-xl font-extrabold text-slate-900">Verifikasi &amp; Pengesahan Linieritas</h2>
           <p className="text-xs sm:text-sm text-slate-500">
-            Deteksi otomatis linieritas Ijazah S1/D4/S2, keputusan verifikator, plotting petugas, &amp; penonaktifan peserta tidak linier.
+            Seluruh hasil Lapor Diri masuk ke laman ini untuk disahkan (baik yang otomatis linier, tidak linier, maupun perlu validasi) hingga tampil ke peserta.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -500,12 +575,59 @@ export default function VerifikasiLaporDiriAdminPage() {
         ) : null}
       </Card>
 
+      {/* Batch Checklist / ACC Massal Bar */}
+      <div className="p-3.5 rounded-2xl bg-emerald-50/80 border border-emerald-200 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            icon={Sparkles}
+            onClick={selectAllAutoLinier}
+          >
+            Centang Semua &ldquo;Auto: LINIER&rdquo;
+          </Button>
+          {selectedAkuns.length > 0 && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setSelectedAkuns([])}
+            >
+              Bersihkan ({selectedAkuns.length})
+            </Button>
+          )}
+          <span className="font-semibold text-emerald-950">
+            {selectedAkuns.length > 0
+              ? `${selectedAkuns.length} peserta dipilih siap pengesahan.`
+              : 'Centang peserta pada tabel untuk ACC / sahkan secara massal.'}
+          </span>
+        </div>
+        <Button
+          variant="emerald"
+          size="sm"
+          icon={CheckCircle2}
+          disabled={!selectedAkuns.length}
+          loading={batchSaving}
+          onClick={handleBatchAcc}
+        >
+          ACC Massal &ldquo;Sesuai&rdquo; ({selectedAkuns.length})
+        </Button>
+      </div>
+
       {/* Table */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase tracking-wider">
               <tr>
+                <th className="px-3 py-3 w-10 text-center">
+                  <input
+                    type="checkbox"
+                    checked={allPagedSelected}
+                    onChange={togglePageCheckAll}
+                    title="Pilih semua pada halaman ini"
+                    className="w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                  />
+                </th>
                 <th className="px-3.5 py-3">Peserta &amp; Bidang Studi</th>
                 <th className="px-3.5 py-3">PT &amp; Prodi S1</th>
                 <th className="px-3.5 py-3">Status Linieritas</th>
@@ -515,12 +637,20 @@ export default function VerifikasiLaporDiriAdminPage() {
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading ? (
-                <tr><td colSpan={role === 'admin' ? 5 : 4} className="px-4 py-8 text-center text-slate-500">Memuat data verifikasi linieritas...</td></tr>
+                <tr><td colSpan={role === 'admin' ? 6 : 5} className="px-4 py-8 text-center text-slate-500">Memuat data verifikasi linieritas...</td></tr>
               ) : paged.length === 0 ? (
-                <tr><td colSpan={role === 'admin' ? 5 : 4} className="px-4 py-8 text-center text-slate-500">Tidak ada peserta sesuai filter.</td></tr>
+                <tr><td colSpan={role === 'admin' ? 6 : 5} className="px-4 py-8 text-center text-slate-500">Tidak ada peserta sesuai filter.</td></tr>
               ) : (
                 paged.map((r) => (
-                  <tr key={r.noAkun} className="hover:bg-slate-50">
+                  <tr key={r.noAkun} className={`hover:bg-slate-50 ${selectedSet.has(r.noAkun) ? 'bg-emerald-50/40' : ''}`}>
+                    <td className="px-3 py-3 text-center">
+                      <input
+                        type="checkbox"
+                        checked={selectedSet.has(r.noAkun)}
+                        onChange={() => toggleRowCheck(r.noAkun)}
+                        className="w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                      />
+                    </td>
                     <td className="px-3.5 py-3">
                       <p className="font-bold text-slate-900">{r.namaIjazah}</p>
                       <p className="text-slate-500 font-mono">{r.noAkun} · {r.studyField}</p>

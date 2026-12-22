@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { Clock, Code2, Copy, Eye, Image, Lock, Palette, Power, Save } from 'lucide-react';
+import { Archive, CalendarRange, CheckCircle2, Clock, Code2, Copy, Download, Eye, Image, Lock, Palette, Plus, Power, Save } from 'lucide-react';
 import { callApi } from '../../services/apiClient';
 import { useAuth } from '../../context/AuthContext';
 import { THEME_PRESETS, useConfig } from '../../context/ConfigContext';
 import { useToast } from '../../context/ToastContext';
+import { clearMonitoringCache } from '../../services/monitoringStore';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import Badge from '../../components/ui/Badge';
@@ -22,8 +23,123 @@ const BG_GRADIENTS = [
 
 export default function SystemSettingsPage() {
   const { devPreviewMode, enableDevPreview, disableDevPreview } = useAuth();
-  const { bootstrap, updateSettingsLocal, updateModulsLocal } = useConfig();
+  const {
+    bootstrap,
+    updateSettingsLocal,
+    updateModulsLocal,
+    periodState,
+    refreshPeriods,
+    applyPeriodState,
+    selectPeriod,
+    refreshBootstrap,
+  } = useConfig();
   const { showToast } = useToast();
+
+  // Manajemen Periode Modal & Backup Checklist state
+  const [periodModalOpen, setPeriodModalOpen] = useState(false);
+  const [newPeriodForm, setNewPeriodForm] = useState({
+    namaPeriode: '',
+    tahun: String(new Date().getFullYear()),
+    keterangan: '',
+  });
+  const [checkedPeriodIds, setCheckedPeriodIds] = useState([]);
+  const [backupFileName, setBackupFileName] = useState('');
+  const [downloadingPeriodBackup, setDownloadingPeriodBackup] = useState(false);
+  const [creatingPeriod, setCreatingPeriod] = useState(false);
+
+  const allAvailablePeriods = [
+    ...(periodState?.activePeriod ? [periodState.activePeriod] : []),
+    ...(periodState?.periods || []),
+  ];
+
+  const openNewPeriodModal = () => {
+    setNewPeriodForm({
+      namaPeriode: '',
+      tahun: String(new Date().getFullYear()),
+      keterangan: '',
+    });
+    setCheckedPeriodIds(allAvailablePeriods.map((p) => p.periodId));
+    setBackupFileName('');
+    setPeriodModalOpen(true);
+  };
+
+  const togglePeriodCheck = (pid) => {
+    setCheckedPeriodIds((prev) =>
+      prev.includes(pid) ? prev.filter((x) => x !== pid) : [...prev, pid]
+    );
+    setBackupFileName('');
+  };
+
+  const downloadPeriodsJson = async (targetIds, labelPrefix = 'Backup_Periode_PPG') => {
+    if (!targetIds.length) {
+      showToast('error', 'Pilih minimal 1 periode untuk dibackup.');
+      return null;
+    }
+    setDownloadingPeriodBackup(true);
+    try {
+      const res = await callApi('admin.exportMultiPeriodBackup', { periodIds: targetIds });
+      if (!res?.ok || !res.data) {
+        throw new Error(res?.message || 'Gagal mengambil data backup periode.');
+      }
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+      const fname = `${labelPrefix}_${targetIds.length}Periode_${stamp}.json`;
+      const blob = new Blob([JSON.stringify(res.data, null, 2)], { type: 'application/json;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fname;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('success', `Backup ${targetIds.length} periode (${fname}) berhasil diunduh.`);
+      return fname;
+    } catch (err) {
+      showToast('error', err?.message || 'Gagal mengunduh backup periode.');
+      return null;
+    } finally {
+      setDownloadingPeriodBackup(false);
+    }
+  };
+
+  const handleDownloadPeriodChecklist = async () => {
+    const fname = await downloadPeriodsJson(checkedPeriodIds, 'Backup_MultiPeriode_PPG');
+    if (fname) setBackupFileName(fname);
+  };
+
+  const handleCreateNewPeriod = async (e) => {
+    e.preventDefault();
+    if (!newPeriodForm.namaPeriode.trim()) {
+      showToast('error', 'Nama periode baru wajib diisi.');
+      return;
+    }
+    if (!backupFileName || !checkedPeriodIds.length) {
+      showToast('error', 'Wajib mencentang & mengunduh file backup periode terlebih dahulu.');
+      return;
+    }
+    setCreatingPeriod(true);
+    try {
+      const res = await callApi('admin.createPeriod', {
+        namaPeriode: newPeriodForm.namaPeriode.trim(),
+        tahun: newPeriodForm.tahun.trim() || String(new Date().getFullYear()),
+        keterangan: newPeriodForm.keterangan.trim(),
+        backupFileName,
+        backedUpPeriodIds: checkedPeriodIds,
+      });
+      if (!res?.ok) throw new Error(res?.message || 'Gagal membuat periode baru.');
+      applyPeriodState(res.data);
+      clearMonitoringCache();
+      selectPeriod('');
+      await refreshBootstrap();
+      await refreshPeriods();
+      setPeriodModalOpen(false);
+      showToast('success', `Periode baru "${newPeriodForm.namaPeriode.trim()}" aktif! Periode sebelumnya tetap tersimpan di Arsip.`);
+    } catch (err) {
+      showToast('error', err?.message || 'Gagal membuat periode baru.');
+    } finally {
+      setCreatingPeriod(false);
+    }
+  };
   const [form, setForm] = useState({
     namaBatch: '',
     portalLogoUrl: '',
@@ -187,6 +303,98 @@ export default function SystemSettingsPage() {
           </span>
         </div>
       </StatusBanner>
+
+      {/* Manajemen & Pengaturan Periode Akademik */}
+      <Card
+        title="Pengaturan Periode Akademik & Arsip Data"
+        icon={CalendarRange}
+        accent="blue"
+        headerRight={
+          <Button variant="primary" size="sm" icon={Plus} onClick={openNewPeriodModal}>
+            Buat Periode Baru
+          </Button>
+        }
+      >
+        <div className="space-y-4">
+          <div className="p-4 rounded-xl bg-blue-50/70 border border-blue-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <Badge tone="success">Periode Aktif Saat Ini</Badge>
+                <span className="text-xs font-mono text-slate-500">{periodState?.activePeriod?.periodId || 'PER-1'}</span>
+              </div>
+              <h4 className="text-base font-extrabold text-slate-900 mt-1">
+                {periodState?.activePeriod?.namaPeriode || form.namaBatch || 'PPG Daljab Batch 1 Tahun 2026'}
+              </h4>
+              <p className="text-xs text-slate-600">
+                Tahun: <strong>{periodState?.activePeriod?.tahun || new Date().getFullYear()}</strong> · Total arsip periode sebelumnya:{' '}
+                <strong>{periodState?.periods?.length || 0} periode</strong>
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              icon={Download}
+              loading={downloadingPeriodBackup}
+              onClick={() => downloadPeriodsJson([periodState?.activePeriod?.periodId || 'PER-1'], 'Backup_Periode_Aktif')}
+            >
+              Backup Periode Aktif
+            </Button>
+          </div>
+
+          {(periodState?.periods || []).length > 0 ? (
+            <div className="space-y-2">
+              <p className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                <Archive className="w-3.5 h-3.5 text-indigo-600" />
+                Daftar Arsip Periode Sebelumnya (Tetap Dapat Dilihat di Dropdown Portal Admin):
+              </p>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                {periodState.periods.map((per) => (
+                  <div
+                    key={per.periodId}
+                    className="p-3 rounded-xl border border-slate-200 bg-slate-50 flex flex-col justify-between gap-2 text-xs"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <strong className="text-slate-900 truncate">{per.namaPeriode}</strong>
+                        <Badge tone="neutral">Arsip {per.tahun}</Badge>
+                      </div>
+                      <p className="text-[11px] text-slate-500 mt-0.5">
+                        Peserta: {per.counts?.peserta ?? '-'} · Lapor Diri: {per.counts?.laporDiri ?? '-'} · RPL: {per.counts?.rpl ?? '-'}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 pt-1">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        icon={Eye}
+                        onClick={() => {
+                          clearMonitoringCache();
+                          selectPeriod(per.periodId);
+                          showToast('info', `Menampilkan data Arsip Periode "${per.namaPeriode}". Gunakan dropdown Portal Admin untuk kembali.`);
+                        }}
+                      >
+                        Lihat Data
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        icon={Download}
+                        onClick={() => downloadPeriodsJson([per.periodId], `Backup_Arsip_${per.periodId}`)}
+                      >
+                        Unduh Backup
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <p className="text-xs text-slate-500">
+              Belum ada arsip periode sebelumnya. Saat membuat periode baru, seluruh data periode aktif saat ini otomatis diarsipkan agar tetap bisa dilihat melalui dropdown di bawah tulisan <strong>PORTAL ADMIN</strong>.
+            </p>
+          )}
+        </div>
+      </Card>
 
       {/* Portal Global & Mode Dev Alternatif Programmer */}
       <Card
@@ -510,6 +718,154 @@ export default function SystemSettingsPage() {
           countdownTarget={form.globalCountdownTarget}
           countdownLabel={form.globalCountdownLabel || 'Portal Dibuka Kembali Dalam'}
         />
+      </Modal>
+
+      {/* Modal Pembuatan Periode Baru (Wajib Ceklis & Download Backup Periode) */}
+      <Modal
+        open={periodModalOpen}
+        onClose={() => setPeriodModalOpen(false)}
+        title="Buat Periode Akademik Baru"
+        subtitle="Arsipkan periode berjalan dengan rapi dan mulai periode baru. Syarat wajib: unduh backup periode terpilih."
+        size="lg"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setPeriodModalOpen(false)} disabled={creatingPeriod}>
+              Batal
+            </Button>
+            <Button
+              variant="primary"
+              icon={CheckCircle2}
+              loading={creatingPeriod}
+              disabled={!backupFileName || !newPeriodForm.namaPeriode.trim()}
+              onClick={handleCreateNewPeriod}
+            >
+              Sahkan &amp; Buka Periode Baru
+            </Button>
+          </>
+        }
+      >
+        <form onSubmit={handleCreateNewPeriod} className="space-y-4">
+          <StatusBanner tone="warning" title="Perhatian Sebelum Membuka Periode Baru">
+            Seluruh data periode aktif saat ini akan disimpan sebagai <strong>Arsip Periode</strong> (tetap bisa dilihat di dropdown Portal Admin kapan saja), sedangkan lembar kerja periode baru akan dimulai bersih.
+          </StatusBanner>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <FormField label="Nama Periode Baru" required className="sm:col-span-2">
+              <Input
+                value={newPeriodForm.namaPeriode}
+                onChange={(e) => setNewPeriodForm((p) => ({ ...p, namaPeriode: e.target.value }))}
+                placeholder="Contoh: PPG Daljab Batch 2 Tahun 2026"
+              />
+            </FormField>
+            <FormField label="Tahun" required>
+              <Input
+                value={newPeriodForm.tahun}
+                onChange={(e) => setNewPeriodForm((p) => ({ ...p, tahun: e.target.value }))}
+                placeholder="2026"
+              />
+            </FormField>
+            <FormField label="Keterangan Tambahan (Opsional)" className="sm:col-span-3">
+              <Input
+                value={newPeriodForm.keterangan}
+                onChange={(e) => setNewPeriodForm((p) => ({ ...p, keterangan: e.target.value }))}
+                placeholder="Contoh: Pembukaan PPG Kemenag Batch 2"
+              />
+            </FormField>
+          </div>
+
+          <div className="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-800">
+                  1. Checklist Periode yang Akan Dibackup ({allAvailablePeriods.length} Periode Tersedia)
+                </h4>
+                <p className="text-[11px] text-slate-500">
+                  Centang periode mana saja yang ingin Anda sertakan dalam file unduhan backup.
+                </p>
+              </div>
+              <div className="flex gap-1.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setCheckedPeriodIds(allAvailablePeriods.map((p) => p.periodId));
+                    setBackupFileName('');
+                  }}
+                >
+                  Pilih Semua
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setCheckedPeriodIds([]);
+                    setBackupFileName('');
+                  }}
+                >
+                  Kosongkan
+                </Button>
+              </div>
+            </div>
+
+            <div className="max-h-44 overflow-y-auto space-y-1.5">
+              {allAvailablePeriods.map((per) => {
+                const isChecked = checkedPeriodIds.includes(per.periodId);
+                return (
+                  <label
+                    key={per.periodId}
+                    className={`flex items-center justify-between gap-3 p-2.5 rounded-xl border text-xs cursor-pointer transition ${
+                      isChecked ? 'bg-white border-blue-400 ring-1 ring-blue-400/30' : 'bg-white/60 border-slate-200'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <input
+                        type="checkbox"
+                        checked={isChecked}
+                        onChange={() => togglePeriodCheck(per.periodId)}
+                        className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                      />
+                      <div className="min-w-0">
+                        <p className="font-bold text-slate-900 truncate">{per.namaPeriode}</p>
+                        <p className="text-[11px] text-slate-500">
+                          ID: {per.periodId} · Tahun {per.tahun}
+                        </p>
+                      </div>
+                    </div>
+                    <Badge tone={per.status === 'Aktif' ? 'success' : 'neutral'}>
+                      {per.status === 'Aktif' ? 'Aktif Saat Ini' : 'Arsip'}
+                    </Badge>
+                  </label>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200">
+              <Button
+                type="button"
+                variant="emerald"
+                size="sm"
+                icon={Download}
+                loading={downloadingPeriodBackup}
+                disabled={!checkedPeriodIds.length}
+                onClick={handleDownloadPeriodChecklist}
+              >
+                Unduh Backup Periode Terpilih ({checkedPeriodIds.length})
+              </Button>
+              {backupFileName ? (
+                <span className="text-xs font-bold text-emerald-700 flex items-center gap-1">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  Terunduh: {backupFileName}
+                </span>
+              ) : (
+                <span className="text-[11px] font-semibold text-amber-700">
+                  Wajib unduh backup sebelum membuka periode baru
+                </span>
+              )}
+            </div>
+          </div>
+        </form>
       </Modal>
     </PageTransition>
   );

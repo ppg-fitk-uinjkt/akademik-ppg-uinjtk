@@ -329,6 +329,29 @@ function handleSubmitLaporDiri_(session, formData) {
       if (formData.sat_kab_nama) pSheet.getRange(pIdx, 43).setValue(safeSheetText_(String(formData.sat_kab_nama).toUpperCase()));
       if (formData.JenjangMengajar) pSheet.getRange(pIdx, 44).setValue(safeSheetText_(formData.JenjangMengajar));
       if (formData.statusGuru) pSheet.getRange(pIdx, 47).setValue(safeSheetText_(formData.statusGuru));
+
+      if (String(formData.autoLinearityStatus || '').trim().toUpperCase() === 'TIDAK LINIER') {
+        const prevStatusP = String(pSheet.getRange(pIdx, 21).getValue() || 'Aktif');
+        const autoReason = 'Tidak Linier — ' + (String(formData.autoLinearityReason || '').trim() || 'Program Studi S1/D4 tidak linier dengan Bidang Studi PPG terdaftar.');
+        pSheet.getRange(pIdx, 21, 1, 5).setValues([[
+          'Non-Aktif',
+          safeSheetText_(autoReason),
+          '',
+          new Date(),
+          'Sistem Deteksi Otomatis'
+        ]]);
+        appendAuditLog_({
+          actorRole: 'system',
+          actorId: 'AUTO_LINEARITY',
+          actorName: 'Sistem Deteksi Otomatis',
+          targetNoAkun: noAkun,
+          targetNama: formData.namaLengkap || noAkun,
+          targetSheet: SHEETS.PESERTA,
+          actionType: 'STATUS_CHANGE',
+          summary: 'Non-Aktif otomatis saat Lapor Diri (' + prevStatusP + ' -> Non-Aktif): Tidak Linier',
+          catatan: autoReason,
+        });
+      }
     }
 
     appendAuditLog_({

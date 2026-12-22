@@ -2,9 +2,18 @@ import { mockCall } from './mockDatabase';
 
 const TOKEN_STORAGE_KEY = 'ppg_sso_session_token';
 const cacheResetListeners = new Set();
+let activeViewPeriodId = '';
 
 export function registerCacheResetListener(fn) {
   if (typeof fn === 'function') cacheResetListeners.add(fn);
+}
+
+export function getSelectedPeriodId() {
+  return activeViewPeriodId;
+}
+
+export function setSelectedPeriodId(periodId) {
+  activeViewPeriodId = String(periodId || '').trim();
 }
 
 /**
@@ -23,15 +32,21 @@ export function setStoredToken(token) {
     sessionStorage.setItem(TOKEN_STORAGE_KEY, token);
   } else {
     sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+    activeViewPeriodId = '';
     cacheResetListeners.forEach((fn) => fn());
   }
 }
 
 export async function callApi(action, payload = {}) {
   const token = getStoredToken();
+  const isPublicOrAuth = action.startsWith('public.') || action.startsWith('auth.login');
+  const forwardedPayload =
+    activeViewPeriodId && !isPublicOrAuth && !payload._periodId
+      ? { ...payload, _periodId: activeViewPeriodId }
+      : payload;
 
   if (DATA_MODE === 'mock') {
-    return mockCall(action, payload, token);
+    return mockCall(action, forwardedPayload, token);
   }
 
   const res = await fetch('/api/gas', {
@@ -40,7 +55,7 @@ export async function callApi(action, payload = {}) {
       'Content-Type': 'application/json',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
-    body: JSON.stringify({ action, payload }),
+    body: JSON.stringify({ action, payload: forwardedPayload }),
   });
 
   const text = await res.text();

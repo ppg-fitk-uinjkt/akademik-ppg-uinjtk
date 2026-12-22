@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
-import { ConfigProvider } from './context/ConfigContext';
+import { ConfigProvider, useConfig } from './context/ConfigContext';
 import { ToastProvider } from './context/ToastContext';
 import AppShell from './components/layout/AppShell';
 import LoginPage from './pages/auth/LoginPage';
@@ -32,6 +32,7 @@ import PenilaianRplPage from './pages/penilai/PenilaianRplPage';
 
 function PortalRouter() {
   const { initializing, isAuthenticated, role, user, isBypassMode } = useAuth();
+  const { selectedPeriodId } = useConfig();
   const [route, setRoute] = useState('/dashboard');
 
   useEffect(() => {
@@ -87,6 +88,9 @@ function PortalRouter() {
       if (route === '/admin/analisis-mahasiswa') return <AnalisisMahasiswaPage />;
       if (route === '/admin/lapor-diri/monitoring' || route === '/admin/lapor-diri') {
         return <AdminLaporDiriPage viewMode="monitoring" onNavigate={setRoute} />;
+      }
+      if (route === '/admin/lapor-diri/sementara') {
+        return <AdminLaporDiriPage viewMode="sementara" onNavigate={setRoute} />;
       }
       if (route === '/admin/lapor-diri/pengaturan') {
         return <AdminLaporDiriPage viewMode="pengaturan" onNavigate={setRoute} />;
@@ -170,7 +174,9 @@ function PortalRouter() {
 
   return (
     <AppShell activeRoute={route} onNavigate={(nextRoute) => setRoute(nextRoute)}>
-      {renderContent()}
+      <React.Fragment key={role === 'admin' ? (selectedPeriodId || 'ACTIVE') : 'USER'}>
+        {renderContent()}
+      </React.Fragment>
     </AppShell>
   );
 }

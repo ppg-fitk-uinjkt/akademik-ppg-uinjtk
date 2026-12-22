@@ -23,6 +23,7 @@ const SHEETS = {
   VERIFIKASI_LAPOR_DIRI: 'Data_Verifikasi_Lapor_Diri',
   LOG_UPDATE: 'Log_Update',
   WILAYAH: 'Master_Wilayah',
+  PERIODS: 'Periods_Master',
 };
 
 const MAX_REVISI = 3;
@@ -127,6 +128,27 @@ function doPost(e) {
       return jsonOut_({ ok: false, code: 'UNAUTHORIZED', message: 'Sesi telah berakhir. Silakan login kembali.' });
     }
 
+    // Jika Admin sedang melihat Arsip Periode sebelumnya (_periodId != Active_Period_ID), arahkan read ke snapshot Drive & blokir mutasi
+    const reqPeriodId = String(payload._periodId || '').trim();
+    if (reqPeriodId && session.role === 'admin' && reqPeriodId !== getActivePeriodMeta_().periodId) {
+      if (action === 'admin.getMonitoring') return jsonOut_(handleGetArchivedMonitoring_(session, reqPeriodId));
+      if (action === 'verifikasi.list') return jsonOut_(handleGetArchivedVerifikasiList_(session, reqPeriodId));
+      if (action === 'rpl.listForAssessor') return jsonOut_(handleGetArchivedRplList_(session, reqPeriodId));
+      if (action === 'kelas.getResume') return jsonOut_(handleGetArchivedKelasResume_(session, reqPeriodId));
+      if (action === 'admin.getAuditLogs') return jsonOut_(handleGetArchivedAuditLogs_(session, reqPeriodId));
+      if (action === 'admin.exportBackup') return jsonOut_(handleGetArchivedExportBackup_(session, reqPeriodId));
+      const allowedArchiveReads = [
+        'auth.me', 'admin.listPeriods', 'admin.exportMultiPeriodBackup', 'admin.createPeriod',
+        'linieritas.getMaster', 'rpl.getRubrik'
+      ];
+      if (allowedArchiveReads.indexOf(action) === -1) {
+        return jsonOut_({
+          ok: false,
+          message: 'Anda sedang melihat Arsip Periode sebelumnya (Mode Lihat Saja). Kembali ke Periode Aktif untuk mengubah data.',
+        });
+      }
+    }
+
     switch (action) {
       case 'auth.me':
         return jsonOut_(handleGetMe_(session));
@@ -168,6 +190,8 @@ function doPost(e) {
         return jsonOut_(handleListVerifikasiAdmin_(session, payload));
       case 'verifikasi.save':
         return jsonOut_(handleSaveVerifikasiAdmin_(session, payload));
+      case 'verifikasi.saveBatch':
+        return jsonOut_(handleSaveVerifikasiBatchAdmin_(session, payload));
       case 'linieritas.getMaster':
         return jsonOut_(handleGetLinieritasMaster_());
       case 'admin.saveLinieritasMaster':
@@ -230,6 +254,12 @@ function doPost(e) {
         return jsonOut_(handleRestoreDatabase_(session, payload));
       case 'admin.resetDatabase':
         return jsonOut_(handleResetDatabase_(session, payload));
+      case 'admin.listPeriods':
+        return jsonOut_(handleListPeriods_(session));
+      case 'admin.exportMultiPeriodBackup':
+        return jsonOut_(handleExportMultiPeriodBackup_(session, payload));
+      case 'admin.createPeriod':
+        return jsonOut_(handleCreatePeriod_(session, payload));
 
       default:
         return jsonOut_({ ok: false, message: 'Action tidak dikenal: ' + action });
@@ -255,8 +285,31 @@ function onOpen() {
   SpreadsheetApp.getUi()
     .createMenu('⚙️ Portal PPG Master')
     .addItem('🚀 Setup / Sinkronisasi Semua Sheet', 'setupAllSheets')
+    .addItem('🔄 Update / Migrasi Struktur Database (Aman Data)', 'runDatabaseMigrationFromMenu')
     .addItem('🧹 Kosongkan Semua Data (Sisakan 1 Admin)', 'resetAllSheetsKeepAdmin')
     .addToUi();
+}
+
+function runDatabaseMigrationFromMenu() {
+  const results = runDatabaseSchemaMigration_(true);
+  const changed = results.filter(function(r) { return r.status !== 'UP_TO_DATE'; });
+  const detailLines = results.map(function(r) {
+    if (r.status === 'CREATED') return '• ' + r.sheetName + ': Sheet baru dibuat (' + r.addedColumns.length + ' kolom)';
+    if (r.status === 'MIGRATED') {
+      return '• ' + r.sheetName + ': Diperbarui (' + r.preservedRows + ' baris data aman, +' + r.addedColumns.length + ' kolom baru' + (r.shifted ? ', kolom digeser sesuai header' : '') + ')';
+    }
+    return '• ' + r.sheetName + ': Sudah sesuai (' + r.preservedRows + ' baris)';
+  });
+  Logger.log('Update Struktur Database Selesai (' + changed.length + ' perubahan):\n' + detailLines.join('\n'));
+  try {
+    SpreadsheetApp.getUi().alert(
+      'Update Struktur Database Selesai (' + changed.length + ' perubahan)',
+      detailLines.join('\n'),
+      SpreadsheetApp.getUi().ButtonSet.OK
+    );
+  } catch (e) {
+    // Abaikan jika dijalankan dari Trigger waktu/Apps Script Editor tanpa UI Sheet
+  }
 }
 
 function getPesertaSheetHeaders_() {
@@ -287,85 +340,13 @@ function ensurePesertaSheetColumns_(ss) {
 }
 
 function setupAllSheets() {
-  const ss = getMasterSpreadsheet_();
-
-  ensurePesertaSheetColumns_(ss);
-
-  const staffSheet = ensureSheet_(ss, SHEETS.STAFF, [
-    'Staff_ID', 'Username', 'Password_Hash', 'Nama', 'Role', 'Kelas_Binaan', 'Status_Akun', 'Created_At',
-    'Scope_Bidang', 'Permissions_JSON'
-  ]);
-  if (staffSheet.getLastRow() === 1) {
-    staffSheet.appendRow(['ADM-01', 'admin', hashPassword_('admin123'), 'Administrator PPG', 'admin', 'ALL', 'Aktif', new Date(), 'ALL', '["ALL"]']);
+  runDatabaseSchemaMigration_(true);
+  Logger.log('Setup & Sinkronisasi Selesai: Seluruh sheet master, operasional, Log_Update, dan Periods_Master diselaraskan aman-data.');
+  try {
+    SpreadsheetApp.getUi().alert('Setup & Sinkronisasi Selesai', 'Seluruh sheet master, operasional (Lapor Diri, Verifikasi, RPL, Nilai_RPL, Pra_UKIN), Log_Update, dan Periods_Master telah dicek & diselaraskan tanpa menimpa data yang sudah ada.', SpreadsheetApp.getUi().ButtonSet.OK);
+  } catch (e) {
+    // Aman bila dijalankan lewat Trigger / Editor Apps Script
   }
-
-  const modSheet = ensureSheet_(ss, SHEETS.MODUL_CONFIG, [
-    'Module_Key', 'Nama_Menu', 'Icon_Name', 'Status_Layanan', 'Visibilitas',
-    'Tipe', 'Target_Route_Or_URL', 'Pesan_Tutup', 'Urutan', 'Updated_At', 'Countdown_Target'
-  ]);
-  if (modSheet.getLastRow() === 1) {
-    modSheet.getRange(2, 1, 6, 11).setValues([
-      ['dashboard', 'Portal Dashboard', 'LayoutDashboard', 'Buka', 'Sembunyikan', 'internal', '/dashboard', 'Layanan portal sedang ditutup sementara.', 0, new Date(), ''],
-      ['lapor-diri', 'Lapor Diri', 'FileCheck2', 'Buka', 'Muncul', 'internal', '/lapor-diri', 'Lapor Diri ditutup sementara.', 1, new Date(), ''],
-      ['rpl', 'Akses RPL', 'BookOpenCheck', 'Buka', 'Muncul', 'internal', '/rpl', 'Portal RPL belum dibuka atau sedang ditutup.', 2, new Date(), ''],
-      ['pra-ukin', 'Pra UKIN', 'Video', 'Buka', 'Muncul', 'internal', '/pra-ukin', 'Pra UKIN belum dibuka.', 3, new Date(), ''],
-      ['verifikasi-lapor-diri', 'Hasil Verifikasi Linieritas', 'BadgeCheck', 'Buka', 'Muncul', 'internal', '/verifikasi-lapor-diri', 'Hasil verifikasi linieritas belum dipublikasikan.', 4, new Date(), ''],
-      ['pembagian-kelas', 'Pembagian Kelas & Walas', 'UsersRound', 'Buka', 'Muncul', 'internal', '/pembagian-kelas', 'Pengumuman pembagian kelas sedang ditutup sementara.', 5, new Date(), ''],
-    ]);
-  }
-
-  const setSheet = ensureSheet_(ss, SHEETS.SETTINGS, ['Key', 'Value', 'Description', 'Updated_At', 'Updated_By']);
-  const defaultSettings = [
-    ['namaBatch', 'PPG Daljab Batch 1 Tahun 2026', 'Nama batch aktif'],
-    ['templatePakta', 'https://drive.google.com', 'Tautan template Pakta Integritas Lapor Diri'],
-    ['contohFoto', 'https://drive.google.com', 'Tautan contoh Pas Foto 4x6 background merah'],
-    ['pesanSambutan', 'Selamat datang di Portal PPG Terintegrasi UIN Jakarta', 'Teks banner dashboard'],
-    ['globalClosedTitle', 'Portal PPG Sedang Ditutup Sementara', 'Judul layar countdown penutupan portal'],
-    ['globalClosedMessage', 'Layanan peserta sedang dipersiapkan oleh Tim LPTK.', 'Pesan layar countdown penutupan portal'],
-    ['globalCountdownLabel', 'Portal Dibuka Kembali Dalam', 'Label countdown global'],
-    ['rplRequireLaporDiri', 'Ya', 'Wajibkan peserta menyelesaikan Lapor Diri sebelum mengakses RPL (Ya/Tidak)'],
-    ['rplLockTitle', 'Akses RPL Belum Terbuka — Selesaikan Lapor Diri Terlebih Dahulu', 'Judul pengumuman saat RPL terkunci sebelum Lapor Diri'],
-    ['rplLockMessage', 'Anda wajib melengkapi dan mengirim formulir Lapor Diri terlebih dahulu sebelum dapat mengakses dan mengisi portofolio RPL.', 'Redaksi pengumuman saat RPL terkunci sebelum Lapor Diri'],
-    ['Rpl_Rubrik_JSON', JSON.stringify(getDefaultRplRubrik_()), 'Rubrik penilaian RPL default'],
-  ];
-  const existingKeys = {};
-  if (setSheet.getLastRow() >= 2) {
-    setSheet.getRange(2, 1, setSheet.getLastRow() - 1, 1).getValues().forEach(function(r) {
-      if (r[0]) existingKeys[String(r[0]).trim()] = true;
-    });
-  }
-  const missingSettingRows = defaultSettings
-    .filter(function(item) { return !existingKeys[item[0]]; })
-    .map(function(item) { return [item[0], item[1], item[2], new Date(), 'system']; });
-  if (missingSettingRows.length > 0) {
-    setSheet.getRange(setSheet.getLastRow() + 1, 1, missingSettingRows.length, 5).setValues(missingSettingRows);
-  }
-
-  ensureSheet_(ss, SHEETS.LAPOR_DIRI, getLaporDiriSheetHeaders_());
-
-  ensureSheet_(ss, SHEETS.VERIFIKASI_LAPOR_DIRI, [
-    'No_Akun', 'Linearity_Status', 'Linearity_Reason', 'Updated_At', 'Updated_By'
-  ]);
-
-  ensureSheet_(ss, SHEETS.RPL, [
-    'Timestamp', 'No_Peserta', 'Nama_Lengkap', 'Pedagogik', 'Perangkat', 'Profesional', 'Administrasi', 'Inovasi', 'Status_Revisi', 'Verif_Status', 'Catatan_Verifikator'
-  ]);
-
-  ensureSheet_(ss, SHEETS.NILAI_RPL, [
-    'No_Akun', 'Scores_JSON', 'Rata_Rata', 'Catatan_Akhir', 'Assessed_By', 'Assessed_At'
-  ]);
-
-  ensureSheet_(ss, SHEETS.PRA_UKIN, [
-    'No_Akun', 'NIM', 'Nama', 'Link_Video', 'Link_Perangkat', 'Verif_Video', 'Verif_Perangkat', 'Catatan_Video', 'Catatan_Perangkat', 'Verifikator', 'Updated_At'
-  ]);
-
-  ensureSheet_(ss, SHEETS.LOG_UPDATE, [
-    'Log_ID', 'Timestamp', 'Actor_Role', 'Actor_ID', 'Actor_Name', 'Target_No_Akun',
-    'Target_Nama', 'Target_Sheet', 'Action_Type', 'Summary', 'Before_Data_JSON',
-    'After_Data_JSON', 'Catatan', 'Bukti_URL'
-  ]);
-
-  SpreadsheetApp.getUi().alert('Setup Selesai', 'Seluruh 10 sheet master, operasional (Lapor Diri, Verifikasi, RPL, Nilai_RPL, Pra_UKIN), dan Log_Update siap digunakan.', SpreadsheetApp.getUi().ButtonSet.OK);
 }
 
 /** Mengosongkan seluruh data dummy/operasional dan menyisakan 1 akun Admin awal untuk persiapan Go-Live */

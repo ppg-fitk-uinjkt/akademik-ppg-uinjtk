@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   CheckCircle2,
+  ClipboardCheck,
   Clock,
   Download,
   ExternalLink,
@@ -8,6 +10,7 @@ import {
   FileCheck2,
   FileSpreadsheet,
   FileText,
+  HelpCircle,
   Link2,
   RotateCcw,
   Save,
@@ -22,6 +25,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useConfig } from '../../context/ConfigContext';
 import { useToast } from '../../context/ToastContext';
 import { downloadLaporDiriExportCsv } from '../../utils/excelTemplateUtils';
+import { DEFAULT_LINEARITY_MASTER, evaluateLinearity } from '../../utils/linearityEngine';
 import Card from '../../components/ui/Card';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
@@ -55,6 +59,36 @@ export default function AdminLaporDiriPage({ onNavigate, viewMode = 'monitoring'
   const [resetTarget, setResetTarget] = useState(null);
   const [resetCatatan, setResetCatatan] = useState('');
   const [saving, setSaving] = useState(false);
+
+  // Hasil Lapor Diri Sementara state (Admin read-only data & filter view)
+  const [linMaster, setLinMaster] = useState(DEFAULT_LINEARITY_MASTER);
+  const [verifMap, setVerifMap] = useState({});
+  const [semQuery, setSemQuery] = useState('');
+  const [semMapelFilter, setSemMapelFilter] = useState('all');
+  const [semAutoFilter, setSemAutoFilter] = useState('all'); // 'all' | 'LINIER' | 'TIDAK LINIER' | 'PERLU VERIFIKASI'
+  const [semFinalFilter, setSemFinalFilter] = useState('all'); // 'all' | 'pending' | 'Sesuai' | 'Tidak Sesuai'
+  const [semPage, setSemPage] = useState(1);
+
+  useEffect(() => {
+    if (tab !== 'sementara') return;
+    let cancelled = false;
+    Promise.all([callApi('linieritas.getMaster'), callApi('verifikasi.list')]).then(([linRes, verRes]) => {
+      if (cancelled) return;
+      if (linRes?.ok && linRes.data?.bidangStudi) {
+        setLinMaster(linRes.data);
+      }
+      if (verRes?.ok && Array.isArray(verRes.data?.records)) {
+        const m = {};
+        verRes.data.records.forEach((r) => {
+          m[r.noAkun] = r;
+        });
+        setVerifMap(m);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [tab]);
 
   // Pengaturan Lapor Diri state
   const [linkSettings, setLinkSettings] = useState({
@@ -117,6 +151,76 @@ export default function AdminLaporDiriPage({ onNavigate, viewMode = 'monitoring'
     setPage(1);
   }, [query, statusFilter]);
 
+  useEffect(() => {
+    setSemPage(1);
+  }, [semQuery, semMapelFilter, semAutoFilter, semFinalFilter]);
+
+  const sementaraRows = useMemo(() => {
+    return peserta
+      .filter((p) => p.laporDiri?.filled)
+      .map((p) => {
+        const ld = p.laporDiri || {};
+        const auto = evaluateLinearity(
+          {
+            bidangStudi: p.mapel || '',
+            jenjang: ld.jenjangPendidikan || 'S1',
+            prodiS1: ld.s1Prodi || '',
+            prodiS2: ld.s2Prodi || '',
+            tmtPendidik: ld.tmtMengajar || '',
+            jenisPt: ld.jenisPt || 'Umum',
+            ptName: ld.s1Univ || '',
+          },
+          linMaster
+        );
+        const ver = verifMap[p.noAkun];
+        const finalStatus = ver?.linearity?.status || '';
+        return {
+          ...p,
+          autoLinearity: auto,
+          finalStatus,
+          finalReason: ver?.linearity?.reason || '',
+        };
+      });
+  }, [activePeserta, linMaster, verifMap]);
+
+  const semStats = useMemo(() => {
+    const total = sementaraRows.length;
+    const linier = sementaraRows.filter((r) => r.autoLinearity.status === 'LINIER').length;
+    const tidakLinier = sementaraRows.filter((r) => r.autoLinearity.status === 'TIDAK LINIER').length;
+    const perluVerif = sementaraRows.filter((r) => r.autoLinearity.status === 'PERLU VERIFIKASI').length;
+    const belumSah = sementaraRows.filter((r) => !r.finalStatus).length;
+    return { total, linier, tidakLinier, perluVerif, belumSah };
+  }, [sementaraRows]);
+
+  const semMapelOptions = useMemo(
+    () => [...new Set(sementaraRows.map((r) => r.mapel).filter(Boolean))].sort(),
+    [sementaraRows]
+  );
+
+  const semFiltered = useMemo(() => {
+    const q = semQuery.trim().toLowerCase();
+    return sementaraRows.filter((r) => {
+      if (semMapelFilter !== 'all' && r.mapel !== semMapelFilter) return false;
+      if (semAutoFilter !== 'all' && r.autoLinearity.status !== semAutoFilter) return false;
+      if (semFinalFilter === 'pending' && r.finalStatus) return false;
+      if (semFinalFilter === 'Sesuai' && r.finalStatus !== 'Sesuai') return false;
+      if (semFinalFilter === 'Tidak Sesuai' && r.finalStatus !== 'Tidak Sesuai') return false;
+      if (q) {
+        const ld = r.laporDiri || {};
+        const hay = `${r.noAkun} ${r.nama} ${r.kelas} ${r.mapel} ${ld.s1Univ || ''} ${ld.s1Prodi || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [sementaraRows, semQuery, semMapelFilter, semAutoFilter, semFinalFilter]);
+
+  const semTotalPages = Math.max(1, Math.ceil(semFiltered.length / pageSize));
+  const semSafePage = Math.min(semPage, semTotalPages);
+  const semPaged = useMemo(
+    () => semFiltered.slice((semSafePage - 1) * pageSize, semSafePage * pageSize),
+    [semFiltered, semSafePage]
+  );
+
   const handleReset = async () => {
     setSaving(true);
     try {
@@ -165,16 +269,22 @@ export default function AdminLaporDiriPage({ onNavigate, viewMode = 'monitoring'
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-extrabold text-slate-900">
-            {tab === 'pengaturan' ? 'Pengaturan Lapor Diri' : 'Monitoring Lapor Diri'}
+            {tab === 'pengaturan'
+              ? 'Pengaturan Lapor Diri'
+              : tab === 'sementara'
+              ? 'Hasil Lapor Diri Sementara'
+              : 'Monitoring Lapor Diri'}
           </h2>
           <p className="text-xs sm:text-sm text-slate-500">
             {tab === 'pengaturan'
               ? 'Atur tautan Unduh Template Pakta Integritas dan Lihat Contoh Pas Foto yang tampil pada form Lapor Diri peserta.'
+              : tab === 'sementara'
+              ? 'Laporan sementara seluruh peserta yang sudah Lapor Diri beserta hasil deteksi sistem (Linier, Tidak Linier, & Perlu Validasi di menu Verifikasi Linieritas).'
               : 'Statistik & rekap Lapor Diri dihitung dari peserta Aktif. Peserta Non-Aktif datanya tetap tersimpan namun dikecualikan dari statistik Lapor Diri.'}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 self-start">
-          <div className="inline-flex p-1 bg-slate-200/70 rounded-xl gap-1">
+          <div className="inline-flex p-1 bg-slate-200/70 rounded-xl gap-1 flex-wrap">
             <button
               type="button"
               onClick={() => setTab('monitoring')}
@@ -183,6 +293,16 @@ export default function AdminLaporDiriPage({ onNavigate, viewMode = 'monitoring'
               }`}
             >
               Monitoring
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('sementara')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${
+                tab === 'sementara' ? 'bg-white ppg-text-primary shadow-sm' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <ClipboardCheck className="w-3.5 h-3.5" />
+              Hasil Lapor Diri Sementara
             </button>
             <button
               type="button"
@@ -324,6 +444,181 @@ export default function AdminLaporDiriPage({ onNavigate, viewMode = 'monitoring'
             </div>
           </Card>
         </form>
+      ) : tab === 'sementara' ? (
+        <div className="space-y-4">
+          <StatusBanner tone="info" title="Laporan Sementara Deteksi Sistem Lapor Diri (Hanya-Baca & Filter)">
+            Sub-menu ini hanya menyajikan ringkasan dan filter seluruh peserta yang sudah mengisi Lapor Diri. Seluruh pengesahan (termasuk peserta Tidak Linier maupun Perlu Validasi) dilakukan di menu <strong>Verifikasi Linieritas</strong>.
+          </StatusBanner>
+
+          {/* 4 Kartu Filter KPI */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <button
+              type="button"
+              onClick={() => { setSemAutoFilter('all'); setSemFinalFilter('all'); }}
+              className={`text-left p-4 rounded-2xl bg-white border transition shadow-sm hover:shadow-md ${
+                semAutoFilter === 'all' && semFinalFilter === 'all' ? 'border-blue-500 ring-2 ring-blue-500/20' : 'border-slate-200'
+              }`}
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center"><Users className="w-5 h-5" /></div>
+                <div>
+                  <p className="text-xs font-semibold text-slate-500">Sudah Lapor Diri</p>
+                  <p className="text-xl font-extrabold text-slate-900">{semStats.total}</p>
+                </div>
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSemAutoFilter('LINIER')}
+              className={`text-left p-4 rounded-2xl bg-white border transition shadow-sm hover:shadow-md ${
+                semAutoFilter === 'LINIER' ? 'border-emerald-500 ring-2 ring-emerald-500/20' : 'border-slate-200'
+              }`}
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center"><CheckCircle2 className="w-5 h-5" /></div>
+                <div>
+                  <p className="text-xs font-semibold text-slate-500">Otomatis Linier (Sistem)</p>
+                  <p className="text-xl font-extrabold text-emerald-700">{semStats.linier}</p>
+                </div>
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSemAutoFilter('TIDAK LINIER')}
+              className={`text-left p-4 rounded-2xl bg-white border transition shadow-sm hover:shadow-md ${
+                semAutoFilter === 'TIDAK LINIER' ? 'border-rose-500 ring-2 ring-rose-500/20' : 'border-slate-200'
+              }`}
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center"><AlertTriangle className="w-5 h-5" /></div>
+                <div>
+                  <p className="text-xs font-semibold text-slate-500">Tidak Linier (Sistem)</p>
+                  <p className="text-xl font-extrabold text-rose-700">{semStats.tidakLinier}</p>
+                </div>
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSemAutoFilter('PERLU VERIFIKASI')}
+              className={`text-left p-4 rounded-2xl bg-white border transition shadow-sm hover:shadow-md ${
+                semAutoFilter === 'PERLU VERIFIKASI' ? 'border-amber-500 ring-2 ring-amber-500/20' : 'border-slate-200'
+              }`}
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center"><HelpCircle className="w-5 h-5" /></div>
+                <div>
+                  <p className="text-xs font-semibold text-slate-500">Perlu Divalidasi</p>
+                  <p className="text-xl font-extrabold text-amber-700">{semStats.perluVerif}</p>
+                </div>
+              </div>
+            </button>
+          </div>
+
+          <Card>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+              <div className="relative lg:col-span-2">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <Input
+                  value={semQuery}
+                  onChange={(e) => setSemQuery(e.target.value)}
+                  placeholder="Cari no akun, nama, bidang studi, PT, atau prodi..."
+                  className="pl-9"
+                />
+              </div>
+              <Select value={semMapelFilter} onChange={(e) => setSemMapelFilter(e.target.value)}>
+                <option value="all">Semua Bidang Studi</option>
+                {semMapelOptions.map((m) => <option key={m} value={m}>{m}</option>)}
+              </Select>
+              <Select value={semAutoFilter} onChange={(e) => setSemAutoFilter(e.target.value)}>
+                <option value="all">Semua Deteksi Sistem</option>
+                <option value="LINIER">Otomatis Linier ({semStats.linier})</option>
+                <option value="TIDAK LINIER">Tidak Linier ({semStats.tidakLinier})</option>
+                <option value="PERLU VERIFIKASI">Perlu Divalidasi ({semStats.perluVerif})</option>
+              </Select>
+              <Select value={semFinalFilter} onChange={(e) => setSemFinalFilter(e.target.value)}>
+                <option value="all">Semua Pengesahan</option>
+                <option value="pending">Belum Disahkan ({semStats.belumSah})</option>
+                <option value="Sesuai">Sudah Sah: Sesuai</option>
+                <option value="Tidak Sesuai">Sudah Sah: Tidak Sesuai</option>
+              </Select>
+            </div>
+          </Card>
+
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
+                  <tr>
+                    <th className="px-4 py-3">Peserta &amp; Bidang Studi</th>
+                    <th className="px-4 py-3">PT, Prodi S1 &amp; TMT</th>
+                    <th className="px-4 py-3">Deteksi Sistem Sementara</th>
+                    <th className="px-4 py-3">Status di Verifikasi Linieritas</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {loading ? (
+                    <tr><td colSpan={4} className="px-4 py-8 text-center text-slate-500">Memuat laporan Lapor Diri sementara...</td></tr>
+                  ) : semPaged.length === 0 ? (
+                    <tr><td colSpan={4} className="px-4 py-8 text-center text-slate-500">Tidak ada data sesuai filter.</td></tr>
+                  ) : (
+                    semPaged.map((r) => (
+                      <tr key={r.noAkun} className="hover:bg-slate-50">
+                        <td className="px-4 py-3">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <p className="font-bold text-slate-900">{r.nama}</p>
+                            {r.statusAktif === 'Non-Aktif' && <Badge tone="danger">Non-Aktif</Badge>}
+                          </div>
+                          <p className="font-mono text-slate-500">{r.noAkun} · {r.mapel || '-'}</p>
+                        </td>
+                        <td className="px-4 py-3">
+                          <p className="font-semibold text-slate-800">{r.laporDiri?.s1Univ || '-'}</p>
+                          <p className="text-slate-500">
+                            {r.laporDiri?.jenjangPendidikan || 'S1'} · {r.laporDiri?.s1Prodi || '-'}
+                            {r.laporDiri?.tmtMengajar ? ` · TMT ${r.laporDiri.tmtMengajar}` : ''}
+                          </p>
+                        </td>
+                        <td className="px-4 py-3 space-y-1">
+                          <Badge
+                            tone={
+                              r.autoLinearity.status === 'LINIER'
+                                ? 'success'
+                                : r.autoLinearity.status === 'TIDAK LINIER'
+                                ? 'danger'
+                                : 'warning'
+                            }
+                          >
+                            {r.autoLinearity.status}
+                          </Badge>
+                          <p className="text-[11px] text-slate-600 max-w-md">{r.autoLinearity.reason}</p>
+                        </td>
+                        <td className="px-4 py-3">
+                          {r.finalStatus === 'Sesuai' ? (
+                            <Badge tone="success">Disahkan: Sesuai</Badge>
+                          ) : r.finalStatus === 'Tidak Sesuai' ? (
+                            <div className="space-y-1">
+                              <Badge tone="danger">Disahkan: Tidak Sesuai</Badge>
+                              {r.finalReason && <p className="text-[11px] text-rose-700 max-w-xs">{r.finalReason}</p>}
+                            </div>
+                          ) : (
+                            <Badge tone="neutral">Menunggu Pengesahan</Badge>
+                          )}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+            <PaginationBar
+              page={semSafePage}
+              totalPages={semTotalPages}
+              totalItems={semFiltered.length}
+              pageSize={pageSize}
+              onPageChange={setSemPage}
+              label="peserta Lapor Diri sementara"
+            />
+          </div>
+        </div>
       ) : (
         <>
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5">

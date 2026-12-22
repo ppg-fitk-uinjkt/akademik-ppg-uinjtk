@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { callApi } from '../services/apiClient';
+import { callApi, setSelectedPeriodId as setApiSelectedPeriodId } from '../services/apiClient';
 
 export const THEME_PRESETS = [
   {
@@ -168,6 +168,48 @@ export function ConfigProvider({ children }) {
     });
   }, []);
 
+  const [periodState, setPeriodState] = useState({
+    activePeriod: null,
+    periods: [],
+  });
+  const [selectedPeriodId, setSelectedPeriodIdState] = useState('');
+
+  const applyPeriodState = useCallback((data) => {
+    if (!data) return;
+    setPeriodState({
+      activePeriod: data.activePeriod || null,
+      periods: Array.isArray(data.periods) ? data.periods : [],
+    });
+  }, []);
+
+  const refreshPeriods = useCallback(async () => {
+    try {
+      const res = await callApi('admin.listPeriods');
+      if (res?.ok && res.data) {
+        applyPeriodState(res.data);
+      }
+    } catch {
+      // Abaikan jika bukan Admin / belum login
+    }
+  }, [applyPeriodState]);
+
+  const selectPeriod = useCallback(
+    (periodId) => {
+      const activeId = periodState.activePeriod?.periodId || '';
+      const clean = !periodId || periodId === activeId ? '' : String(periodId).trim();
+      setApiSelectedPeriodId(clean);
+      setSelectedPeriodIdState(clean);
+    },
+    [periodState.activePeriod?.periodId]
+  );
+
+  const selectedPeriodMeta =
+    (selectedPeriodId && (periodState.periods || []).find((p) => p.periodId === selectedPeriodId)) ||
+    periodState.activePeriod;
+  const isViewingArchivedPeriod = Boolean(
+    selectedPeriodId && periodState.activePeriod && selectedPeriodId !== periodState.activePeriod.periodId
+  );
+
   const getModul = useCallback(
     (moduleKey) => (bootstrap.moduls || []).find((m) => m.moduleKey === moduleKey),
     [bootstrap.moduls]
@@ -178,7 +220,22 @@ export function ConfigProvider({ children }) {
   }, [refreshBootstrap]);
 
   return (
-    <ConfigContext.Provider value={{ bootstrap, getModul, refreshBootstrap, updateModulsLocal, updateSettingsLocal }}>
+    <ConfigContext.Provider
+      value={{
+        bootstrap,
+        getModul,
+        refreshBootstrap,
+        updateModulsLocal,
+        updateSettingsLocal,
+        periodState,
+        selectedPeriodId,
+        selectedPeriodMeta,
+        isViewingArchivedPeriod,
+        refreshPeriods,
+        applyPeriodState,
+        selectPeriod,
+      }}
+    >
       {children}
     </ConfigContext.Provider>
   );

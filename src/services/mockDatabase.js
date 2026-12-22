@@ -52,6 +52,17 @@ const INITIAL_DB = {
       urutan: 1,
     },
     {
+      moduleKey: 'verifikasi-lapor-diri',
+      namaMenu: 'Verifikasi Linieritas',
+      iconName: 'BadgeCheck',
+      statusLayanan: 'Buka',
+      visibilitas: 'Muncul',
+      tipe: 'internal',
+      targetUrl: '/verifikasi-lapor-diri',
+      pesanTutup: 'Hasil verifikasi linieritas belum dipublikasikan.',
+      urutan: 2,
+    },
+    {
       moduleKey: 'rpl',
       namaMenu: 'Akses RPL',
       iconName: 'BookOpenCheck',
@@ -60,7 +71,7 @@ const INITIAL_DB = {
       tipe: 'internal',
       targetUrl: '/rpl',
       pesanTutup: 'Portal RPL akan dibuka sesuai jadwal akademik PPG.',
-      urutan: 2,
+      urutan: 3,
     },
     {
       moduleKey: 'pra-ukin',
@@ -71,17 +82,6 @@ const INITIAL_DB = {
       tipe: 'internal',
       targetUrl: '/pra-ukin',
       pesanTutup: 'Layanan Pra UKIN saat ini sedang ditutup.',
-      urutan: 3,
-    },
-    {
-      moduleKey: 'verifikasi-lapor-diri',
-      namaMenu: 'Hasil Verifikasi Linieritas',
-      iconName: 'BadgeCheck',
-      statusLayanan: 'Buka',
-      visibilitas: 'Muncul',
-      tipe: 'internal',
-      targetUrl: '/verifikasi-lapor-diri',
-      pesanTutup: 'Hasil verifikasi linieritas belum dipublikasikan.',
       urutan: 4,
     },
     {
@@ -178,6 +178,15 @@ const INITIAL_DB = {
   verifikasiLaporDiri: {},
   laporDiriExtraMeta: {},
   logUpdate: [],
+  activePeriod: {
+    periodId: 'PER-1',
+    namaPeriode: 'PPG Daljab Batch 1 Tahun 2026',
+    tahun: '2026',
+    keterangan: 'Periode awal sistem',
+    status: 'Aktif',
+    createdAt: new Date().toISOString(),
+  },
+  periods: [],
 };
 
 function readDb() {
@@ -326,6 +335,143 @@ export async function mockCall(action, payload = {}, token = '') {
   const session = parseSession(token);
   if (!session) return { ok: false, code: 'UNAUTHORIZED', message: 'Sesi berakhir. Silakan login ulang.' };
 
+  if (!db.activePeriod) {
+    db.activePeriod = {
+      periodId: 'PER-1',
+      namaPeriode: db.settings?.namaBatch || 'PPG Daljab Batch 1 Tahun 2026',
+      tahun: String(new Date().getFullYear()),
+      keterangan: 'Periode aktif portal',
+      status: 'Aktif',
+      createdAt: new Date().toISOString(),
+    };
+  }
+  if (!Array.isArray(db.periods)) db.periods = [];
+
+  // Mode Arsip Periode (hanya Admin) — redirect baca data ke arsip periode terkait & blokir mutasi
+  const reqPeriodId = String(payload?._periodId || '').trim();
+  if (reqPeriodId && session.role === 'admin' && reqPeriodId !== db.activePeriod.periodId) {
+    const archived = db.periods.find((per) => per.periodId === reqPeriodId);
+    if (!archived) return { ok: false, message: 'Arsip periode tidak ditemukan.' };
+    const snap = archived.data || {};
+    if (action === 'admin.getMonitoring') {
+      const list = (snap.peserta || []).map((p) => {
+        const laporRaw = snap.laporDiri?.[p.noAkun];
+        const rplRaw = snap.rpl?.[p.noAkun];
+        return {
+          ...p,
+          laporDiri: laporRaw ? { ...laporRaw, filled: true } : { filled: false, revisiStatus: 0 },
+          rpl: rplRaw ? { ...rplRaw, filled: true, assessment: snap.rplScores?.[p.noAkun] || null } : { filled: false, revisiStatus: 0 },
+          praUkin: snap.praUkin?.[p.noAkun] || { linkVideo: '', linkPerangkat: '', verifVideo: 'Belum Dinilai', verifPerangkat: 'Belum Dinilai', catatanVideo: '', catatanPerangkat: '' },
+        };
+      });
+      return {
+        ok: true,
+        data: {
+          unchanged: false,
+          version: `ARCHIVE-${reqPeriodId}`,
+          isArchivedPeriod: true,
+          periodMeta: archived,
+          peserta: list,
+          moduls: db.moduls,
+          settings: snap.settings || db.settings,
+          staff: db.staff,
+        },
+      };
+    }
+    if (action === 'verifikasi.list') {
+      const records = [];
+      (snap.peserta || []).forEach((p) => {
+        const lapor = snap.laporDiri?.[p.noAkun];
+        if (!lapor) return;
+        const v = snap.verifikasiLaporDiri?.[p.noAkun] || { linearity: { status: '', reason: '' } };
+        records.push({
+          noAkun: p.noAkun,
+          nim: p.nim,
+          nama: p.nama,
+          namaIjazah: lapor.namaIjazahS1 || p.nama,
+          studyField: p.mapel,
+          kelas: p.kelas,
+          verifikatorLinieritas: p.verifikatorLinieritas || '',
+          statusAktif: p.statusAktif,
+          provinsiLms: lapor.dom_prov_nama || p.provinsi || '-',
+          kotaLms: lapor.dom_kab_nama || p.kabupaten || '-',
+          bachelorInstitution: lapor.s1Univ || '-',
+          bachelorProgram: lapor.s1Prodi || '-',
+          s2Prodi: lapor.s2Prodi || '',
+          jenjangPendidikan: lapor.jenjangPendidikan || 'S1',
+          jenisPt: lapor.jenisPt || 'Umum',
+          tmtMengajar: lapor.tmtMengajar || '',
+          autoLinearity: evaluateLinearity(
+            {
+              bidangStudi: p.mapel,
+              jenjang: lapor.jenjangPendidikan || 'S1',
+              prodiS1: lapor.s1Prodi || '',
+              prodiS2: lapor.s2Prodi || '',
+              tmtPendidik: lapor.tmtMengajar || '',
+              jenisPt: lapor.jenisPt || 'Umum',
+              ptName: lapor.s1Univ || '',
+            },
+            db.linieritasMaster || DEFAULT_LINEARITY_MASTER
+          ),
+          graduationDate: lapor.s1Lulus || '-',
+          diplomaNumber: lapor.s1NoIjazah || '-',
+          diplomaUrl: lapor.ijazahS1 || '',
+          ktpUrl: lapor.ktp || '',
+          linearity: v.linearity,
+          overallStatus: v.linearity?.status || '',
+          updatedAt: v.updatedAt || '',
+          updatedBy: v.updatedBy || '',
+        });
+      });
+      return { ok: true, data: { published: true, juknisUrl: JUKNIS_VERIF_URL, records } };
+    }
+    if (action === 'rpl.listForAssessor') {
+      const list = [];
+      (snap.peserta || []).forEach((p) => {
+        const r = snap.rpl?.[p.noAkun];
+        if (!r) return;
+        list.push({
+          noAkun: p.noAkun,
+          nama: p.nama,
+          kelas: p.kelas,
+          mapel: p.mapel,
+          verifikatorRpl: p.verifikatorRpl || '',
+          rpl: { ...r, filled: true },
+          assessment: snap.rplScores?.[p.noAkun] || null,
+        });
+      });
+      return { ok: true, data: list };
+    }
+    if (action === 'kelas.getResume') {
+      const map = new Map();
+      (snap.peserta || []).forEach((p) => {
+        if (p.statusAktif === 'Non-Aktif') return;
+        const k = p.kelas || 'Belum Diplot';
+        if (!map.has(k)) {
+          map.set(k, { kelas: k, dosen: p.waliKelas || '-', waDosen: p.waWaliKelas || '-', linkGrup: p.linkGrupWa || '', total: 0, sudahGrup: 0, belumGrup: 0 });
+        }
+        const entry = map.get(k);
+        entry.total++;
+        if (p.statusGrupWa === 'Sudah Masuk') entry.sudahGrup++;
+        else entry.belumGrup++;
+      });
+      return { ok: true, data: Array.from(map.values()) };
+    }
+    if (action === 'admin.getAuditLogs') {
+      return { ok: true, data: snap.logUpdate || [] };
+    }
+    if (action === 'admin.exportBackup') {
+      return { ok: true, data: { counts: archived.counts || {}, snapshot: snap } };
+    }
+    const allowedArchiveReads = [
+      'auth.me', 'admin.listPeriods', 'admin.exportMultiPeriodBackup', 'admin.createPeriod',
+      'linieritas.getMaster', 'rpl.getRubrik',
+    ];
+    if (!allowedArchiveReads.includes(action)) {
+      return { ok: false, message: 'Anda sedang melihat Arsip Periode sebelumnya (Mode Lihat Saja). Kembali ke Periode Aktif untuk mengubah data.' };
+    }
+  }
+
   if (action === 'auth.me') {
     if (session.role === 'user') {
       const p = db.peserta.find((x) => x.noAkun === session.userId);
@@ -437,6 +583,13 @@ export async function mockCall(action, payload = {}, token = '') {
       if (upperRegionPayload.dom_kab_nama) p.kabupaten = upperRegionPayload.dom_kab_nama;
       if (upperRegionPayload.sat_prov_nama) p.provinsiTugas = upperRegionPayload.sat_prov_nama;
       if (upperRegionPayload.sat_kab_nama) p.kabupatenTugas = upperRegionPayload.sat_kab_nama;
+      if (String(payload.autoLinearityStatus || '').trim().toUpperCase() === 'TIDAK LINIER') {
+        const autoReason = `Tidak Linier — ${String(payload.autoLinearityReason || '').trim() || 'Program Studi S1/D4 tidak linier dengan Bidang Studi PPG terdaftar.'}`;
+        p.statusAktif = 'Non-Aktif';
+        p.catatanStatus = autoReason;
+        p.statusUpdatedAt = new Date().toISOString();
+        p.statusUpdatedBy = 'Sistem Deteksi Otomatis';
+      }
     }
     appendLog(db, {
       actorRole: session.role,
@@ -878,7 +1031,11 @@ export async function mockCall(action, payload = {}, token = '') {
 
   if (action === 'admin.upsertPeserta') {
     if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
-    const idx = db.peserta.findIndex((p) => p.noAkun === payload.noAkun);
+    const cleanAkun = String(payload.noAkun || '').trim();
+    const idx = db.peserta.findIndex((p) => String(p.noAkun || '').trim() === cleanAkun);
+    if (payload.isNew && idx !== -1) {
+      return { ok: false, message: `Nomor Akun "${cleanAkun}" sudah terdaftar di database! Tidak dapat membuat data ganda.` };
+    }
     if (idx !== -1) {
       const prev = db.peserta[idx];
       db.peserta[idx] = { ...prev, ...payload };
@@ -1219,6 +1376,49 @@ export async function mockCall(action, payload = {}, token = '') {
     return { ok: true, message: 'Verifikasi linieritas berhasil disimpan & dicatat di Log_Update.' };
   }
 
+  if (action === 'verifikasi.saveBatch') {
+    if (!hasPermission(session, 'verifikasi_lapor_diri')) {
+      return { ok: false, message: 'Akses ditolak. Diperlukan izin Verifikasi Linieritas dari Admin.' };
+    }
+    const items = Array.isArray(payload.items) ? payload.items : [];
+    if (!items.length) return { ok: false, message: 'Pilih minimal 1 peserta untuk disahkan.' };
+    const defaultStatus = payload.status === 'Tidak Sesuai' ? 'Tidak Sesuai' : 'Sesuai';
+    const defaultReason = String(payload.reason || '').trim();
+    if (defaultStatus === 'Tidak Sesuai' && !defaultReason) {
+      return { ok: false, message: 'Alasan wajib diisi untuk pengesahan Tidak Sesuai.' };
+    }
+    if (!db.verifikasiLaporDiri) db.verifikasiLaporDiri = {};
+    const nowIso = new Date().toISOString();
+    let saved = 0;
+    let skipped = 0;
+    items.forEach((rawItem) => {
+      const noAkun = String(typeof rawItem === 'string' ? rawItem : rawItem?.noAkun || '').trim();
+      if (!noAkun) { skipped++; return; }
+      const pCheck = db.peserta.find((x) => x.noAkun === noAkun);
+      if (session.role !== 'admin' && pCheck) {
+        const matchPlot = pCheck.verifikatorLinieritas && pCheck.verifikatorLinieritas === session.userId;
+        const matchScope = !pCheck.verifikatorLinieritas && matchesScopeBidang(session, pCheck.mapel);
+        if (!matchPlot && !matchScope) { skipped++; return; }
+      }
+      const st = (typeof rawItem === 'object' && rawItem?.status) || defaultStatus;
+      const rs = st === 'Tidak Sesuai' ? ((typeof rawItem === 'object' && rawItem?.reason) || defaultReason) : '';
+      db.verifikasiLaporDiri[noAkun] = {
+        linearity: { status: st, reason: rs },
+        updatedAt: nowIso,
+        updatedBy: session.nama,
+      };
+      saved++;
+    });
+    appendLog(db, {
+      actorRole: session.role, actorId: session.userId, actorName: session.nama,
+      targetSheet: 'Data_Verifikasi_Lapor_Diri', actionType: 'VERIFIKASI_BATCH',
+      summary: `Pengesahan Massal Linieritas (${defaultStatus}): ${saved} peserta${skipped ? `, ${skipped} dilewati` : ''}`,
+      afterData: { status: defaultStatus, saved, skipped },
+    });
+    writeDb(db);
+    return { ok: true, data: { saved, skipped } };
+  }
+
   // ================= PEMBAGIAN KELAS & WALI KELAS =================
   if (action === 'kelas.getMhs') {
     const targetAkun = session.role === 'user' ? session.userId : (payload.noAkun || session.userId);
@@ -1340,13 +1540,23 @@ export async function mockCall(action, payload = {}, token = '') {
     if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
     const rows = Array.isArray(payload.rows) ? payload.rows : [];
     if (!rows.length) return { ok: false, message: 'Tidak ada data peserta.' };
+    const normAkun = (v) => {
+      const cleaned = String(v || '').trim().replace(/^'/, '').replace(/\s+/g, '');
+      return /^\d+$/.test(cleaned) ? cleaned.replace(/^0+(?=\d)/, '') : cleaned.toUpperCase();
+    };
+    const existingSet = new Set(db.peserta.map((p) => normAkun(p.noAkun)).filter(Boolean));
     let inserted = 0;
-    let updated = 0;
+    let skipped = 0;
     rows.forEach((item) => {
       const noAkun = String(item.noAkun || '').trim();
-      if (!noAkun || !item.nama) return;
+      const norm = normAkun(noAkun);
+      if (!norm || !item.nama) return;
+      if (existingSet.has(norm)) {
+        skipped++;
+        return;
+      }
+      existingSet.add(norm);
       const nonAktifPerm = String(item.nonAktifPermanen || '').toLowerCase() === 'ya';
-      const idx = db.peserta.findIndex((p) => p.noAkun === noAkun);
       const record = {
         noAkun,
         nik: String(item.nik || '').trim() || noAkun,
@@ -1383,22 +1593,17 @@ export async function mockCall(action, payload = {}, token = '') {
         statusUpdatedAt: new Date().toISOString(),
         statusUpdatedBy: session.nama,
       };
-      if (idx !== -1) {
-        db.peserta[idx] = { ...db.peserta[idx], ...record };
-        updated++;
-      } else {
-        db.peserta.push(record);
-        inserted++;
-      }
+      db.peserta.push(record);
+      inserted++;
     });
     appendLog(db, {
       actorRole: session.role, actorId: session.userId, actorName: session.nama,
       targetSheet: 'Data_Peserta', actionType: 'MASTER_IMPORT',
-      summary: `Import Batch Master Peserta 35-Kolom: ${inserted} baru, ${updated} diperbarui`,
-      afterData: { inserted, updated },
+      summary: `Import Batch Master Peserta (Anti-Duplikat): ${inserted} baru${skipped ? `, ${skipped} sudah ada dilewati` : ''}`,
+      afterData: { inserted, updated: 0, skipped },
     });
     writeDb(db);
-    return { ok: true, data: { inserted, updated } };
+    return { ok: true, data: { inserted, updated: 0, skipped } };
   }
 
   if (action === 'admin.getActiveForPlotting') {
@@ -1677,6 +1882,150 @@ export async function mockCall(action, payload = {}, token = '') {
     });
     writeDb(db);
     return { ok: true };
+  }
+
+  // ================= MANAJEMEN PERIODE AKADEMIK & ARSIP =================
+  if (action === 'admin.listPeriods') {
+    if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+    const archivedMeta = (db.periods || []).map(({ data: _omit, ...meta }) => meta).reverse();
+    return {
+      ok: true,
+      data: {
+        activePeriod: db.activePeriod,
+        periods: archivedMeta,
+      },
+    };
+  }
+
+  if (action === 'admin.exportMultiPeriodBackup') {
+    if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+    const requestedIds = Array.isArray(payload.periodIds) && payload.periodIds.length
+      ? payload.periodIds
+      : [db.activePeriod.periodId];
+    const periodsOut = [];
+    requestedIds.forEach((pid) => {
+      if (pid === db.activePeriod.periodId) {
+        periodsOut.push({
+          meta: db.activePeriod,
+          counts: {
+            peserta: db.peserta?.length || 0,
+            laporDiri: Object.keys(db.laporDiri || {}).length,
+            verifikasi: Object.keys(db.verifikasiLaporDiri || {}).length,
+            rpl: Object.keys(db.rpl || {}).length,
+            praUkin: Object.keys(db.praUkin || {}).length,
+            logUpdate: db.logUpdate?.length || 0,
+          },
+          peserta: structuredClone(db.peserta || []),
+          laporDiri: structuredClone(db.laporDiri || {}),
+          verifikasiLaporDiri: structuredClone(db.verifikasiLaporDiri || {}),
+          rpl: structuredClone(db.rpl || {}),
+          rplScores: structuredClone(db.rplScores || {}),
+          praUkin: structuredClone(db.praUkin || {}),
+          settings: structuredClone(db.settings || {}),
+          logUpdate: structuredClone(db.logUpdate || []),
+        });
+      } else {
+        const found = (db.periods || []).find((x) => x.periodId === pid);
+        if (found) {
+          const { data: snapData, ...meta } = found;
+          periodsOut.push({ meta, counts: found.counts || {}, ...(structuredClone(snapData || {})) });
+        }
+      }
+    });
+    return {
+      ok: true,
+      data: {
+        exportedAt: new Date().toISOString(),
+        portalVersion: '2.0',
+        periodsCount: periodsOut.length,
+        periods: periodsOut,
+      },
+    };
+  }
+
+  if (action === 'admin.createPeriod') {
+    if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+    const namaPeriode = String(payload.namaPeriode || '').trim();
+    const tahun = String(payload.tahun || new Date().getFullYear()).trim();
+    const keterangan = String(payload.keterangan || '').trim();
+    const backupFileName = String(payload.backupFileName || '').trim();
+    const backedUpPeriodIds = Array.isArray(payload.backedUpPeriodIds) ? payload.backedUpPeriodIds : [];
+    if (!namaPeriode) return { ok: false, message: 'Nama periode baru wajib diisi.' };
+    if (!backupFileName || backedUpPeriodIds.length === 0) {
+      return { ok: false, message: 'Syarat pembuatan periode: wajib memilih dan mengunduh backup periode terlebih dahulu.' };
+    }
+
+    const prevMeta = db.activePeriod;
+    const nowIso = new Date().toISOString();
+    const archivedRecord = {
+      ...prevMeta,
+      status: 'Arsip',
+      archivedAt: nowIso,
+      backupInfo: `Backup sebelum ${namaPeriode}: ${backupFileName}`,
+      counts: {
+        peserta: db.peserta?.length || 0,
+        laporDiri: Object.keys(db.laporDiri || {}).length,
+        verifikasi: Object.keys(db.verifikasiLaporDiri || {}).length,
+        rpl: Object.keys(db.rpl || {}).length,
+        praUkin: Object.keys(db.praUkin || {}).length,
+        logUpdate: db.logUpdate?.length || 0,
+      },
+      data: {
+        peserta: structuredClone(db.peserta || []),
+        laporDiri: structuredClone(db.laporDiri || {}),
+        laporDiriExtraMeta: structuredClone(db.laporDiriExtraMeta || {}),
+        verifikasiLaporDiri: structuredClone(db.verifikasiLaporDiri || {}),
+        rpl: structuredClone(db.rpl || {}),
+        rplScores: structuredClone(db.rplScores || {}),
+        praUkin: structuredClone(db.praUkin || {}),
+        settings: structuredClone(db.settings || {}),
+        logUpdate: structuredClone(db.logUpdate || []),
+      },
+    };
+    db.periods.push(archivedRecord);
+
+    // Mulai periode baru dengan data operasional bersih (Pengaturan, Staff, Modul, Rubrik, Master Linieritas tetap terjaga)
+    db.peserta = [];
+    db.laporDiri = {};
+    db.laporDiriExtraMeta = {};
+    db.verifikasiLaporDiri = {};
+    db.rpl = {};
+    db.rplScores = {};
+    db.praUkin = {};
+    db.logUpdate = [];
+
+    db.activePeriod = {
+      periodId: `PER-${Date.now()}`,
+      namaPeriode,
+      tahun,
+      keterangan: keterangan || `Periode akademik ${namaPeriode}`,
+      status: 'Aktif',
+      createdAt: nowIso,
+    };
+    db.settings = { ...db.settings, namaBatch: namaPeriode };
+
+    appendLog(db, {
+      actorRole: session.role,
+      actorId: session.userId,
+      actorName: session.nama,
+      targetSheet: 'Periods_Master',
+      actionType: 'CREATE_PERIOD',
+      summary: `Membuka Periode Baru "${namaPeriode}" (Arsip periode sebelumnya: ${prevMeta.namaPeriode})`,
+      afterData: {
+        newPeriodId: db.activePeriod.periodId,
+        archivedPeriodId: prevMeta.periodId,
+        backupFileName,
+      },
+    });
+    writeDb(db);
+    const archivedMeta = db.periods.map(({ data: _omit, ...meta }) => meta).reverse();
+    return {
+      ok: true,
+      data: {
+        activePeriod: db.activePeriod,
+        periods: archivedMeta,
+      },
+    };
   }
 
   return { ok: false, message: `Action mock tidak dikenal: ${action}` };

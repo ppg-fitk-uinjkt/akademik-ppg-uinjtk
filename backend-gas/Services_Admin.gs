@@ -363,6 +363,9 @@ function handleUpdatePesertaStatus_(session, payload) {
   const ss = getMasterSpreadsheet_();
   const sheet = ensurePesertaSheetColumns_(ss);
   const rowIdx = findUniqueNoPesertaRow_(sheet, noAkun);
+  if (payload.isNew && rowIdx !== -1) {
+    return { ok: false, message: 'Nomor Akun "' + noAkun + '" sudah terdaftar di database! Tidak dapat membuat data ganda.' };
+  }
   if (rowIdx === -1) return { ok: false, message: 'Peserta tidak ditemukan.' };
 
   const prevRow = sheet.getRange(rowIdx, 1, 1, 25).getValues()[0];
@@ -493,6 +496,9 @@ function handleUpsertPeserta_(session, payload) {
   const ss = getMasterSpreadsheet_();
   const sheet = ensurePesertaSheetColumns_(ss);
   const rowIdx = findUniqueNoPesertaRow_(sheet, noAkun);
+  if (payload.isNew && rowIdx !== -1) {
+    return { ok: false, message: 'Nomor Akun "' + noAkun + '" sudah terdaftar di database! Tidak dapat membuat data ganda.' };
+  }
 
   if (rowIdx !== -1) {
     const prev = padMatrixRow_(sheet.getRange(rowIdx, 1, 1, Math.max(sheet.getLastColumn(), 48)).getValues()[0], 48);
@@ -936,4 +942,342 @@ function handleResetDatabase_(session, payload) {
     summary: 'Reset database [' + scope + '] dengan backup: ' + payload.backupFileName,
   });
   return { ok: true };
+}
+
+// ==================== NON-DESTRUCTIVE DATABASE SCHEMA MIGRATOR ====================
+
+function normalizeSchemaHeader_(h) {
+  return String(h === null || h === undefined ? '' : h)
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_./-]+/g, '');
+}
+
+function getCanonicalDatabaseSchemas_() {
+  return [
+    {
+      name: SHEETS.PESERTA,
+      headers: getPesertaSheetHeaders_(),
+      aliases: {
+        nomorakun: 'noakun',
+        nopeserta: 'noakun',
+        namalengkap: 'nama',
+        tempattugas: 'tempattugas',
+        notelepon: 'telp',
+        hp: 'telp',
+        provinsitugas: 'provinsitempattugas',
+        kabupatentugas: 'kabupatentempattugas',
+      },
+      textIdHeaders: ['No_Akun', 'NIM', 'Telp', 'NPK_NUPTK', 'NIK', 'NIP', 'WA_Wali_Kelas', 'RT', 'RW', 'Kode_Pos'],
+    },
+    {
+      name: SHEETS.STAFF,
+      headers: [
+        'Staff_ID', 'Username', 'Password_Hash', 'Nama', 'Role', 'Kelas_Binaan', 'Status_Akun', 'Created_At',
+        'Scope_Bidang', 'Permissions_JSON'
+      ],
+      aliases: {},
+      textIdHeaders: ['Staff_ID'],
+    },
+    {
+      name: SHEETS.MODUL_CONFIG,
+      headers: [
+        'Module_Key', 'Nama_Menu', 'Icon_Name', 'Status_Layanan', 'Visibilitas',
+        'Tipe', 'Target_Route_Or_URL', 'Pesan_Tutup', 'Urutan', 'Updated_At', 'Countdown_Target'
+      ],
+      aliases: {},
+      textIdHeaders: ['Module_Key'],
+    },
+    {
+      name: SHEETS.SETTINGS,
+      headers: ['Key', 'Value', 'Description', 'Updated_At', 'Updated_By'],
+      aliases: {},
+      textIdHeaders: ['Key'],
+    },
+    {
+      name: SHEETS.LAPOR_DIRI,
+      headers: getLaporDiriSheetHeaders_(),
+      aliases: {
+        noakun: 'nomorakun',
+        nopeserta: 'nomorakun',
+        statusperkawinan: 'statusperkwainan',
+        namasesuaiijazahs1: 'namasesuaiijazah',
+      },
+      textIdHeaders: [
+        'Nomor Akun', 'NPK', 'NUPTK', 'NISN', 'NIP', 'Nomor Telepon', 'Nomor Kontak Darurat',
+        'RT Rumah', 'RW Rumah', 'Kode Pos Rumah', 'RT Sekolah', 'RW Sekolah', 'Kode Pos Sekolah'
+      ],
+    },
+    {
+      name: SHEETS.VERIFIKASI_LAPOR_DIRI,
+      headers: ['No_Akun', 'Linearity_Status', 'Linearity_Reason', 'Updated_At', 'Updated_By'],
+      aliases: { nopeserta: 'noakun', nomorakun: 'noakun' },
+      textIdHeaders: ['No_Akun'],
+    },
+    {
+      name: SHEETS.RPL,
+      headers: [
+        'Timestamp', 'No_Peserta', 'Nama_Lengkap', 'Pedagogik', 'Perangkat',
+        'Profesional', 'Administrasi', 'Inovasi', 'Status_Revisi', 'Verif_Status', 'Catatan_Verifikator'
+      ],
+      aliases: { noakun: 'nopeserta', nomorakun: 'nopeserta' },
+      textIdHeaders: ['No_Peserta'],
+    },
+    {
+      name: SHEETS.NILAI_RPL,
+      headers: ['No_Akun', 'Scores_JSON', 'Rata_Rata', 'Catatan_Akhir', 'Assessed_By', 'Assessed_At'],
+      aliases: { nopeserta: 'noakun', nomorakun: 'noakun' },
+      textIdHeaders: ['No_Akun'],
+    },
+    {
+      name: SHEETS.PRA_UKIN,
+      headers: [
+        'No_Akun', 'NIM', 'Nama', 'Link_Video', 'Link_Perangkat',
+        'Verif_Video', 'Verif_Perangkat', 'Catatan_Video', 'Catatan_Perangkat', 'Verifikator', 'Updated_At'
+      ],
+      aliases: { nopeserta: 'noakun', nomorakun: 'noakun' },
+      textIdHeaders: ['No_Akun', 'NIM'],
+    },
+    {
+      name: SHEETS.LOG_UPDATE,
+      headers: [
+        'Log_ID', 'Timestamp', 'Actor_Role', 'Actor_ID', 'Actor_Name', 'Target_No_Akun',
+        'Target_Nama', 'Target_Sheet', 'Action_Type', 'Summary', 'Before_Data_JSON',
+        'After_Data_JSON', 'Catatan', 'Bukti_URL'
+      ],
+      aliases: {},
+      textIdHeaders: ['Log_ID', 'Target_No_Akun'],
+    },
+    {
+      name: SHEETS.PERIODS || 'Periods_Master',
+      headers: getPeriodsMasterHeaders_(),
+      aliases: {},
+      textIdHeaders: ['Period_ID'],
+    },
+  ];
+}
+
+function reconcileSheetSchema_(ss, spec) {
+  const name = spec.name;
+  const canonical = spec.headers;
+  const aliases = spec.aliases || {};
+  const textIdSet = {};
+  (spec.textIdHeaders || []).forEach(function(h) {
+    textIdSet[normalizeSchemaHeader_(h)] = true;
+  });
+
+  const canonicalKey = function(h) {
+    const n = normalizeSchemaHeader_(h);
+    return aliases[n] || n;
+  };
+
+  let sheet = ss.getSheetByName(name);
+  if (!sheet) {
+    sheet = ss.insertSheet(name);
+    sheet.getRange(1, 1, 1, canonical.length).setValues([canonical]).setFontWeight('bold');
+    sheet.setFrozenRows(1);
+    return {
+      sheetName: name,
+      status: 'CREATED',
+      addedColumns: canonical.slice(),
+      shifted: false,
+      preservedRows: 0,
+      extraColumnsKept: 0,
+    };
+  }
+
+  const lastRow = sheet.getLastRow();
+  const lastCol = sheet.getLastColumn();
+  if (lastRow === 0 || lastCol === 0) {
+    sheet.getRange(1, 1, 1, canonical.length).setValues([canonical]).setFontWeight('bold');
+    sheet.setFrozenRows(1);
+    return {
+      sheetName: name,
+      status: 'INITIALIZED_HEADER',
+      addedColumns: canonical.slice(),
+      shifted: false,
+      preservedRows: 0,
+      extraColumnsKept: 0,
+    };
+  }
+
+  const headerRow = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
+  let alreadyExact = lastCol >= canonical.length;
+  if (alreadyExact) {
+    for (let c = 0; c < canonical.length; c++) {
+      if (canonicalKey(headerRow[c]) !== normalizeSchemaHeader_(canonical[c])) {
+        alreadyExact = false;
+        break;
+      }
+    }
+  }
+
+  if (alreadyExact) {
+    return {
+      sheetName: name,
+      status: 'UP_TO_DATE',
+      addedColumns: [],
+      shifted: false,
+      preservedRows: Math.max(0, lastRow - 1),
+      extraColumnsKept: Math.max(0, lastCol - canonical.length),
+    };
+  }
+
+  // Petakan indeks kolom lama berdasarkan urutan kemunculan header (aman untuk header duplikat seperti File Ijazah S1)
+  const queueByNorm = {};
+  for (let oldCol = 0; oldCol < headerRow.length; oldCol++) {
+    const k = canonicalKey(headerRow[oldCol]);
+    if (!k) continue;
+    if (!queueByNorm[k]) queueByNorm[k] = [];
+    queueByNorm[k].push(oldCol);
+  }
+
+  const usedOldCol = {};
+  const mappedOldCols = [];
+  const addedColumns = [];
+  let shifted = false;
+
+  for (let c = 0; c < canonical.length; c++) {
+    const targetNorm = normalizeSchemaHeader_(canonical[c]);
+    const pool = queueByNorm[targetNorm];
+    if (pool && pool.length > 0) {
+      const srcCol = pool.shift();
+      usedOldCol[srcCol] = true;
+      mappedOldCols.push(srcCol);
+      if (srcCol !== c) shifted = true;
+    } else {
+      mappedOldCols.push(-1);
+      addedColumns.push(canonical[c]);
+      if (c < lastCol) shifted = true;
+    }
+  }
+
+  // Pertahankan seluruh kolom tambahan non-kanonik yang sudah terisi agar tidak ada data yang terbuang
+  const extraHeaders = [];
+  for (let oldCol = 0; oldCol < headerRow.length; oldCol++) {
+    if (usedOldCol[oldCol]) continue;
+    const rawH = String(headerRow[oldCol] || '').trim();
+    if (!rawH) continue;
+    extraHeaders.push(rawH);
+    mappedOldCols.push(oldCol);
+  }
+
+  const finalHeaders = canonical.concat(extraHeaders);
+  const matrix = sheet.getRange(1, 1, lastRow, lastCol).getValues();
+  const displayMatrix = lastRow > 1 ? sheet.getRange(1, 1, lastRow, lastCol).getDisplayValues() : [];
+  const outMatrix = [finalHeaders];
+
+  for (let r = 1; r < matrix.length; r++) {
+    const oldRow = matrix[r];
+    const oldDispRow = displayMatrix[r] || [];
+    const newRow = [];
+    for (let dstCol = 0; dstCol < mappedOldCols.length; dstCol++) {
+      const srcCol = mappedOldCols[dstCol];
+      if (srcCol === -1) {
+        newRow.push('');
+        continue;
+      }
+      const val = oldRow[srcCol];
+      const dstNorm = normalizeSchemaHeader_(finalHeaders[dstCol]);
+      if (textIdSet[dstNorm] && val !== '' && val !== null && val !== undefined) {
+        const disp = String(oldDispRow[srcCol] || val).trim();
+        newRow.push(/^0\d+$/.test(disp) || /^\d{11,}$/.test(disp) || /^[=+\-@]/.test(disp) ? "'" + disp : disp);
+      } else {
+        newRow.push(val);
+      }
+    }
+    outMatrix.push(newRow);
+  }
+
+  if (lastCol > finalHeaders.length) {
+    sheet.getRange(1, finalHeaders.length + 1, lastRow, lastCol - finalHeaders.length).clearContent();
+  }
+  sheet.getRange(1, 1, outMatrix.length, finalHeaders.length).setValues(outMatrix);
+  sheet.getRange(1, 1, 1, finalHeaders.length).setFontWeight('bold');
+  sheet.setFrozenRows(1);
+
+  return {
+    sheetName: name,
+    status: 'MIGRATED',
+    addedColumns: addedColumns,
+    shifted: shifted,
+    preservedRows: Math.max(0, lastRow - 1),
+    extraColumnsKept: extraHeaders.length,
+  };
+}
+
+function runDatabaseSchemaMigration_(preserveDefaultModulsAndSettings) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const ss = getMasterSpreadsheet_();
+    const schemas = getCanonicalDatabaseSchemas_();
+    const results = schemas.map(function(spec) {
+      return reconcileSheetSchema_(ss, spec);
+    });
+
+    // Pastikan minimal ada 1 admin bila Users_Staff kosong (tidak menimpa staf yang ada)
+    const staffSheet = ss.getSheetByName(SHEETS.STAFF);
+    if (staffSheet && staffSheet.getLastRow() === 1) {
+      staffSheet.appendRow(['ADM-01', 'admin', hashPassword_('admin123'), 'Administrator PPG', 'admin', 'ALL', 'Aktif', new Date(), 'ALL', '["ALL"]']);
+    }
+
+    // Tambahkan hanya modul inti yang belum ada (tidak menimpa pengaturan modul yang sudah diubah admin)
+    const modSheet = ss.getSheetByName(SHEETS.MODUL_CONFIG);
+    const defaultMods = [
+      ['dashboard', 'Portal Dashboard', 'LayoutDashboard', 'Buka', 'Sembunyikan', 'internal', '/dashboard', 'Layanan portal sedang ditutup sementara.', 0, new Date(), ''],
+      ['lapor-diri', 'Lapor Diri', 'FileCheck2', 'Buka', 'Muncul', 'internal', '/lapor-diri', 'Lapor Diri ditutup sementara.', 1, new Date(), ''],
+      ['verifikasi-lapor-diri', 'Verifikasi Linieritas', 'BadgeCheck', 'Buka', 'Muncul', 'internal', '/verifikasi-lapor-diri', 'Hasil verifikasi linieritas belum dipublikasikan.', 2, new Date(), ''],
+      ['rpl', 'Akses RPL', 'BookOpenCheck', 'Buka', 'Muncul', 'internal', '/rpl', 'Portal RPL belum dibuka atau sedang ditutup.', 3, new Date(), ''],
+      ['pra-ukin', 'Pra UKIN', 'Video', 'Buka', 'Muncul', 'internal', '/pra-ukin', 'Pra UKIN belum dibuka.', 4, new Date(), ''],
+      ['pembagian-kelas', 'Pembagian Kelas & Walas', 'UsersRound', 'Buka', 'Muncul', 'internal', '/pembagian-kelas', 'Pengumuman pembagian kelas sedang ditutup sementara.', 5, new Date(), ''],
+    ];
+    if (modSheet) {
+      const existingModKeys = {};
+      if (modSheet.getLastRow() >= 2) {
+        modSheet.getRange(2, 1, modSheet.getLastRow() - 1, 1).getValues().forEach(function(r) {
+          if (r[0]) existingModKeys[String(r[0]).trim()] = true;
+        });
+      }
+      const missingMods = defaultMods.filter(function(m) { return !existingModKeys[m[0]]; });
+      if (missingMods.length > 0 && preserveDefaultModulsAndSettings !== false) {
+        modSheet.getRange(modSheet.getLastRow() + 1, 1, missingMods.length, 11).setValues(missingMods);
+      }
+    }
+
+    // Tambahkan hanya key System_Settings yang belum ada (tidak menimpa konfigurasi yang sudah disimpan admin)
+    const setSheet = ss.getSheetByName(SHEETS.SETTINGS);
+    const defaultSettings = [
+      ['namaBatch', 'PPG Daljab Batch 1 Tahun 2026', 'Nama batch aktif'],
+      ['templatePakta', 'https://drive.google.com', 'Tautan template Pakta Integritas Lapor Diri'],
+      ['contohFoto', 'https://drive.google.com', 'Tautan contoh Pas Foto 4x6 background merah'],
+      ['pesanSambutan', 'Selamat datang di Portal PPG Terintegrasi UIN Jakarta', 'Teks banner dashboard'],
+      ['globalClosedTitle', 'Portal PPG Sedang Ditutup Sementara', 'Judul layar countdown penutupan portal'],
+      ['globalClosedMessage', 'Layanan peserta sedang dipersiapkan oleh Tim LPTK.', 'Pesan layar countdown penutupan portal'],
+      ['globalCountdownLabel', 'Portal Dibuka Kembali Dalam', 'Label countdown global'],
+      ['rplRequireLaporDiri', 'Ya', 'Wajibkan peserta menyelesaikan Lapor Diri sebelum mengakses RPL (Ya/Tidak)'],
+      ['rplLockTitle', 'Akses RPL Belum Terbuka — Selesaikan Lapor Diri Terlebih Dahulu', 'Judul pengumuman saat RPL terkunci sebelum Lapor Diri'],
+      ['rplLockMessage', 'Anda wajib melengkapi dan mengirim formulir Lapor Diri terlebih dahulu sebelum dapat mengakses dan mengisi portofolio RPL.', 'Redaksi pengumuman saat RPL terkunci sebelum Lapor Diri'],
+      ['Rpl_Rubrik_JSON', JSON.stringify(getDefaultRplRubrik_()), 'Rubrik penilaian RPL default'],
+    ];
+    if (setSheet) {
+      const existingKeys = {};
+      if (setSheet.getLastRow() >= 2) {
+        setSheet.getRange(2, 1, setSheet.getLastRow() - 1, 1).getValues().forEach(function(r) {
+          if (r[0]) existingKeys[String(r[0]).trim()] = true;
+        });
+      }
+      const missingSettingRows = defaultSettings
+        .filter(function(item) { return !existingKeys[item[0]]; })
+        .map(function(item) { return [item[0], item[1], item[2], new Date(), 'system']; });
+      if (missingSettingRows.length > 0) {
+        setSheet.getRange(setSheet.getLastRow() + 1, 1, missingSettingRows.length, 5).setValues(missingSettingRows);
+      }
+    }
+
+    bumpDataVersion_();
+    return results;
+  } finally {
+    lock.releaseLock();
+  }
 }
