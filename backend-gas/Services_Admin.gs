@@ -318,6 +318,29 @@ function handleGetMonitoring_(session, payload) {
   };
 }
 
+function handleUploadStatusBuktiFile_(session, payload) {
+  if (session.role !== 'admin') {
+    return { ok: false, message: 'Upload bukti status hanya diperbolehkan untuk Admin.' };
+  }
+  const buktiFile = payload.buktiFile || payload;
+  if (!buktiFile || !buktiFile.data) {
+    return { ok: false, message: 'File bukti tidak valid atau kosong.' };
+  }
+  const folder = getOrCreateSubfolder_('Bukti_Status_Peserta');
+  const ext = String(buktiFile.fileName || 'pdf').split('.').pop().toLowerCase();
+  const stamp = Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyyyMMddHHmmss');
+  const prefix = cleanNoPeserta_(payload.noAkun || 'KOLEKTIF') || 'KOLEKTIF';
+  const fileName = prefix + '_BUKTI_STATUS_' + stamp + '.' + ext;
+  const blob = Utilities.newBlob(
+    Utilities.base64Decode(buktiFile.data),
+    buktiFile.mimeType || 'application/pdf',
+    fileName
+  );
+  const created = folder.createFile(blob);
+  created.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  return { ok: true, data: { url: created.getUrl(), fileName: fileName } };
+}
+
 function handleUpdatePesertaStatus_(session, payload) {
   if (session.role !== 'admin') {
     return { ok: false, message: 'Perubahan status keaktifan peserta hanya dapat dilakukan oleh Admin.' };
@@ -326,13 +349,19 @@ function handleUpdatePesertaStatus_(session, payload) {
   const newStatus = payload.statusAktif === 'Non-Aktif' ? 'Non-Aktif' : 'Aktif';
   const catatan = String(payload.catatan || '').trim();
   const buktiFile = payload.buktiFile;
+  const buktiLink = String(payload.buktiLink || '').trim();
 
-  if (!noAkun || !catatan || !buktiFile || !buktiFile.data) {
-    return { ok: false, message: 'Status, catatan wajib diisi, dan file bukti wajib diunggah.' };
+  if (!noAkun || !catatan) {
+    return { ok: false, message: 'Nomor Akun, Status, dan Catatan alasan wajib diisi.' };
+  }
+  const hasFile = Boolean(buktiFile && buktiFile.data);
+  const hasLink = /^https?:\/\//i.test(buktiLink) || buktiLink.indexOf('data:') === 0;
+  if (!hasFile && !hasLink) {
+    return { ok: false, message: 'Bukti pendukung wajib diunggah atau diisi Link URL yang valid.' };
   }
 
   const ss = getMasterSpreadsheet_();
-  const sheet = ss.getSheetByName(SHEETS.PESERTA);
+  const sheet = ensurePesertaSheetColumns_(ss);
   const rowIdx = findUniqueNoPesertaRow_(sheet, noAkun);
   if (rowIdx === -1) return { ok: false, message: 'Peserta tidak ditemukan.' };
 
@@ -342,14 +371,17 @@ function handleUpdatePesertaStatus_(session, payload) {
     return { ok: false, message: 'Peserta tidak berada di kelas binaan Anda.' };
   }
 
-  const folder = getOrCreateSubfolder_('Bukti_Status_Peserta');
-  const ext = String(buktiFile.fileName || 'pdf').split('.').pop().toLowerCase();
-  const stamp = Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyyyMMddHHmmss');
-  const fileName = noAkun + '_STATUS_' + newStatus + '_' + stamp + '.' + ext;
-  const blob = Utilities.newBlob(Utilities.base64Decode(buktiFile.data), buktiFile.mimeType || 'application/pdf', fileName);
-  const created = folder.createFile(blob);
-  created.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-  const buktiUrl = created.getUrl();
+  let buktiUrl = buktiLink;
+  if (hasFile) {
+    const folder = getOrCreateSubfolder_('Bukti_Status_Peserta');
+    const ext = String(buktiFile.fileName || 'pdf').split('.').pop().toLowerCase();
+    const stamp = Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyyyMMddHHmmss');
+    const fileName = noAkun + '_STATUS_' + newStatus + '_' + stamp + '.' + ext;
+    const blob = Utilities.newBlob(Utilities.base64Decode(buktiFile.data), buktiFile.mimeType || 'application/pdf', fileName);
+    const created = folder.createFile(blob);
+    created.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+    buktiUrl = created.getUrl();
+  }
 
   sheet.getRange(rowIdx, 21, 1, 5).setValues([[
     newStatus, safeSheetText_(catatan), buktiUrl, new Date(), session.nama
@@ -371,6 +403,86 @@ function handleUpdatePesertaStatus_(session, payload) {
   });
 
   return { ok: true, data: { statusAktif: newStatus, linkBuktiStatus: buktiUrl } };
+}
+
+function handleImportStatusPesertaBatch_(session, payload) {
+  if (session.role !== 'admin') {
+    return { ok: false, message: 'Import perubahan status peserta hanya diperbolehkan untuk Admin.' };
+  }
+  const rows = Array.isArray(payload.rows) ? payload.rows : [];
+  if (!rows.length) return { ok: false, message: 'Tidak ada baris perubahan status untuk diproses.' };
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const ss = getMasterSpreadsheet_();
+    const pSheet = ensurePesertaSheetColumns_(ss);
+    const COLS = 48;
+    const lastRow = pSheet.getLastRow();
+    if (lastRow < 2) return { ok: false, message: 'Data_Peserta masih kosong.' };
+
+    const pMatrix = pSheet.getRange(2, 1, lastRow - 1, Math.max(pSheet.getLastColumn(), COLS)).getValues().map(function(r) {
+      return padMatrixRow_(r, COLS);
+    });
+    const indexMap = {};
+    for (let i = 0; i < pMatrix.length; i++) {
+      const norm = normalizeNoPeserta_(pMatrix[i][1]);
+      if (norm) indexMap[norm] = i;
+    }
+
+    const now = new Date();
+    let updated = 0;
+    let skipped = 0;
+
+    for (let idx = 0; idx < rows.length; idx++) {
+      const item = rows[idx];
+      const norm = normalizeNoPeserta_(item.noAkun || '');
+      const pos = norm ? indexMap[norm] : undefined;
+      if (pos === undefined) {
+        skipped++;
+        continue;
+      }
+      const newStatus = item.statusAktif === 'Non-Aktif' ? 'Non-Aktif' : (item.statusAktif === 'Aktif' ? 'Aktif' : '');
+      const catatan = String(item.catatan || '').trim();
+      const linkBukti = String(item.linkBuktiStatus || '').trim();
+      if (!newStatus || !catatan || !linkBukti) {
+        skipped++;
+        continue;
+      }
+      const row = pMatrix[pos];
+      row[20] = newStatus;
+      row[21] = safeSheetText_(catatan);
+      row[22] = safeSheetText_(linkBukti);
+      row[23] = now;
+      row[24] = session.nama;
+      if (newStatus === 'Non-Aktif' && String(item.alasanKategori || '').toLowerCase().indexOf('tidak linier') !== -1) {
+        row[47] = row[47] || 'Tidak';
+      }
+      updated++;
+    }
+
+    if (updated > 0) {
+      pSheet.getRange(2, 1, pMatrix.length, COLS).setValues(pMatrix);
+    }
+
+    if (!payload.isChunk || payload.isFinalChunk) {
+      appendAuditLog_({
+        actorRole: session.role,
+        actorId: session.userId,
+        actorName: session.nama,
+        targetSheet: SHEETS.PESERTA,
+        actionType: 'STATUS_BATCH_IMPORT',
+        summary: 'Import Batch Status Keaktifan Peserta: ' + updated + ' diperbarui' + (skipped ? ', ' + skipped + ' dilewati' : ''),
+        afterData: { inserted: 0, updated: updated, skipped: skipped },
+      });
+    } else {
+      bumpDataVersion_();
+    }
+
+    return { ok: true, data: { inserted: 0, updated: updated, skipped: skipped } };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function handleUpsertPeserta_(session, payload) {

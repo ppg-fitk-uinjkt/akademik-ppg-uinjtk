@@ -190,6 +190,10 @@ function doPost(e) {
         return jsonOut_(handleGetMonitoring_(session, payload));
       case 'admin.updatePesertaStatus':
         return jsonOut_(handleUpdatePesertaStatus_(session, payload));
+      case 'admin.uploadStatusBuktiFile':
+        return jsonOut_(handleUploadStatusBuktiFile_(session, payload));
+      case 'admin.importStatusPesertaBatch':
+        return jsonOut_(handleImportStatusPesertaBatch_(session, payload));
       case 'admin.upsertPeserta':
         return jsonOut_(handleUpsertPeserta_(session, payload));
       case 'admin.upsertModulConfig':

@@ -178,6 +178,13 @@ export default function PesertaManagementPage({ onNavigate }) {
             Ekspor Rekap (.xlsx)
           </Button>
           <Button
+            variant="danger"
+            icon={Power}
+            onClick={() => setTemplateModal({ open: true, mode: 'status_io' })}
+          >
+            Template Non-Aktif (.xlsx)
+          </Button>
+          <Button
             variant="outline"
             icon={FileSpreadsheet}
             onClick={() => setTemplateModal({ open: true, mode: 'master' })}

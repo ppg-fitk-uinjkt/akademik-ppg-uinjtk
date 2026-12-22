@@ -794,15 +794,24 @@ export async function mockCall(action, payload = {}, token = '') {
     return { ok: true };
   }
 
+  if (action === 'admin.uploadStatusBuktiFile') {
+    if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+    if (!payload?.data) return { ok: false, message: 'File bukti tidak valid.' };
+    return { ok: true, data: { url: fileToDataUrl(payload), fileName: payload.fileName || 'bukti.pdf' } };
+  }
+
   if (action === 'admin.updatePesertaStatus') {
     if (session.role !== 'admin') return { ok: false, message: 'Perubahan status keaktifan peserta hanya diperbolehkan untuk Admin.' };
     const idx = db.peserta.findIndex((p) => p.noAkun === payload.noAkun);
     if (idx === -1) return { ok: false, message: 'Peserta tidak ditemukan.' };
     const prev = db.peserta[idx];
-    if (!payload.catatan?.trim() || !payload.buktiFile?.data) {
-      return { ok: false, message: 'Catatan dan bukti upload wajib diisi!' };
+    const hasFile = Boolean(payload.buktiFile?.data);
+    const linkVal = String(payload.buktiLink || '').trim();
+    const hasLink = /^https?:\/\//i.test(linkVal) || linkVal.startsWith('data:');
+    if (!payload.catatan?.trim() || (!hasFile && !hasLink)) {
+      return { ok: false, message: 'Catatan dan bukti (upload file atau link URL) wajib diisi!' };
     }
-    const buktiUrl = fileToDataUrl(payload.buktiFile);
+    const buktiUrl = hasFile ? fileToDataUrl(payload.buktiFile) : linkVal;
     const updated = {
       ...prev,
       statusAktif: payload.statusAktif,
@@ -822,12 +831,49 @@ export async function mockCall(action, payload = {}, token = '') {
       actionType: 'STATUS_CHANGE',
       summary: `Ubah status peserta: ${prev.statusAktif} -> ${updated.statusAktif}`,
       beforeData: { statusAktif: prev.statusAktif, catatanStatus: prev.catatanStatus },
-      afterData: { statusAktif: updated.statusAktif, catatanStatus: updated.catatanStatus },
+      afterData: { statusAktif: updated.statusAktif, catatanStatus: updated.catatanStatus, linkBuktiStatus: buktiUrl },
       catatan: updated.catatanStatus,
-      buktiUrl: `[File: ${payload.buktiFile.fileName}]`,
+      buktiUrl: hasFile ? `[File: ${payload.buktiFile.fileName}]` : buktiUrl,
     });
     writeDb(db);
     return { ok: true, data: updated };
+  }
+
+  if (action === 'admin.importStatusPesertaBatch') {
+    if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+    const rows = Array.isArray(payload.rows) ? payload.rows : [];
+    if (!rows.length) return { ok: false, message: 'Tidak ada baris perubahan status.' };
+    let updated = 0;
+    let skipped = 0;
+    const nowIso = new Date().toISOString();
+    rows.forEach((item) => {
+      const noAkun = String(item.noAkun || '').trim();
+      const p = db.peserta.find((x) => x.noAkun === noAkun);
+      const newStatus = item.statusAktif === 'Non-Aktif' ? 'Non-Aktif' : item.statusAktif === 'Aktif' ? 'Aktif' : '';
+      const catatan = String(item.catatan || '').trim();
+      const linkBukti = String(item.linkBuktiStatus || '').trim();
+      if (!p || !newStatus || !catatan || !linkBukti) {
+        skipped++;
+        return;
+      }
+      p.statusAktif = newStatus;
+      p.catatanStatus = catatan;
+      p.linkBuktiStatus = linkBukti;
+      p.statusUpdatedAt = nowIso;
+      p.statusUpdatedBy = session.nama;
+      updated++;
+    });
+    appendLog(db, {
+      actorRole: session.role,
+      actorId: session.userId,
+      actorName: session.nama,
+      targetSheet: 'Data_Peserta',
+      actionType: 'STATUS_BATCH_IMPORT',
+      summary: `Import Batch Status Keaktifan: ${updated} diperbarui${skipped ? `, ${skipped} dilewati` : ''}`,
+      afterData: { updated, skipped },
+    });
+    writeDb(db);
+    return { ok: true, data: { inserted: 0, updated, skipped } };
   }
 
   if (action === 'admin.upsertPeserta') {

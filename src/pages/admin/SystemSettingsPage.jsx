@@ -503,6 +503,7 @@ export default function SystemSettingsPage() {
       >
         <ClosedServiceView
           fullScreen={false}
+          compact={true}
           bgOverride={form}
           title={form.globalClosedTitle || 'Portal PPG Sedang Ditutup Sementara'}
           message={form.globalClosedMessage}

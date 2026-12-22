@@ -12,6 +12,7 @@ import {
   downloadMasterTemplateCsv,
   downloadPraUkinTemplateCsv,
   downloadRplTemplateCsv,
+  downloadStatusPesertaTemplateXlsx,
   extractRowLinks,
   mapRowsToLaporDiriImport,
   mapRowsToLinieritasPlotting,
@@ -19,6 +20,7 @@ import {
   mapRowsToPlottingWalas,
   mapRowsToPraUkinImport,
   mapRowsToRplImport,
+  mapRowsToStatusPesertaImport,
   parseDelimitedText,
   parseExcelFile,
 } from '../../utils/excelTemplateUtils';
@@ -36,8 +38,35 @@ const MODES = [
   { id: 'linieritas_io', label: '4. Linieritas' },
   { id: 'rpl_io', label: '5. RPL' },
   { id: 'ukin_io', label: '6. Pra UKIN' },
-  { id: 'rekap', label: '7. Ekspor' },
+  { id: 'status_io', label: '7. Status SSO' },
+  { id: 'rekap', label: '8. Ekspor' },
 ];
+
+const readLocalEvidenceFile = (file) =>
+  new Promise((resolve, reject) => {
+    if (!file) return resolve(null);
+    const ext = (file.name.split('.').pop() || '').toLowerCase();
+    if (!['png', 'jpg', 'jpeg', 'pdf'].includes(ext)) {
+      reject(new Error('Format file bukti harus PNG, JPG, JPEG, atau PDF.'));
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      reject(new Error('Ukuran file bukti maksimal 2 MB.'));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const base64 = String(reader.result || '').split(',')[1] || '';
+      resolve({
+        fileName: file.name,
+        mimeType: file.type,
+        size: file.size,
+        data: base64,
+      });
+    };
+    reader.onerror = () => reject(new Error('Gagal membaca file bukti.'));
+    reader.readAsDataURL(file);
+  });
 
 export default function MasterAndPlottingModal({
   open,
@@ -55,6 +84,8 @@ export default function MasterAndPlottingModal({
   const [saving, setSaving] = useState(false);
   const [importProgress, setImportProgress] = useState(null);
   const [linkPreview, setLinkPreview] = useState({ open: false, url: '', title: '' });
+  const [rowStatusFiles, setRowStatusFiles] = useState({});
+  const [sharedStatusFile, setSharedStatusFile] = useState(null);
 
   useEffect(() => {
     if (open) {
@@ -62,6 +93,8 @@ export default function MasterAndPlottingModal({
       setParsedRows([]);
       setRawText('');
       setImportProgress(null);
+      setRowStatusFiles({});
+      setSharedStatusFile(null);
     }
   }, [open, initialMode]);
 
@@ -89,6 +122,7 @@ export default function MasterAndPlottingModal({
     if (mode === 'linieritas_io') return enrich(mapRowsToLinieritasPlotting(sourceRows, staff));
     if (mode === 'rpl_io') return enrich(mapRowsToRplImport(sourceRows, staff));
     if (mode === 'ukin_io') return enrich(mapRowsToPraUkinImport(sourceRows, staff));
+    if (mode === 'status_io') return enrich(mapRowsToStatusPesertaImport(sourceRows));
     return enrich(mapRowsToPlottingWalas(sourceRows));
   }, [sourceRows, mode, staff]);
 
@@ -124,7 +158,74 @@ export default function MasterAndPlottingModal({
     }
     setSaving(true);
     try {
-      const cleanRows = parsedPreview.map(({ __links, ...rest }) => rest);
+      let cleanRows = parsedPreview.map(({ __links, ...rest }) => rest);
+
+      if (mode === 'status_io') {
+        const missingNote = cleanRows.find((r) => !String(r.catatan || '').trim());
+        if (missingNote) {
+          throw new Error(`Baris ${missingNote.noAkun} belum memiliki Alasan / Keterangan Non-Aktif.`);
+        }
+        const missingEvidence = cleanRows.find((r) => {
+          const hasLink = /^https?:\/\//i.test(String(r.linkBuktiStatus || '').trim()) || String(r.linkBuktiStatus || '').startsWith('data:');
+          const hasRowUpload = Boolean(rowStatusFiles[r.noAkun]?.data);
+          return !hasLink && !hasRowUpload && !sharedStatusFile?.data;
+        });
+        if (missingEvidence) {
+          throw new Error(
+            `Baris ${missingEvidence.noAkun} belum memiliki Link Bukti maupun File Bukti Upload.`
+          );
+        }
+
+        let sharedUrl = '';
+        const needsShared = cleanRows.some((r) => {
+          const hasLink = /^https?:\/\//i.test(String(r.linkBuktiStatus || '').trim()) || String(r.linkBuktiStatus || '').startsWith('data:');
+          return !hasLink && !rowStatusFiles[r.noAkun]?.data;
+        });
+        if (needsShared && sharedStatusFile?.data) {
+          setImportProgress({
+            currentChunk: 0,
+            totalChunks: 1,
+            processed: 0,
+            totalRows: cleanRows.length,
+            label: 'Mengunggah file bukti kolektif ke Google Drive...',
+          });
+          const upShared = await callApi('admin.uploadStatusBuktiFile', {
+            noAkun: 'KOLEKTIF',
+            buktiFile: sharedStatusFile,
+          });
+          if (!upShared?.ok || !upShared.data?.url) {
+            throw new Error(upShared?.message || 'Gagal mengunggah file bukti kolektif.');
+          }
+          sharedUrl = upShared.data.url;
+        }
+
+        const resolvedUrlByAkun = {};
+        const individualAkuns = Object.keys(rowStatusFiles).filter((ak) => rowStatusFiles[ak]?.data);
+        for (let idx = 0; idx < individualAkuns.length; idx++) {
+          const ak = individualAkuns[idx];
+          setImportProgress({
+            currentChunk: idx + 1,
+            totalChunks: individualAkuns.length,
+            processed: idx,
+            totalRows: individualAkuns.length,
+            label: `Mengunggah file bukti ${ak} ke Drive (${idx + 1}/${individualAkuns.length})...`,
+          });
+          const upRow = await callApi('admin.uploadStatusBuktiFile', {
+            noAkun: ak,
+            buktiFile: rowStatusFiles[ak],
+          });
+          if (!upRow?.ok || !upRow.data?.url) {
+            throw new Error(`Gagal upload file bukti untuk ${ak}: ${upRow?.message || 'Error'}`);
+          }
+          resolvedUrlByAkun[ak] = upRow.data.url;
+        }
+
+        cleanRows = cleanRows.map((r) => ({
+          ...r,
+          linkBuktiStatus: resolvedUrlByAkun[r.noAkun] || r.linkBuktiStatus || sharedUrl,
+        }));
+      }
+
       const action =
         mode === 'master'
           ? 'admin.importPesertaBatch'
@@ -134,6 +235,8 @@ export default function MasterAndPlottingModal({
           ? 'admin.importRplBatch'
           : mode === 'ukin_io'
           ? 'admin.importPraUkinBatch'
+          : mode === 'status_io'
+          ? 'admin.importStatusPesertaBatch'
           : 'admin.importPlottingBatch';
 
       const CHUNK_SIZE = 400;
@@ -214,7 +317,7 @@ export default function MasterAndPlottingModal({
       }
     >
       <div className="space-y-4">
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-1.5 p-1.5 bg-slate-100 rounded-xl">
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-1.5 p-1.5 bg-slate-100 rounded-xl">
           {MODES.map((t) => (
             <button
               key={t.id}
@@ -223,6 +326,8 @@ export default function MasterAndPlottingModal({
                 setMode(t.id);
                 setParsedRows([]);
                 setRawText('');
+                setRowStatusFiles({});
+                setSharedStatusFile(null);
               }}
               className={`py-2 px-2 rounded-lg text-[11px] sm:text-xs font-bold transition truncate ${
                 mode === t.id ? 'bg-white ppg-text-primary shadow-sm' : 'text-slate-600 hover:text-slate-900'
@@ -252,6 +357,10 @@ export default function MasterAndPlottingModal({
         ) : mode === 'ukin_io' ? (
           <StatusBanner tone="info" title="Export & Import Pra UKIN + Plotting Penilai UKIN (.XLSX)">
             Kolom: <code>Nomor Akun, Nama Lengkap, Kelas, Link Video, Link Perangkat, Hasil Verifikasi Link 1 &amp; 2, Penilai Pra UKIN</code>.
+          </StatusBanner>
+        ) : mode === 'status_io' ? (
+          <StatusBanner tone="warning" title="Template Non-Aktif & Aktivasi Status Peserta (.XLSX — Bukti Upload & Link)">
+            Isi kolom <code>Ubah Status (Aktif / Non-Aktif)</code> hanya untuk peserta yang ingin diubah (baris kosong otomatis dilewati). Bukti bisa diisi langsung lewat kolom <strong>Link Bukti</strong> di Excel, atau dengan <strong>Upload File</strong> per baris / kolektif di bawah sebelum disimpan.
           </StatusBanner>
         ) : mode === 'rekap' ? (
           <StatusBanner tone="success" title="Ekspor Formal Excel (.XLSX) Lapor Diri & Rekap Terpadu">
@@ -339,6 +448,31 @@ export default function MasterAndPlottingModal({
               >
                 Unduh Export/Template Pra UKIN (.xlsx)
               </Button>
+            ) : mode === 'status_io' ? (
+              <>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  icon={Download}
+                  onClick={async () => {
+                    const total = await downloadStatusPesertaTemplateXlsx(peserta, true);
+                    showToast('success', `Template Status Non-Aktif (.xlsx) diunduh (${total} peserta).`);
+                  }}
+                >
+                  Unduh Template Status (.xlsx +Daftar)
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  icon={Download}
+                  onClick={async () => {
+                    await downloadStatusPesertaTemplateXlsx(peserta, false);
+                    showToast('success', 'Contoh Format Template Non-Aktif (.xlsx) diunduh.');
+                  }}
+                >
+                  Unduh Contoh Format (.xlsx)
+                </Button>
+              </>
             ) : mode === 'rekap' ? (
               <>
                 <Button
@@ -404,12 +538,12 @@ export default function MasterAndPlottingModal({
           </div>
         )}
 
-        {/* Live Preview */}
+        {/* Live Progress */}
         {importProgress && (
           <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 space-y-2">
             <div className="flex items-center justify-between text-xs font-bold text-blue-900">
               <span>
-                Mengirim batch {importProgress.currentChunk} / {importProgress.totalChunks}...
+                {importProgress.label || `Mengirim batch ${importProgress.currentChunk} / ${importProgress.totalChunks}...`}
               </span>
               <span>
                 {importProgress.processed.toLocaleString('id-ID')} / {importProgress.totalRows.toLocaleString('id-ID')} baris (
@@ -421,6 +555,49 @@ export default function MasterAndPlottingModal({
                 className="h-full ppg-header-grad transition-all duration-200"
                 style={{ width: `${Math.round((importProgress.processed / Math.max(1, importProgress.totalRows)) * 100)}%` }}
               />
+            </div>
+          </div>
+        )}
+
+        {mode === 'status_io' && parsedPreview.length > 0 && (
+          <div className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-0.5 text-xs">
+              <p className="font-bold text-amber-950">
+                Upload File Bukti Kolektif (Opsional — untuk baris yang tidak mengisi Link Bukti di Excel)
+              </p>
+              <p className="text-amber-800">
+                {sharedStatusFile
+                  ? `Terpasang: ${sharedStatusFile.fileName} (diterapkan ke semua baris tanpa Link/Upload khusus).`
+                  : 'Jika memakai SK/Berita Acara kolektif, unggah 1 file (PDF/JPG/PNG, maks 2 MB) di sini atau unggah per baris di tabel bawah.'}
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {sharedStatusFile && (
+                <Button variant="outline" size="sm" onClick={() => setSharedStatusFile(null)}>
+                  Hapus Kolektif
+                </Button>
+              )}
+              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold cursor-pointer transition">
+                <Upload className="w-3.5 h-3.5" />
+                {sharedStatusFile ? 'Ganti File Kolektif' : 'Upload File Kolektif'}
+                <input
+                  type="file"
+                  accept=".png,.jpg,.jpeg,.pdf"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = '';
+                    if (!f) return;
+                    try {
+                      const obj = await readLocalEvidenceFile(f);
+                      setSharedStatusFile(obj);
+                      showToast('success', `File kolektif "${obj.fileName}" siap diunggah saat simpan.`);
+                    } catch (err) {
+                      showToast('error', err.message);
+                    }
+                  }}
+                />
+              </label>
             </div>
           </div>
         )}
@@ -470,11 +647,18 @@ export default function MasterAndPlottingModal({
                         <th className="px-3 py-2">Wali Kelas (DPA)</th>
                       </>
                     )}
+                    {mode === 'status_io' && (
+                      <>
+                        <th className="px-3 py-2">Status Baru</th>
+                        <th className="px-3 py-2">Alasan / Catatan</th>
+                        <th className="px-3 py-2">Bukti (Upload File / Link)</th>
+                      </>
+                    )}
                     <th className="px-3 py-2">Uji Link (Pop-up)</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {parsedPreview.slice(0, 15).map((row, idx) => (
+                  {parsedPreview.slice(0, mode === 'status_io' ? 100 : 15).map((row, idx) => (
                     <tr key={`${row.noAkun}-${idx}`}>
                       <td className="px-3 py-1.5 font-mono">{row.noAkun}</td>
                       <td className="px-3 py-1.5 font-semibold">{row.nama || row.namaLengkap || '-'}</td>
@@ -521,6 +705,66 @@ export default function MasterAndPlottingModal({
                         <>
                           <td className="px-3 py-1.5 font-bold ppg-text-primary">{row.kelas || '-'}</td>
                           <td className="px-3 py-1.5">{row.waliKelas || '-'}</td>
+                        </>
+                      )}
+                      {mode === 'status_io' && (
+                        <>
+                          <td className="px-3 py-1.5">
+                            <Badge tone={row.statusAktif === 'Non-Aktif' ? 'danger' : 'success'}>
+                              {row.statusAktif}
+                            </Badge>
+                          </td>
+                          <td className="px-3 py-1.5 max-w-xs truncate" title={row.catatan}>
+                            {row.catatan || <span className="text-rose-600 font-bold">Wajib diisi!</span>}
+                          </td>
+                          <td className="px-3 py-1.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {rowStatusFiles[row.noAkun] ? (
+                                <>
+                                  <Badge tone="success">{rowStatusFiles[row.noAkun].fileName}</Badge>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setRowStatusFiles((p) => {
+                                        const next = { ...p };
+                                        delete next[row.noAkun];
+                                        return next;
+                                      })
+                                    }
+                                    className="text-[11px] font-bold text-rose-600 hover:underline"
+                                  >
+                                    Hapus
+                                  </button>
+                                </>
+                              ) : row.linkBuktiStatus ? (
+                                <Badge tone="info">Link Excel Tersedia</Badge>
+                              ) : sharedStatusFile ? (
+                                <Badge tone="warning">Pakai File Kolektif</Badge>
+                              ) : (
+                                <Badge tone="danger">Belum ada bukti</Badge>
+                              )}
+                              <label className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-[11px] font-bold text-slate-700 cursor-pointer">
+                                <Upload className="w-3 h-3" />
+                                Upload
+                                <input
+                                  type="file"
+                                  accept=".png,.jpg,.jpeg,.pdf"
+                                  className="hidden"
+                                  onChange={async (e) => {
+                                    const f = e.target.files?.[0];
+                                    e.target.value = '';
+                                    if (!f) return;
+                                    try {
+                                      const obj = await readLocalEvidenceFile(f);
+                                      setRowStatusFiles((p) => ({ ...p, [row.noAkun]: obj }));
+                                    } catch (err) {
+                                      showToast('error', err.message);
+                                    }
+                                  }}
+                                />
+                              </label>
+                            </div>
+                          </td>
                         </>
                       )}
                       <td className="px-3 py-1.5">
