@@ -189,9 +189,26 @@ export default function LaporDiriForm({
       return;
     }
 
+    const normRegCode = (v) => (/^\d+$/.test(String(v || '').trim()) ? String(v).trim() : String(v || '').trim().toUpperCase());
     setForm((prev) => ({
       ...prev,
       ...existingData,
+      dom_prov: normRegCode(existingData.dom_prov),
+      dom_prov_nama: String(existingData.dom_prov_nama || '').toUpperCase(),
+      dom_kab: normRegCode(existingData.dom_kab),
+      dom_kab_nama: String(existingData.dom_kab_nama || '').toUpperCase(),
+      dom_kec: normRegCode(existingData.dom_kec),
+      dom_kec_nama: String(existingData.dom_kec_nama || '').toUpperCase(),
+      dom_kel: normRegCode(existingData.dom_kel),
+      dom_kel_nama: String(existingData.dom_kel_nama || '').toUpperCase(),
+      sat_prov: normRegCode(existingData.sat_prov),
+      sat_prov_nama: String(existingData.sat_prov_nama || '').toUpperCase(),
+      sat_kab: normRegCode(existingData.sat_kab),
+      sat_kab_nama: String(existingData.sat_kab_nama || '').toUpperCase(),
+      sat_kec: normRegCode(existingData.sat_kec),
+      sat_kec_nama: String(existingData.sat_kec_nama || '').toUpperCase(),
+      sat_kel: normRegCode(existingData.sat_kel),
+      sat_kel_nama: String(existingData.sat_kel_nama || '').toUpperCase(),
       jenjangPendidikan: existingData.jenjangPendidikan === 'D4' ? 'D4' : 'S1',
       noPeserta: peserta?.noAkun || '',
       namaLengkap: existingData.namaLengkap || peserta?.nama || '',
@@ -214,11 +231,15 @@ export default function LaporDiriForm({
   const setField = (k, v) => setForm((prev) => ({ ...prev, [k]: v }));
 
   const handleRegionChange = async (prefix, level, val, label) => {
+    const upperLabel = String(label || '').trim().toUpperCase();
+    const cleanVal = /^\d+$/.test(String(val || '').trim())
+      ? String(val).trim()
+      : String(val || '').trim().toUpperCase();
     if (level === 1) {
       setForm((p) => ({
         ...p,
-        [`${prefix}_prov`]: val,
-        [`${prefix}_prov_nama`]: label,
+        [`${prefix}_prov`]: cleanVal,
+        [`${prefix}_prov_nama`]: upperLabel,
         [`${prefix}_kab`]: '',
         [`${prefix}_kab_nama`]: '',
         [`${prefix}_kec`]: '',
@@ -226,7 +247,7 @@ export default function LaporDiriForm({
         [`${prefix}_kel`]: '',
         [`${prefix}_kel_nama`]: '',
       }));
-      const kabs = val ? await fetchWilayah(2, val) : [];
+      const kabs = cleanVal ? await fetchWilayah(2, cleanVal) : [];
       if (prefix === 'dom') {
         setDomKab(kabs);
         setDomKec([]);
@@ -239,14 +260,14 @@ export default function LaporDiriForm({
     } else if (level === 2) {
       setForm((p) => ({
         ...p,
-        [`${prefix}_kab`]: val,
-        [`${prefix}_kab_nama`]: label,
+        [`${prefix}_kab`]: cleanVal,
+        [`${prefix}_kab_nama`]: upperLabel,
         [`${prefix}_kec`]: '',
         [`${prefix}_kec_nama`]: '',
         [`${prefix}_kel`]: '',
         [`${prefix}_kel_nama`]: '',
       }));
-      const kecs = val ? await fetchWilayah(3, val) : [];
+      const kecs = cleanVal ? await fetchWilayah(3, cleanVal) : [];
       if (prefix === 'dom') {
         setDomKec(kecs);
         setDomKel([]);
@@ -257,19 +278,19 @@ export default function LaporDiriForm({
     } else if (level === 3) {
       setForm((p) => ({
         ...p,
-        [`${prefix}_kec`]: val,
-        [`${prefix}_kec_nama`]: label,
+        [`${prefix}_kec`]: cleanVal,
+        [`${prefix}_kec_nama`]: upperLabel,
         [`${prefix}_kel`]: '',
         [`${prefix}_kel_nama`]: '',
       }));
-      const kels = val ? await fetchWilayah(4, val) : [];
+      const kels = cleanVal ? await fetchWilayah(4, cleanVal) : [];
       if (prefix === 'dom') setDomKel(kels);
       else setSatKel(kels);
     } else {
       setForm((p) => ({
         ...p,
-        [`${prefix}_kel`]: val,
-        [`${prefix}_kel_nama`]: label,
+        [`${prefix}_kel`]: cleanVal,
+        [`${prefix}_kel_nama`]: upperLabel,
       }));
     }
   };
@@ -306,6 +327,14 @@ export default function LaporDiriForm({
       tempatlahir: String(form.tempatlahir || '').trim().toUpperCase(),
       namaAyah: String(form.namaAyah || '').trim().toUpperCase(),
       namaIbu: String(form.namaIbu || '').trim().toUpperCase(),
+      dom_prov_nama: String(form.dom_prov_nama || form.dom_prov || '').trim().toUpperCase(),
+      dom_kab_nama: String(form.dom_kab_nama || form.dom_kab || '').trim().toUpperCase(),
+      dom_kec_nama: String(form.dom_kec_nama || form.dom_kec || '').trim().toUpperCase(),
+      dom_kel_nama: String(form.dom_kel_nama || form.dom_kel || '').trim().toUpperCase(),
+      sat_prov_nama: String(form.sat_prov_nama || form.sat_prov || '').trim().toUpperCase(),
+      sat_kab_nama: String(form.sat_kab_nama || form.sat_kab || '').trim().toUpperCase(),
+      sat_kec_nama: String(form.sat_kec_nama || form.sat_kec || '').trim().toUpperCase(),
+      sat_kel_nama: String(form.sat_kel_nama || form.sat_kel || '').trim().toUpperCase(),
       motivasi: String(form.motivasi || '').replace(/[\r\n]+/g, ' ').trim(),
     };
 
@@ -656,6 +685,12 @@ export default function LaporDiriForm({
               value={form.dom_prov}
               valueLabel={form.dom_prov_nama}
               disabled={readOnly}
+              alwaysShowOtherOption={true}
+              otherOptionLabel="Provinsi lainnya (isi manual)"
+              otherPrefixLabel="Provinsi lainnya"
+              manualInputPlaceholder="KETIK NAMA PROVINSI..."
+              uppercaseOptions={true}
+              placeholder="Pilih Provinsi..."
               onChange={(val, label) => handleRegionChange('dom', 1, val, label)}
             />
           </FormField>
@@ -668,6 +703,12 @@ export default function LaporDiriForm({
               value={form.dom_kab}
               valueLabel={form.dom_kab_nama}
               disabled={readOnly || !form.dom_prov}
+              alwaysShowOtherOption={true}
+              otherOptionLabel="Kabupaten/Kota lainnya (isi manual)"
+              otherPrefixLabel="Kabupaten/Kota lainnya"
+              manualInputPlaceholder="KETIK NAMA KABUPATEN/KOTA..."
+              uppercaseOptions={true}
+              placeholder="Pilih Kabupaten/Kota..."
               onChange={(val, label) => handleRegionChange('dom', 2, val, label)}
             />
           </FormField>
@@ -677,6 +718,12 @@ export default function LaporDiriForm({
               value={form.dom_kec}
               valueLabel={form.dom_kec_nama}
               disabled={readOnly || !form.dom_kab}
+              alwaysShowOtherOption={true}
+              otherOptionLabel="Kecamatan lainnya (isi manual)"
+              otherPrefixLabel="Kecamatan lainnya"
+              manualInputPlaceholder="KETIK NAMA KECAMATAN..."
+              uppercaseOptions={true}
+              placeholder="Pilih Kecamatan..."
               onChange={(val, label) => handleRegionChange('dom', 3, val, label)}
             />
           </FormField>
@@ -686,6 +733,12 @@ export default function LaporDiriForm({
               value={form.dom_kel}
               valueLabel={form.dom_kel_nama}
               disabled={readOnly || !form.dom_kec}
+              alwaysShowOtherOption={true}
+              otherOptionLabel="Kelurahan/Desa lainnya (isi manual)"
+              otherPrefixLabel="Kelurahan/Desa lainnya"
+              manualInputPlaceholder="KETIK NAMA KELURAHAN/DESA..."
+              uppercaseOptions={true}
+              placeholder="Pilih Kelurahan/Desa..."
               onChange={(val, label) => handleRegionChange('dom', 4, val, label)}
             />
           </FormField>
@@ -758,6 +811,12 @@ export default function LaporDiriForm({
               value={form.sat_prov}
               valueLabel={form.sat_prov_nama}
               disabled={readOnly}
+              alwaysShowOtherOption={true}
+              otherOptionLabel="Provinsi lainnya (isi manual)"
+              otherPrefixLabel="Provinsi lainnya"
+              manualInputPlaceholder="KETIK NAMA PROVINSI..."
+              uppercaseOptions={true}
+              placeholder="Pilih Provinsi..."
               onChange={(val, label) => handleRegionChange('sat', 1, val, label)}
             />
           </FormField>
@@ -770,6 +829,12 @@ export default function LaporDiriForm({
               value={form.sat_kab}
               valueLabel={form.sat_kab_nama}
               disabled={readOnly || !form.sat_prov}
+              alwaysShowOtherOption={true}
+              otherOptionLabel="Kabupaten/Kota lainnya (isi manual)"
+              otherPrefixLabel="Kabupaten/Kota lainnya"
+              manualInputPlaceholder="KETIK NAMA KABUPATEN/KOTA..."
+              uppercaseOptions={true}
+              placeholder="Pilih Kabupaten/Kota..."
               onChange={(val, label) => handleRegionChange('sat', 2, val, label)}
             />
           </FormField>
@@ -779,6 +844,12 @@ export default function LaporDiriForm({
               value={form.sat_kec}
               valueLabel={form.sat_kec_nama}
               disabled={readOnly || !form.sat_kab}
+              alwaysShowOtherOption={true}
+              otherOptionLabel="Kecamatan lainnya (isi manual)"
+              otherPrefixLabel="Kecamatan lainnya"
+              manualInputPlaceholder="KETIK NAMA KECAMATAN..."
+              uppercaseOptions={true}
+              placeholder="Pilih Kecamatan..."
               onChange={(val, label) => handleRegionChange('sat', 3, val, label)}
             />
           </FormField>
@@ -788,6 +859,12 @@ export default function LaporDiriForm({
               value={form.sat_kel}
               valueLabel={form.sat_kel_nama}
               disabled={readOnly || !form.sat_kec}
+              alwaysShowOtherOption={true}
+              otherOptionLabel="Kelurahan/Desa lainnya (isi manual)"
+              otherPrefixLabel="Kelurahan/Desa lainnya"
+              manualInputPlaceholder="KETIK NAMA KELURAHAN/DESA..."
+              uppercaseOptions={true}
+              placeholder="Pilih Kelurahan/Desa..."
               onChange={(val, label) => handleRegionChange('sat', 4, val, label)}
             />
           </FormField>

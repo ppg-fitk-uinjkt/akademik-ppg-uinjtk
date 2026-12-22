@@ -395,9 +395,28 @@ export async function mockCall(action, payload = {}, token = '') {
       return { ok: false, message: 'Maaf, batas maksimal revisi (3x) telah tercapai.' };
     }
     const newStatus = existing ? currentStatus + 1 : 0;
+    const upperRegionPayload = {
+      dom_prov: /^\d+$/.test(String(payload.dom_prov || '').trim()) ? String(payload.dom_prov).trim() : String(payload.dom_prov || '').trim().toUpperCase(),
+      dom_prov_nama: String(payload.dom_prov_nama || payload.dom_prov || '').trim().toUpperCase(),
+      dom_kab: /^\d+$/.test(String(payload.dom_kab || '').trim()) ? String(payload.dom_kab).trim() : String(payload.dom_kab || '').trim().toUpperCase(),
+      dom_kab_nama: String(payload.dom_kab_nama || payload.dom_kab || '').trim().toUpperCase(),
+      dom_kec: /^\d+$/.test(String(payload.dom_kec || '').trim()) ? String(payload.dom_kec).trim() : String(payload.dom_kec || '').trim().toUpperCase(),
+      dom_kec_nama: String(payload.dom_kec_nama || payload.dom_kec || '').trim().toUpperCase(),
+      dom_kel: /^\d+$/.test(String(payload.dom_kel || '').trim()) ? String(payload.dom_kel).trim() : String(payload.dom_kel || '').trim().toUpperCase(),
+      dom_kel_nama: String(payload.dom_kel_nama || payload.dom_kel || '').trim().toUpperCase(),
+      sat_prov: /^\d+$/.test(String(payload.sat_prov || '').trim()) ? String(payload.sat_prov).trim() : String(payload.sat_prov || '').trim().toUpperCase(),
+      sat_prov_nama: String(payload.sat_prov_nama || payload.sat_prov || '').trim().toUpperCase(),
+      sat_kab: /^\d+$/.test(String(payload.sat_kab || '').trim()) ? String(payload.sat_kab).trim() : String(payload.sat_kab || '').trim().toUpperCase(),
+      sat_kab_nama: String(payload.sat_kab_nama || payload.sat_kab || '').trim().toUpperCase(),
+      sat_kec: /^\d+$/.test(String(payload.sat_kec || '').trim()) ? String(payload.sat_kec).trim() : String(payload.sat_kec || '').trim().toUpperCase(),
+      sat_kec_nama: String(payload.sat_kec_nama || payload.sat_kec || '').trim().toUpperCase(),
+      sat_kel: /^\d+$/.test(String(payload.sat_kel || '').trim()) ? String(payload.sat_kel).trim() : String(payload.sat_kel || '').trim().toUpperCase(),
+      sat_kel_nama: String(payload.sat_kel_nama || payload.sat_kel || '').trim().toUpperCase(),
+    };
     db.laporDiri[targetAkun] = {
       ...(existing || {}),
       ...payload,
+      ...upperRegionPayload,
       statusKawin: payload.statusKawin || payload.nikah || existing?.statusKawin || '',
       nikah: payload.nikah || payload.statusKawin || existing?.nikah || '',
       revisiStatus: newStatus,
@@ -414,6 +433,10 @@ export async function mockCall(action, payload = {}, token = '') {
         p.ttl = `${String(payload.tempatlahir || p.tempatLahir || '').toUpperCase()}, ${payload.tanggallahir || '-'}`;
       }
       if (payload.namaIjazahS1) p.namaIjazah = String(payload.namaIjazahS1).toUpperCase();
+      if (upperRegionPayload.dom_prov_nama) p.provinsi = upperRegionPayload.dom_prov_nama;
+      if (upperRegionPayload.dom_kab_nama) p.kabupaten = upperRegionPayload.dom_kab_nama;
+      if (upperRegionPayload.sat_prov_nama) p.provinsiTugas = upperRegionPayload.sat_prov_nama;
+      if (upperRegionPayload.sat_kab_nama) p.kabupatenTugas = upperRegionPayload.sat_kab_nama;
     }
     appendLog(db, {
       actorRole: session.role,
@@ -1299,10 +1322,10 @@ export async function mockCall(action, payload = {}, token = '') {
         namaIjazah: item.namaIjazah || item.nama,
         namaIbu: item.namaIbu || '',
         npkNuptk: item.npkNuptk || '',
-        provinsi: item.provinsi || '',
-        kabupaten: item.kabupaten || '',
-        provinsiTugas: item.provinsiTugas || '',
-        kabupatenTugas: item.kabupatenTugas || '',
+        provinsi: String(item.provinsi || '').toUpperCase(),
+        kabupaten: String(item.kabupaten || '').toUpperCase(),
+        provinsiTugas: String(item.provinsiTugas || '').toUpperCase(),
+        kabupatenTugas: String(item.kabupatenTugas || '').toUpperCase(),
         jenjang: item.jenjang || '',
         gelombang: item.gelombang || '',
         sumberDana: item.sumberDana || '',
@@ -1449,6 +1472,14 @@ export async function mockCall(action, payload = {}, token = '') {
         ...(existing || {}),
         ...item,
         noAkun,
+        dom_prov_nama: String(item.dom_prov_nama || existing?.dom_prov_nama || '').toUpperCase(),
+        dom_kab_nama: String(item.dom_kab_nama || existing?.dom_kab_nama || '').toUpperCase(),
+        dom_kec_nama: String(item.dom_kec_nama || existing?.dom_kec_nama || '').toUpperCase(),
+        dom_kel_nama: String(item.dom_kel_nama || existing?.dom_kel_nama || '').toUpperCase(),
+        sat_prov_nama: String(item.sat_prov_nama || existing?.sat_prov_nama || '').toUpperCase(),
+        sat_kab_nama: String(item.sat_kab_nama || existing?.sat_kab_nama || '').toUpperCase(),
+        sat_kec_nama: String(item.sat_kec_nama || existing?.sat_kec_nama || '').toUpperCase(),
+        sat_kel_nama: String(item.sat_kel_nama || existing?.sat_kel_nama || '').toUpperCase(),
         timestamp: item.timestamp || existing?.timestamp || new Date().toISOString(),
         statusKawin: item.statusKawin || item.nikah || existing?.statusKawin || '',
         nikah: item.nikah || item.statusKawin || existing?.nikah || '',

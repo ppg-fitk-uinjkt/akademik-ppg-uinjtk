@@ -14,6 +14,9 @@ export default function SearchableSelect({
   allowManual = true,
   alwaysShowOtherOption = false,
   otherOptionLabel = 'Program studi lainnya (isi manual)',
+  otherPrefixLabel = 'Program studi lainnya',
+  manualInputPlaceholder = 'Ketik nama program studi...',
+  uppercaseOptions = false,
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -32,21 +35,32 @@ export default function SearchableSelect({
     return () => document.removeEventListener('mousedown', onDocClick);
   }, []);
 
-  const selectedOption = useMemo(
-    () => options.find((o) => String(o.value) === String(value)),
-    [options, value]
+  const normalizedOptions = useMemo(
+    () =>
+      uppercaseOptions
+        ? options.map((o) => ({ value: o.value, label: String(o.label || '').toUpperCase() }))
+        : options,
+    [options, uppercaseOptions]
   );
 
-  const displayLabel = selectedOption ? selectedOption.label : valueLabel || value || '';
+  const selectedOption = useMemo(
+    () => normalizedOptions.find((o) => String(o.value) === String(value)),
+    [normalizedOptions, value]
+  );
+
+  const rawDisplayLabel = selectedOption ? selectedOption.label : valueLabel || value || '';
+  const displayLabel = uppercaseOptions ? String(rawDisplayLabel).toUpperCase() : rawDisplayLabel;
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return options.slice(0, 200);
-    return options.filter((o) => o.label.toLowerCase().includes(q)).slice(0, 200);
-  }, [options, query]);
+    if (!q) return normalizedOptions.slice(0, 200);
+    return normalizedOptions.filter((o) => o.label.toLowerCase().includes(q)).slice(0, 200);
+  }, [normalizedOptions, query]);
 
-  const handleSelect = (val, label) => {
-    onChange?.(val, label);
+  const handleSelect = (val, label, isManual = false) => {
+    const finalLabel = uppercaseOptions ? String(label || '').trim().toUpperCase() : String(label || '').trim();
+    const finalVal = isManual && uppercaseOptions ? String(val || '').trim().toUpperCase() : val;
+    onChange?.(finalVal, finalLabel);
     setOpen(false);
     setQuery('');
     setCustomMode(false);
@@ -120,11 +134,13 @@ export default function SearchableSelect({
                 {query.trim() && !customMode ? (
                   <button
                     type="button"
-                    onClick={() => handleSelect(query.trim(), query.trim())}
+                    onClick={() => handleSelect(query.trim(), query.trim(), true)}
                     className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs sm:text-sm bg-amber-100/70 text-amber-950 hover:bg-amber-200 font-bold flex items-center gap-2"
                   >
                     <Plus className="w-4 h-4 shrink-0" />
-                    <span className="truncate">Program studi lainnya: &ldquo;{query.trim()}&rdquo;</span>
+                    <span className="truncate">
+                      {otherPrefixLabel}: &ldquo;{uppercaseOptions ? query.trim().toUpperCase() : query.trim()}&rdquo;
+                    </span>
                   </button>
                 ) : customMode ? (
                   <div className="flex items-center gap-1.5">
@@ -132,20 +148,20 @@ export default function SearchableSelect({
                       type="text"
                       autoFocus
                       value={customText}
-                      onChange={(e) => setCustomText(e.target.value)}
+                      onChange={(e) => setCustomText(uppercaseOptions ? e.target.value.toUpperCase() : e.target.value)}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' && customText.trim()) {
                           e.preventDefault();
-                          handleSelect(customText.trim(), customText.trim());
+                          handleSelect(customText.trim(), customText.trim(), true);
                         }
                       }}
-                      placeholder="Ketik nama program studi..."
-                      className="flex-1 rounded-lg border border-amber-300 bg-white px-2.5 py-1.5 text-xs focus:outline-none focus:border-amber-500"
+                      placeholder={manualInputPlaceholder}
+                      className={`flex-1 rounded-lg border border-amber-300 bg-white px-2.5 py-1.5 text-xs focus:outline-none focus:border-amber-500 ${uppercaseOptions ? 'uppercase' : ''}`}
                     />
                     <button
                       type="button"
                       disabled={!customText.trim()}
-                      onClick={() => customText.trim() && handleSelect(customText.trim(), customText.trim())}
+                      onClick={() => customText.trim() && handleSelect(customText.trim(), customText.trim(), true)}
                       className="px-2.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white text-xs font-bold shrink-0"
                     >
                       Pakai

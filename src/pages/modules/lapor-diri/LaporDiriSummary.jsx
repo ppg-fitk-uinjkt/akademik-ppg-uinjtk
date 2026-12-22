@@ -18,7 +18,7 @@ const formatHonor = (val) => {
 
 export default function LaporDiriSummary({ data, onRequestEdit, onBack, onPreviewFile, readOnly = false }) {
   const d = data || {};
-  const region = (nameKey, idKey) => d[nameKey] || d[idKey] || '';
+  const region = (nameKey, idKey) => String(d[nameKey] || d[idKey] || '').toUpperCase();
 
   const Section = ({ title, items, fullWidth = false }) => (
     <Card className="mb-4" bodyClassName="p-5">

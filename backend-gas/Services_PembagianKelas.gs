@@ -69,8 +69,8 @@ function handleGetKelasDosenStudents_(session) {
         waPribadi: cleanNoPeserta_(r[16] || ''),
         waDarurat: cleanNoPeserta_(r[17] || ''),
         relasiDarurat: String(r[18] || ''),
-        provinsi: String(r[23] || r[22] || ''),
-        kota: String(r[25] || r[24] || ''),
+        provinsi: String(r[23] || r[22] || '').toUpperCase(),
+        kota: String(r[25] || r[24] || '').toUpperCase(),
       };
     });
   }
@@ -287,17 +287,17 @@ function handleImportPesertaBatch_(session, payload) {
           target[20] = 'Non-Aktif';
           target[21] = 'Non-Aktif Permanen dari Master Import';
         }
-        if (item.provinsi) target[32] = safeSheetText_(item.provinsi);
-        if (item.kabupaten) target[33] = safeSheetText_(item.kabupaten);
-        if (item.kecamatan) target[34] = safeSheetText_(item.kecamatan);
-        if (item.kelurahan) target[35] = safeSheetText_(item.kelurahan);
+        if (item.provinsi) target[32] = safeSheetText_(item.provinsi).toUpperCase();
+        if (item.kabupaten) target[33] = safeSheetText_(item.kabupaten).toUpperCase();
+        if (item.kecamatan) target[34] = safeSheetText_(item.kecamatan).toUpperCase();
+        if (item.kelurahan) target[35] = safeSheetText_(item.kelurahan).toUpperCase();
         if (item.jalan) target[36] = safeSheetText_(item.jalan);
         if (item.rt) target[37] = safeSheetText_(item.rt);
         if (item.rw) target[38] = safeSheetText_(item.rw);
         if (item.kodePos) target[39] = safeSheetText_(item.kodePos);
         if (item.alamatTempatTugas) target[40] = safeSheetText_(item.alamatTempatTugas);
-        if (item.provinsiTugas) target[41] = safeSheetText_(item.provinsiTugas);
-        if (item.kabupatenTugas) target[42] = safeSheetText_(item.kabupatenTugas);
+        if (item.provinsiTugas) target[41] = safeSheetText_(item.provinsiTugas).toUpperCase();
+        if (item.kabupatenTugas) target[42] = safeSheetText_(item.kabupatenTugas).toUpperCase();
         if (item.jenjang) target[43] = safeSheetText_(item.jenjang);
         if (item.gelombang) target[44] = safeSheetText_(item.gelombang);
         if (item.sumberDana) target[45] = safeSheetText_(item.sumberDana);
@@ -334,17 +334,17 @@ function handleImportPesertaBatch_(session, payload) {
         row[25] = safeSheetText_(item.waliKelas || '');
         row[26] = "'" + cleanNoPeserta_(item.waWaliKelas || '');
         row[27] = safeSheetText_(item.linkGrupWa || '');
-        row[32] = safeSheetText_(item.provinsi || '');
-        row[33] = safeSheetText_(item.kabupaten || '');
-        row[34] = safeSheetText_(item.kecamatan || '');
-        row[35] = safeSheetText_(item.kelurahan || '');
+        row[32] = safeSheetText_(item.provinsi || '').toUpperCase();
+        row[33] = safeSheetText_(item.kabupaten || '').toUpperCase();
+        row[34] = safeSheetText_(item.kecamatan || '').toUpperCase();
+        row[35] = safeSheetText_(item.kelurahan || '').toUpperCase();
         row[36] = safeSheetText_(item.jalan || '');
         row[37] = safeSheetText_(item.rt || '');
         row[38] = safeSheetText_(item.rw || '');
         row[39] = safeSheetText_(item.kodePos || '');
         row[40] = safeSheetText_(item.alamatTempatTugas || '');
-        row[41] = safeSheetText_(item.provinsiTugas || item.provinsi || '');
-        row[42] = safeSheetText_(item.kabupatenTugas || item.kabupaten || '');
+        row[41] = safeSheetText_(item.provinsiTugas || item.provinsi || '').toUpperCase();
+        row[42] = safeSheetText_(item.kabupatenTugas || item.kabupaten || '').toUpperCase();
         row[43] = safeSheetText_(item.jenjang || '');
         row[44] = safeSheetText_(item.gelombang || '');
         row[45] = safeSheetText_(item.sumberDana || '');
