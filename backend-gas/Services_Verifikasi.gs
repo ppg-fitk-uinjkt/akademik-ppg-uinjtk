@@ -7,6 +7,255 @@
 
 const JUKNIS_VERIF_URL = 'https://drive.google.com/file/d/1gZKpj8VJGP8r1JcDZgPUzAxkWLbnYhiZ/view?usp=sharing';
 
+const DEFAULT_LINEARITY_MASTER_GAS_ = {
+  bidangStudi: [
+    {
+      kode: '127',
+      nama: 'Pendidikan Agama Islam',
+      aliases: ['pai', 'pendidikan agama islam (pai)', 'pendidikan agama islam'],
+      prodiS1: [
+        'Pendidikan Agama Islam', 'Pendidikan Agama', 'Pendidikan Ilmu Agama', 'Tafsir Hadis (Syariah)',
+        'Syariah Islamiyah', 'Syariah wal Qonun', 'Sejarah Kebudayaan Islam', 'Sejarah Peradaban Islam',
+        'Akhwalus Syakhsiyah', 'Peradilan Agama', 'Perbandingan Madzhab', 'Jinayah Siyasah', 'Pidana Islam',
+        "Mu'amalah", 'Ilmu Falak', 'Perbandingan Mazhab dan Hukum', 'Aqidah Filsafat', 'Aqidah Filsafat Islam',
+        'Akhlak Tasawuf', 'Ilmu Tasawuf', 'Tasawuf dan Psikoterapi', 'Dirasah Islamiyah', 'Perbandingan Agama',
+        'Tafsir Hadis', "Ilmu Al-Qur'an dan Tafsir", 'Ilmu Hadis', "Tafsir Ulumul Qur'an", 'Hadis Ulumul Hadis',
+        'Antropologi Agama', 'Bimbingan Penyuluhan Islam', 'Ekonomi Syariah', 'Filsafat Politik Islam',
+        'Hukum Pidana Islam (Jinayah)', 'Ilmu Syariah', 'Komunikasi dan Penyiaran Islam', "Ma'had Aly",
+        'Manajemen Dakwah', 'Pemikiran Politik Islam', 'Pendidikan Guru MI', 'Pendidikan Islam Anak Usia Dini (PIAUD)',
+        'Pengembangan Masyarakat Islam', 'Psikologi Islam', 'Sosiologi Agama', 'Studi Agama Agama',
+        'Studi Islam Interdisipliner', 'Teologi Islam', 'Pendidikan Bahasa Arab', 'Bahasa dan Sastra Arab',
+        "Seluruh program studi pada Ma'had Aly"
+      ],
+      prodiKhusus: [
+        { prodi: 'Kependidikan Islam', maxTmt: '2019-12-31' },
+        { prodi: 'Manajemen Pendidikan Islam', maxTmt: '2019-12-31' }
+      ],
+      prodiS2: ['Pendidikan Agama Islam', 'Pendidikan Islam'],
+    },
+    {
+      kode: 'FIKIH',
+      nama: 'Fikih',
+      aliases: ['fikih', 'fiqih'],
+      prodiS1: [
+        'Pendidikan Agama Islam', 'Akhwalus Syakhsiyah', 'Peradilan Agama', 'Perbandingan Madzhab', 'Jinayah Siyasah',
+        'Pidana Islam', "Mu'amalah", 'Ilmu Falak', 'Dirasah Islamiyah', 'Perbandingan Madzhab dan Hukum',
+        'Tafsir Hadis (Syariah)', 'Syariah Islamiyah', 'Syariah wal Qonun', 'Ilmu Hukum (pada PTKI)',
+        'Komunikasi dan Penyiaran Islam', 'Manajemen Dakwah', 'Pengembangan Masyarakat Islam', 'Ekonomi Syariah',
+        'Hukum Ekonomi Syariah', 'Perbankan Syariah', 'Akuntansi Syariah', 'Manajemen Pendidikan Islam',
+        'Kependidikan Islam', "Seluruh program studi pada Ma'had Aly"
+      ],
+      prodiKhusus: [{ prodi: 'Ilmu Hukum (pada PTKI)', requirePtki: true }],
+      prodiS2: [],
+    },
+    {
+      kode: 'QH',
+      nama: "Al-Qur'an Hadis",
+      aliases: ['al-quran hadis', "al-qur'an hadis", 'quran hadis', 'al quran hadis'],
+      prodiS1: [
+        'Pendidikan Agama Islam', 'Tafsir Hadis', "Ilmu Al-Qur'an dan Tafsir", 'Ilmu Hadis', 'Dirasah Islamiyah',
+        "Tafsir Ulumul Qur'an", 'Hadis Ulumul Hadis', 'Komunikasi dan Penyiaran Islam', 'Manajemen Dakwah',
+        'Pengembangan Masyarakat Islam', 'Manajemen Pendidikan Islam', 'Kependidikan Islam', "Seluruh program studi pada Ma'had Aly"
+      ],
+      prodiKhusus: [],
+      prodiS2: [],
+    },
+    {
+      kode: 'AA',
+      nama: 'Akidah Akhlak',
+      aliases: ['akidah akhlak', 'aqidah akhlak'],
+      prodiS1: [
+        'Pendidikan Agama Islam', 'Aqidah Filsafat', 'Aqidah Filsafat Islam', 'Akhlak Tasawuf', 'Ilmu Tasawuf',
+        'Tasawuf dan Psikoterapi', 'Dirasah Islamiyah', 'Perbandingan Agama', 'Komunikasi dan Penyiaran Islam',
+        'Manajemen Dakwah', 'Pengembangan Masyarakat Islam', 'Manajemen Pendidikan Islam', 'Kependidikan Islam',
+        "Seluruh program studi pada Ma'had Aly"
+      ],
+      prodiKhusus: [],
+      prodiS2: [],
+    },
+    {
+      kode: 'SKI',
+      nama: 'Sejarah Kebudayaan Islam',
+      aliases: ['sejarah kebudayaan islam', 'sejarah kebudayaan islam (ski)', 'ski'],
+      prodiS1: [
+        'Pendidikan Agama Islam', 'Sejarah Kebudayaan Islam', 'Sejarah Peradaban Islam', 'Dirasah Islamiyah',
+        'Ilmu Sejarah', 'Pendidikan Sejarah', 'Komunikasi dan Penyiaran Islam', 'Manajemen Dakwah',
+        'Pengembangan Masyarakat Islam', 'Manajemen Pendidikan Islam', 'Kependidikan Islam', "Seluruh program studi pada Ma'had Aly"
+      ],
+      prodiKhusus: [],
+      prodiS2: [],
+    },
+    {
+      kode: 'ARAB',
+      nama: 'Bahasa Arab',
+      aliases: ['bahasa arab'],
+      prodiS1: [
+        'Pendidikan Bahasa Arab', 'Bahasa dan Sastra Arab', 'Sastra Arab', 'Tarjamah (Bahasa Arab)',
+        "Seluruh program studi pada Ma'had Aly"
+      ],
+      prodiKhusus: [],
+      prodiS2: [],
+    },
+    {
+      kode: 'GKRA',
+      nama: 'Guru Kelas RA',
+      aliases: ['guru kelas ra', 'gkra', 'ra'],
+      prodiS1: [
+        'Pendidikan Guru Raudhatul Athfal', 'Pendidikan Islam Anak Usia Dini (PIAUD)', 'Pendidikan Guru Pendidikan Anak Usia Dini',
+        'Pendidikan Anak Usia Dini', 'Pendidikan Guru PAUD', 'Pendidikan Guru TK', 'Bimbingan Konseling',
+        'Bimbingan Konseling Islam', 'Bimbingan dan Konseling', 'Bimbingan dan Konseling Islam',
+        'Bimbingan Konseling dan Pendidikan Islam', 'Bimbingan dan Penyuluhan Islam', 'Psikologi', 'Psikologi Islam'
+      ],
+      prodiKhusus: [],
+      prodiS2: [],
+    },
+    {
+      kode: 'GKMI',
+      nama: 'Guru Kelas MI',
+      aliases: ['guru kelas mi', 'gkmi', 'guru mi'],
+      prodiS1: [
+        'Pendidikan Bahasa dan Sastra Indonesia', 'Pendidikan Bahasa Indonesia', 'Pendidikan Bahasa Indonesia dan Daerah',
+        'Pendidikan Bahasa, Sastra Indonesia dan Daerah', 'Pendidikan Guru Madrasah Ibtidaiyah', 'Pendidikan Guru Sekolah Dasar',
+        'Pendidikan Ilmu Pengetahuan Alam', 'Pendidikan Ilmu Pengetahuan Sosial', 'Pendidikan Kewarganegaraan',
+        'Pendidikan Pancasila dan Kewarganegaraan', 'Pendidikan Matematika', 'Pendidikan Sains',
+        'Tadris Bahasa Indonesia', 'Tadris Ilmu Pengetahuan Alam', 'Tadris Ilmu Pengetahuan Sosial', 'Tadris Matematika'
+      ],
+      prodiKhusus: [],
+      prodiS2: [],
+    },
+  ],
+};
+
+function normProdiGas_(val) {
+  return String(val || '')
+    .toLowerCase()
+    .replace(/['’`]/g, '')
+    .replace(/madzhab/g, 'mazhab')
+    .replace(/qur['’`]?an/g, 'quran')
+    .replace(/\(piaud\)/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function canonicalProdiGas_(val) {
+  const n = normProdiGas_(val).replace(/[()]/g, '').replace(/\s+/g, ' ').trim();
+  const equiv = {
+    'pendidikan islam anak usia dini': 'pendidikan islam anak usia dini piaud',
+    'pendidikan guru mi': 'pendidikan guru madrasah ibtidaiyah',
+    'ilmu hukum': 'ilmu hukum pada ptki',
+  };
+  return equiv[n] || n;
+}
+
+function sameProdiGas_(a, b) {
+  const ca = canonicalProdiGas_(a);
+  const cb = canonicalProdiGas_(b);
+  if (!ca || !cb) return false;
+  if (ca === cb) return true;
+  return normProdiGas_(a) === normProdiGas_(b);
+}
+
+function getLinearityMasterDataGas_() {
+  const settings = getSystemSettingsMap_();
+  const raw = settings['Linieritas_Master_JSON'];
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && Array.isArray(parsed.bidangStudi) && parsed.bidangStudi.length) {
+        return parsed;
+      }
+    } catch {}
+  }
+  return DEFAULT_LINEARITY_MASTER_GAS_;
+}
+
+function evaluateLinearityGas_(input, customMaster) {
+  const master = customMaster || getLinearityMasterDataGas_();
+  const bidangs = master && Array.isArray(master.bidangStudi) ? master.bidangStudi : DEFAULT_LINEARITY_MASTER_GAS_.bidangStudi;
+  const j = String((input && input.jenjang) || 'S1').toUpperCase().trim();
+  const p1 = String((input && input.prodiS1) || '').trim();
+  const p2 = String((input && input.prodiS2) || '').trim();
+  const tmt = String((input && input.tmtPendidik) || '').trim();
+  const ptName = String((input && input.ptName) || '').trim();
+  const jenisPt = String((input && input.jenisPt) || 'Umum');
+  const isPtki = jenisPt === 'PTKI' || /\b(uin|iain|stain|ptki|stai|iai|institut agama islam|sekolah tinggi agama islam)\b/i.test(ptName);
+  const isMahadAly = jenisPt === "Ma'had Aly" || /ma['’`]?had aly/i.test(ptName + ' ' + p1);
+
+  if (!p1) {
+    return { status: 'PERLU VERIFIKASI', reason: 'Program Studi S1/D4 belum diisi.' };
+  }
+  if (j === 'D3' || j === 'DIII') {
+    return { status: 'TIDAK LINIER', reason: 'Jenjang pendidikan D-III (D3) tidak memenuhi persyaratan minimal PPG (minimal S1/D-IV).' };
+  }
+
+  let isKnownS1 = isMahadAly;
+  if (!isKnownS1) {
+    for (let i = 0; i < bidangs.length; i++) {
+      const b = bidangs[i];
+      const pool = [].concat(b.prodiS1 || []).concat(b.prodiS2 || []).concat((b.prodiKhusus || []).map(function(k) { return k.prodi; }));
+      if (pool.some(function(x) { return sameProdiGas_(x, p1); })) {
+        isKnownS1 = true;
+        break;
+      }
+    }
+  }
+
+  const qBidang = normProdiGas_(input && input.bidangStudi);
+  const targetBidang = bidangs.find(function(b) {
+    return normProdiGas_(b.nama) === qBidang ||
+      normProdiGas_(b.kode) === qBidang ||
+      (b.aliases || []).some(function(al) { return normProdiGas_(al) === qBidang; });
+  }) || null;
+
+  if (!targetBidang) {
+    return { status: 'PERLU VERIFIKASI', reason: 'Bidang studi terdaftar ("' + ((input && input.bidangStudi) || '-') + '") belum dipetakan pada master edaran.' };
+  }
+
+  const s2Target = j === 'S2' ? (p2 || p1) : p2;
+  if (targetBidang.kode === '127' && s2Target && (targetBidang.prodiS2 || []).some(function(x) { return sameProdiGas_(x, s2Target); })) {
+    return { status: 'LINIER', reason: 'Sesuai referensi PPG PAI (127): Program Studi S2 "' + s2Target + '" diakomodasi linier.' };
+  }
+  if (j === 'S2' || j === 'S3') {
+    return { status: 'PERLU VERIFIKASI', reason: 'Jenjang terpilih adalah ' + j + '. Verifikasi mengacu pada ijazah S1/D-IV.' };
+  }
+  if (!isKnownS1) {
+    return { status: 'PERLU VERIFIKASI', reason: 'Program studi "' + p1 + '" di luar daftar referensi otomatis; menunggu keputusan Tim Verifikasi.' };
+  }
+
+  const specialRule = (targetBidang.prodiKhusus || []).find(function(k) { return sameProdiGas_(k.prodi, p1); });
+  if (specialRule) {
+    if (specialRule.maxTmt) {
+      if (!tmt) {
+        return { status: 'PERLU VERIFIKASI', reason: 'Prodi "' + p1 + '" membutuhkan pengisian TMT Pendidik (maksimal 31 Desember 2019).' };
+      }
+      if (tmt > specialRule.maxTmt) {
+        return { status: 'TIDAK LINIER', reason: 'Prodi "' + p1 + '" untuk ' + targetBidang.nama + ' (' + targetBidang.kode + ') mensyaratkan TMT Pendidik maksimal 31 Desember 2019 (TMT Anda: ' + tmt + ').' };
+      }
+      return { status: 'LINIER', reason: 'Memenuhi persyaratan TMT Pendidik <= 31 Desember 2019.' };
+    }
+    if (specialRule.requirePtki) {
+      if (isPtki) {
+        return { status: 'LINIER', reason: 'Memenuhi persyaratan khusus PTKI untuk ' + targetBidang.nama + '.' };
+      }
+      return { status: 'PERLU VERIFIKASI', reason: 'Prodi "' + p1 + '" berlaku khusus pada PTKI; memerlukan verifikasi ijazah.' };
+    }
+  }
+
+  if (isMahadAly && (targetBidang.prodiS1 || []).some(function(x) { return String(x).toLowerCase().indexOf("ma'had aly") !== -1; })) {
+    return { status: 'LINIER', reason: "Program studi pada Ma'had Aly linier dengan Bidang Studi " + targetBidang.nama + '.' };
+  }
+  if ((targetBidang.prodiS1 || []).some(function(x) { return sameProdiGas_(x, p1); })) {
+    return { status: 'LINIER', reason: 'Program Studi "' + p1 + '" (' + j + ') terverifikasi LINIER dengan Bidang Studi ' + targetBidang.nama + '.' };
+  }
+  return { status: 'TIDAK LINIER', reason: 'Program Studi "' + p1 + '" tidak terdaftar sebagai prodi linier untuk Bidang Studi "' + targetBidang.nama + '".' };
+}
+
+function isAutoLinearityReasonText_(catatan, updatedBy) {
+  const c = String(catatan || '').trim();
+  const by = String(updatedBy || '').trim();
+  return !c || /tidak\s*linier|belum\s*linier|sistem\s*deteksi/i.test(c) || by === 'Sistem Deteksi Otomatis';
+}
+
 function isVerifikasiPublished_() {
   const moduls = getModulConfigList_();
   const mod = moduls.find(function(m) { return m.moduleKey === 'verifikasi-lapor-diri'; });
@@ -142,6 +391,7 @@ function handleListVerifikasiAdmin_(session, payload) {
     ? pSheet.getRange(2, 1, pSheet.getLastRow() - 1, Math.max(pSheet.getLastColumn(), 40)).getValues()
     : [];
 
+  const masterGas = getLinearityMasterDataGas_();
   const records = [];
   pRows.forEach(function(r) {
     const akun = cleanNoPeserta_(r[1]);
@@ -159,6 +409,15 @@ function handleListVerifikasiAdmin_(session, payload) {
       linearity: { status: '', reason: '' },
     };
     const derived = deriveOverallVerifStatus_(v);
+    const autoLin = evaluateLinearityGas_({
+      bidangStudi: studyField,
+      jenjang: lapor.jenjangPendidikan || 'S1',
+      prodiS1: lapor.prodiS1 || '',
+      prodiS2: lapor.s2Prodi || '',
+      tmtPendidik: lapor.tmtMengajar || '',
+      jenisPt: lapor.jenisPt || 'Umum',
+      ptName: lapor.ptS1 || '',
+    }, masterGas);
     records.push({
       noAkun: akun,
       nim: String(r[2] || '-'),
@@ -178,6 +437,7 @@ function handleListVerifikasiAdmin_(session, payload) {
       jenjangPendidikan: lapor.jenjangPendidikan,
       jenisPt: lapor.jenisPt,
       tmtMengajar: lapor.tmtMengajar,
+      autoLinearity: autoLin,
       graduationDate: lapor.tanggalLulusS1,
       diplomaNumber: lapor.nomorIjazahS1,
       diplomaUrl: lapor.fileIjazahS1,
@@ -244,6 +504,34 @@ function handleSaveVerifikasiAdmin_(session, payload) {
       sheet.getRange(existing.rowIdx, 1, 1, 5).setValues([rowData]);
     } else {
       sheet.appendRow(rowData);
+    }
+
+    // Sinkronkan status keaktifan peserta di Data_Peserta saat pengesahan Verifikasi Linieritas
+    const pSheet = ensurePesertaSheetColumns_(ss);
+    const pRowIdx = findUniqueNoPesertaRow_(pSheet, noAkun);
+    if (pRowIdx !== -1) {
+      const curStatus = String(pSheet.getRange(pRowIdx, 21).getValue() || 'Aktif').trim();
+      const curCatatan = String(pSheet.getRange(pRowIdx, 22).getValue() || '').trim();
+      const curBy = String(pSheet.getRange(pRowIdx, 25).getValue() || '').trim();
+      if (f.status === 'Sesuai') {
+        if (curStatus.toLowerCase() === 'non-aktif' && isAutoLinearityReasonText_(curCatatan, curBy)) {
+          pSheet.getRange(pRowIdx, 21, 1, 5).setValues([[
+            'Aktif',
+            'Aktif — Disahkan Sesuai pada Verifikasi Linieritas',
+            '',
+            new Date(),
+            session.nama
+          ]]);
+        }
+      } else if (f.status === 'Tidak Sesuai') {
+        pSheet.getRange(pRowIdx, 21, 1, 5).setValues([[
+          'Non-Aktif',
+          safeSheetText_('Tidak Linier — ' + reasonText),
+          String(pSheet.getRange(pRowIdx, 23).getValue() || ''),
+          new Date(),
+          session.nama
+        ]]);
+      }
     }
 
     appendAuditLog_({
@@ -339,6 +627,48 @@ function handleSaveVerifikasiBatchAdmin_(session, payload) {
     }
     if (newRows.length > 0) {
       vSheet.getRange(2 + matrix.length, 1, newRows.length, 5).setValues(newRows);
+    }
+
+    // Sinkronkan status Aktif / Non-Aktif peserta di Data_Peserta setelah ACC/Pengesahan Massal
+    if (pSheet && pSheet.getLastRow() >= 2 && saved > 0) {
+      const pAll = pSheet.getRange(2, 1, pSheet.getLastRow() - 1, Math.max(pSheet.getLastColumn(), 25)).getValues();
+      const pIndexMap = {};
+      for (let pi = 0; pi < pAll.length; pi++) {
+        const ak = cleanNoPeserta_(pAll[pi][1]);
+        if (ak) pIndexMap[ak] = pi;
+      }
+      let pModified = false;
+      for (let i = 0; i < items.length; i++) {
+        const rawItem = items[i];
+        const noAkun = cleanNoPeserta_(typeof rawItem === 'string' ? rawItem : (rawItem && rawItem.noAkun) || '');
+        const pPos = noAkun ? pIndexMap[noAkun] : undefined;
+        if (pPos === undefined) continue;
+        if (session.role !== 'admin' && !scopeMap[noAkun]) continue;
+        const st = (rawItem && rawItem.status) || defaultStatus;
+        if (st === 'Sesuai') {
+          const curStatus = String(pAll[pPos][20] || 'Aktif').trim();
+          const curCatatan = String(pAll[pPos][21] || '').trim();
+          const curBy = String(pAll[pPos][24] || '').trim();
+          if (curStatus.toLowerCase() === 'non-aktif' && isAutoLinearityReasonText_(curCatatan, curBy)) {
+            pAll[pPos][20] = 'Aktif';
+            pAll[pPos][21] = 'Aktif — Disahkan Sesuai pada Verifikasi Linieritas';
+            pAll[pPos][22] = '';
+            pAll[pPos][23] = now;
+            pAll[pPos][24] = session.nama;
+            pModified = true;
+          }
+        } else if (st === 'Tidak Sesuai') {
+          const rs = (rawItem && rawItem.reason) || defaultReason;
+          pAll[pPos][20] = 'Non-Aktif';
+          pAll[pPos][21] = safeSheetText_('Tidak Linier — ' + rs);
+          pAll[pPos][23] = now;
+          pAll[pPos][24] = session.nama;
+          pModified = true;
+        }
+      }
+      if (pModified) {
+        pSheet.getRange(2, 1, pAll.length, pAll[0].length).setValues(pAll);
+      }
     }
 
     appendAuditLog_({

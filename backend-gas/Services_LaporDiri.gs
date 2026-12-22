@@ -330,9 +330,24 @@ function handleSubmitLaporDiri_(session, formData) {
       if (formData.JenjangMengajar) pSheet.getRange(pIdx, 44).setValue(safeSheetText_(formData.JenjangMengajar));
       if (formData.statusGuru) pSheet.getRange(pIdx, 47).setValue(safeSheetText_(formData.statusGuru));
 
-      if (String(formData.autoLinearityStatus || '').trim().toUpperCase() === 'TIDAK LINIER') {
+      const bidangPeserta = String(pSheet.getRange(pIdx, 8).getValue() || '');
+      const verifExisting = getVerifikasiMap_()[noAkun];
+      const verifOfficial = verifExisting && verifExisting.linearity ? verifExisting.linearity.status : '';
+      const serverEval = evaluateLinearityGas_({
+        bidangStudi: bidangPeserta,
+        jenjang: formData.jenjangPendidikan || 'S1',
+        prodiS1: formData.s1Prodi || '',
+        prodiS2: formData.s2Prodi || '',
+        tmtPendidik: formData.tmtMengajar || '',
+        jenisPt: formData.jenisPt || 'Umum',
+        ptName: formData.s1Univ || '',
+      });
+      const detectedStatus = serverEval.status || String(formData.autoLinearityStatus || '').trim().toUpperCase();
+      const detectedReason = serverEval.reason || String(formData.autoLinearityReason || '').trim();
+
+      if (verifOfficial !== 'Sesuai' && detectedStatus === 'TIDAK LINIER') {
         const prevStatusP = String(pSheet.getRange(pIdx, 21).getValue() || 'Aktif');
-        const autoReason = 'Tidak Linier — ' + (String(formData.autoLinearityReason || '').trim() || 'Program Studi S1/D4 tidak linier dengan Bidang Studi PPG terdaftar.');
+        const autoReason = 'Tidak Linier — ' + (detectedReason || 'Program Studi S1/D4 tidak linier dengan Bidang Studi PPG terdaftar.');
         pSheet.getRange(pIdx, 21, 1, 5).setValues([[
           'Non-Aktif',
           safeSheetText_(autoReason),
@@ -438,6 +453,9 @@ function handleImportLaporDiriBatch_(session, payload) {
       if (k) pMap[k] = i;
     }
 
+    const masterLinGas = getLinearityMasterDataGas_();
+    const verifMapGas = getVerifikasiMap_();
+
     const newLRows = [];
     const newPRows = [];
     let inserted = 0;
@@ -542,6 +560,8 @@ function handleImportLaporDiriBatch_(session, payload) {
 
       if (pSheet) {
         const pPos = pMap[norm];
+        const verRec = verifMapGas[noAkun];
+        const officialVerif = verRec && verRec.linearity ? verRec.linearity.status : '';
         if (pPos !== undefined) {
           const pRow = pMatrix[pPos];
           if (rowData[31]) pRow[6] = rowData[31];
@@ -556,8 +576,34 @@ function handleImportLaporDiriBatch_(session, payload) {
           if (rowData[39]) pRow[42] = rowData[39];
           if (rowData[32]) pRow[43] = rowData[32];
           if (rowData[10]) pRow[46] = rowData[10];
+
+          const impEval = evaluateLinearityGas_({
+            bidangStudi: String(pRow[7] || 'Pendidikan Agama Islam'),
+            jenjang: String(rowData[67] || 'S1'),
+            prodiS1: String(rowData[48] || ''),
+            prodiS2: String(rowData[53] || ''),
+            tmtPendidik: String(rowData[45] || ''),
+            jenisPt: String(rowData[68] || 'Umum'),
+            ptName: String(rowData[47] || ''),
+          }, masterLinGas);
+          if (officialVerif !== 'Sesuai' && impEval.status === 'TIDAK LINIER') {
+            pRow[20] = 'Non-Aktif';
+            pRow[21] = safeSheetText_('Tidak Linier — ' + impEval.reason);
+            pRow[23] = now;
+            pRow[24] = 'Sistem Deteksi Otomatis';
+          }
           pUpdatedCount++;
         } else {
+          const impEvalNew = evaluateLinearityGas_({
+            bidangStudi: 'Pendidikan Agama Islam',
+            jenjang: String(rowData[67] || 'S1'),
+            prodiS1: String(rowData[48] || ''),
+            prodiS2: String(rowData[53] || ''),
+            tmtPendidik: String(rowData[45] || ''),
+            jenisPt: String(rowData[68] || 'Umum'),
+            ptName: String(rowData[47] || ''),
+          }, masterLinGas);
+          const isImpNonLinier = officialVerif !== 'Sesuai' && impEvalNew.status === 'TIDAK LINIER';
           const pRowNew = padMatrixRow_([], P_COLS);
           pRowNew[0] = pNextNo++;
           pRowNew[1] = "'" + noAkun;
@@ -577,10 +623,11 @@ function handleImportLaporDiriBatch_(session, payload) {
           pRowNew[15] = rowData[10] || '';
           pRowNew[17] = rowData[4] || '';
           pRowNew[18] = rowData[5] || '';
-          pRowNew[20] = 'Aktif';
-          pRowNew[21] = 'Auto-registrasi dari Import Lapor Diri';
+          pRowNew[20] = isImpNonLinier ? 'Non-Aktif' : 'Aktif';
+          pRowNew[21] = isImpNonLinier ? safeSheetText_('Tidak Linier — ' + impEvalNew.reason) : 'Auto-registrasi dari Import Lapor Diri';
+          pRowNew[22] = '';
           pRowNew[23] = now;
-          pRowNew[24] = session.nama;
+          pRowNew[24] = isImpNonLinier ? 'Sistem Deteksi Otomatis' : session.nama;
           pRowNew[32] = rowData[23] || '';
           pRowNew[33] = rowData[25] || '';
           pRowNew[41] = rowData[37] || '';

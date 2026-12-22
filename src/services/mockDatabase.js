@@ -262,6 +262,65 @@ function matchesScopeBidang(session, studyField) {
   return allowed.includes(String(studyField || '').trim().toLowerCase());
 }
 
+function isAutoLinearityNote(catatan, updatedBy) {
+  const c = String(catatan || '').trim();
+  const by = String(updatedBy || '').trim();
+  return !c || /tidak\s*linier|belum\s*linier|sistem\s*deteksi/i.test(c) || by === 'Sistem Deteksi Otomatis';
+}
+
+function syncPesertaLinearityGuard(db, p) {
+  if (!p || !p.noAkun) return false;
+  const lapor = db.laporDiri?.[p.noAkun] || db.laporDiriExtraMeta?.[p.noAkun];
+  if (!lapor) return false;
+
+  const v = db.verifikasiLaporDiri?.[p.noAkun];
+  const officialStatus = v?.linearity?.status || '';
+  const officialReason = v?.linearity?.reason || '';
+
+  if (officialStatus === 'Sesuai') {
+    if (p.statusAktif === 'Non-Aktif' && isAutoLinearityNote(p.catatanStatus, p.statusUpdatedBy)) {
+      p.statusAktif = 'Aktif';
+      p.catatanStatus = 'Aktif — Disahkan Sesuai pada Verifikasi Linieritas';
+      p.statusUpdatedAt = new Date().toISOString();
+      p.statusUpdatedBy = v.updatedBy || 'Tim Verifikasi';
+      return true;
+    }
+    return false;
+  }
+
+  if (officialStatus === 'Tidak Sesuai') {
+    if (p.statusAktif !== 'Non-Aktif') {
+      p.statusAktif = 'Non-Aktif';
+      p.catatanStatus = `Tidak Linier — ${officialReason || 'Program studi S1 tidak linier.'}`;
+      p.statusUpdatedAt = new Date().toISOString();
+      p.statusUpdatedBy = v.updatedBy || 'Tim Verifikasi';
+      return true;
+    }
+    return false;
+  }
+
+  const evalRes = evaluateLinearity(
+    {
+      bidangStudi: p.mapel || '',
+      jenjang: lapor.jenjangPendidikan || 'S1',
+      prodiS1: lapor.s1Prodi || lapor.prodiS1 || '',
+      prodiS2: lapor.s2Prodi || '',
+      tmtPendidik: lapor.tmtMengajar || '',
+      jenisPt: lapor.jenisPt || 'Umum',
+      ptName: lapor.s1Univ || lapor.ptS1 || '',
+    },
+    db.linieritasMaster || DEFAULT_LINEARITY_MASTER
+  );
+  if (evalRes.status === 'TIDAK LINIER' && p.statusAktif !== 'Non-Aktif') {
+    p.statusAktif = 'Non-Aktif';
+    p.catatanStatus = `Tidak Linier — ${evalRes.reason}`;
+    p.statusUpdatedAt = new Date().toISOString();
+    p.statusUpdatedBy = 'Sistem Deteksi Otomatis';
+    return true;
+  }
+  return false;
+}
+
 export function resetMockDatabase() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(INITIAL_DB));
   return structuredClone(INITIAL_DB);
@@ -289,6 +348,9 @@ export async function mockCall(action, payload = {}, token = '') {
     const password = String(payload.password || '').trim();
     const p = db.peserta.find((x) => x.noAkun === username && x.nik === password);
     if (!p) return { ok: false, message: 'Nomor Akun atau NIK salah!' };
+    if (syncPesertaLinearityGuard(db, p)) {
+      writeDb(db);
+    }
     const newToken = makeSession({ role: 'user', userId: p.noAkun, nama: p.nama, kelas: p.kelas });
     return {
       ok: true,
@@ -476,6 +538,9 @@ export async function mockCall(action, payload = {}, token = '') {
     if (session.role === 'user') {
       const p = db.peserta.find((x) => x.noAkun === session.userId);
       if (!p) return { ok: false, message: 'Peserta tidak ditemukan.' };
+      if (syncPesertaLinearityGuard(db, p)) {
+        writeDb(db);
+      }
       return { ok: true, data: { role: 'user', user: p, bootstrap: (await mockCall('public.bootstrap')).data } };
     }
     const s = db.staff.find((x) => x.staffId === session.userId) || session;
@@ -1365,6 +1430,21 @@ export async function mockCall(action, payload = {}, token = '') {
       updatedBy: session.nama,
     };
     const targetP = db.peserta.find((x) => x.noAkun === noAkun);
+    if (targetP) {
+      if (linearity.status === 'Sesuai') {
+        if (targetP.statusAktif === 'Non-Aktif' && isAutoLinearityNote(targetP.catatanStatus, targetP.statusUpdatedBy)) {
+          targetP.statusAktif = 'Aktif';
+          targetP.catatanStatus = 'Aktif — Disahkan Sesuai pada Verifikasi Linieritas';
+          targetP.statusUpdatedAt = new Date().toISOString();
+          targetP.statusUpdatedBy = session.nama;
+        }
+      } else if (linearity.status === 'Tidak Sesuai') {
+        targetP.statusAktif = 'Non-Aktif';
+        targetP.catatanStatus = `Tidak Linier — ${linearity.reason.trim()}`;
+        targetP.statusUpdatedAt = new Date().toISOString();
+        targetP.statusUpdatedBy = session.nama;
+      }
+    }
     appendLog(db, {
       actorRole: session.role, actorId: session.userId, actorName: session.nama,
       targetNoAkun: noAkun, targetNama: targetP?.nama || noAkun,
@@ -1407,6 +1487,21 @@ export async function mockCall(action, payload = {}, token = '') {
         updatedAt: nowIso,
         updatedBy: session.nama,
       };
+      if (pCheck) {
+        if (st === 'Sesuai') {
+          if (pCheck.statusAktif === 'Non-Aktif' && isAutoLinearityNote(pCheck.catatanStatus, pCheck.statusUpdatedBy)) {
+            pCheck.statusAktif = 'Aktif';
+            pCheck.catatanStatus = 'Aktif — Disahkan Sesuai pada Verifikasi Linieritas';
+            pCheck.statusUpdatedAt = nowIso;
+            pCheck.statusUpdatedBy = session.nama;
+          }
+        } else if (st === 'Tidak Sesuai') {
+          pCheck.statusAktif = 'Non-Aktif';
+          pCheck.catatanStatus = `Tidak Linier — ${rs}`;
+          pCheck.statusUpdatedAt = nowIso;
+          pCheck.statusUpdatedBy = session.nama;
+        }
+      }
       saved++;
     });
     appendLog(db, {
@@ -1757,8 +1852,9 @@ export async function mockCall(action, payload = {}, token = '') {
         if (merged.dom_kab_nama) p.kabupaten = merged.dom_kab_nama;
         if (merged.sat_prov_nama) p.provinsiTugas = merged.sat_prov_nama;
         if (merged.sat_kab_nama) p.kabupatenTugas = merged.sat_kab_nama;
+        syncPesertaLinearityGuard(db, p);
       } else {
-        db.peserta.push({
+        const newPes = {
           noAkun,
           nik: noAkun,
           nim: '-',
@@ -1781,7 +1877,9 @@ export async function mockCall(action, payload = {}, token = '') {
           kabupaten: merged.dom_kab_nama || '',
           provinsiTugas: merged.sat_prov_nama || '',
           kabupatenTugas: merged.sat_kab_nama || '',
-        });
+        };
+        syncPesertaLinearityGuard(db, newPes);
+        db.peserta.push(newPes);
       }
     });
     appendLog(db, {

@@ -89,6 +89,7 @@ function handleLoginPeserta_(payload) {
   }
 
   const profile = mapPesertaRowToProfile_(row, ss.getSpreadsheetTimeZone());
+  syncPesertaLoginLinearityGuard_(ss, sheet, rowIdx, profile);
   const token = createSessionToken_({
     role: 'user',
     userId: profile.noAkun,
@@ -176,11 +177,13 @@ function handleGetMe_(session) {
     const rowIdx = findUniqueNoPesertaRow_(sheet, session.userId);
     if (rowIdx === -1) return { ok: false, message: 'Peserta tidak ditemukan.' };
     const row = sheet.getRange(rowIdx, 1, 1, Math.max(sheet.getLastColumn(), 25)).getValues()[0];
+    const profile = mapPesertaRowToProfile_(row, ss.getSpreadsheetTimeZone());
+    syncPesertaLoginLinearityGuard_(ss, sheet, rowIdx, profile);
     return {
       ok: true,
       data: {
         role: 'user',
-        user: mapPesertaRowToProfile_(row, ss.getSpreadsheetTimeZone()),
+        user: profile,
         bootstrap: handlePublicBootstrap_(),
       },
     };
@@ -285,6 +288,63 @@ function handleBypassInspect_(session, payload) {
 }
 
 const BULAN_ID_FAST_ = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+
+function syncPesertaLoginLinearityGuard_(ss, pSheet, rowIdx, profile) {
+  if (!profile || !profile.noAkun) return;
+  const lapor = getExistingLaporDataByAkun_(profile.noAkun);
+  if (!lapor) return;
+
+  const verifMap = getVerifikasiMap_();
+  const v = verifMap[profile.noAkun];
+  const officialStatus = v && v.linearity ? v.linearity.status : '';
+  const officialReason = v && v.linearity ? v.linearity.reason : '';
+
+  if (officialStatus === 'Sesuai') {
+    if (profile.statusAktif === 'Non-Aktif' && isAutoLinearityReasonText_(profile.catatanStatus, profile.statusUpdatedBy)) {
+      const now = new Date();
+      const note = 'Aktif — Disahkan Sesuai pada Verifikasi Linieritas';
+      pSheet.getRange(rowIdx, 21, 1, 5).setValues([['Aktif', note, '', now, v.updatedBy || 'Tim Verifikasi']]);
+      profile.statusAktif = 'Aktif';
+      profile.catatanStatus = note;
+      profile.statusUpdatedAt = now.toISOString();
+      profile.statusUpdatedBy = v.updatedBy || 'Tim Verifikasi';
+    }
+    return;
+  }
+
+  if (officialStatus === 'Tidak Sesuai') {
+    if (profile.statusAktif !== 'Non-Aktif') {
+      const now = new Date();
+      const note = 'Tidak Linier — ' + (officialReason || 'Program studi S1 tidak linier.');
+      pSheet.getRange(rowIdx, 21, 1, 5).setValues([['Non-Aktif', safeSheetText_(note), profile.linkBuktiStatus || '', now, v.updatedBy || 'Tim Verifikasi']]);
+      profile.statusAktif = 'Non-Aktif';
+      profile.catatanStatus = note;
+      profile.statusUpdatedAt = now.toISOString();
+      profile.statusUpdatedBy = v.updatedBy || 'Tim Verifikasi';
+    }
+    return;
+  }
+
+  // Belum disahkan secara resmi -> cek hasil sementara sistem
+  const evalRes = evaluateLinearityGas_({
+    bidangStudi: profile.mapel || '',
+    jenjang: lapor.jenjangPendidikan || 'S1',
+    prodiS1: lapor.s1Prodi || '',
+    prodiS2: lapor.s2Prodi || '',
+    tmtPendidik: lapor.tmtMengajar || '',
+    jenisPt: lapor.jenisPt || 'Umum',
+    ptName: lapor.s1Univ || '',
+  });
+  if (evalRes.status === 'TIDAK LINIER' && profile.statusAktif !== 'Non-Aktif') {
+    const now = new Date();
+    const note = 'Tidak Linier — ' + evalRes.reason;
+    pSheet.getRange(rowIdx, 21, 1, 5).setValues([['Non-Aktif', safeSheetText_(note), '', now, 'Sistem Deteksi Otomatis']]);
+    profile.statusAktif = 'Non-Aktif';
+    profile.catatanStatus = note;
+    profile.statusUpdatedAt = now.toISOString();
+    profile.statusUpdatedBy = 'Sistem Deteksi Otomatis';
+  }
+}
 
 function mapPesertaRowToProfile_(row, tz) {
   const tglRaw = row[18];
