@@ -232,7 +232,7 @@ function handleGetMonitoring_(session, payload) {
   const list = [];
   const seenAkun = {};
   if (pSheet && pSheet.getLastRow() >= 2) {
-    const pRows = pSheet.getRange(2, 1, pSheet.getLastRow() - 1, Math.max(pSheet.getLastColumn(), 32)).getValues();
+    const pRows = pSheet.getRange(2, 1, pSheet.getLastRow() - 1, Math.max(pSheet.getLastColumn(), 48)).getValues();
     for (let i = 0; i < pRows.length; i++) {
       const profile = mapPesertaRowToProfile_(pRows[i], tz);
       if (!profile.noAkun) continue;
@@ -254,38 +254,52 @@ function handleGetMonitoring_(session, payload) {
     }
   }
 
-  // Jika ada data Lapor Diri / RPL / Pra UKIN yang masuk sebelum master Data_Peserta diisi, tetap tampilkan untuk Admin
+  // Sinkronkan baris Lapor Diri / RPL / Pra UKIN yang belum tercatat di Data_Peserta agar benar-benar tersimpan ke database
   if (session.role === 'admin') {
     const orphanKeys = Object.keys(laporIndex).concat(Object.keys(rplIndex)).concat(Object.keys(ukinIndex));
+    const missingPesertaRows = [];
+    let nextSeq = pSheet ? Math.max(pSheet.getLastRow(), 1) : 1;
     orphanKeys.forEach(function(norm) {
       if (!norm || seenAkun[norm]) return;
       seenAkun[norm] = true;
       const ld = laporIndex[norm];
-      list.push({
-        noAkun: norm,
-        nim: '-',
-        nama: (ld && ld.namaLengkap) ? ld.namaLengkap : ('Peserta ' + norm),
-        jk: '-',
-        instansi: (ld && ld.satker_nama) ? ld.satker_nama : '-',
-        mapel: 'Pendidikan Agama Islam',
-        email: (ld && ld.emailPribadi) ? ld.emailPribadi : '-',
-        telp: (ld && ld.whatsapp) ? ld.whatsapp : '-',
-        tempatLahir: (ld && ld.tempatlahir) ? ld.tempatlahir : '',
-        ttl: (ld && ld.tempatlahir) ? (ld.tempatlahir + ', ' + (ld.tanggallahir || '-')) : '-',
-        kelas: 'Belum Diplot',
-        statusAktif: 'Aktif',
-        catatanStatus: '',
-        linkBuktiStatus: '',
-        statusUpdatedAt: '',
-        statusUpdatedBy: '',
-        verifikatorLinieritas: '',
-        verifikatorUkin: '',
-        verifikatorRpl: '',
+      const newProfileRow = padMatrixRow_([], 48);
+      newProfileRow[0] = nextSeq++;
+      newProfileRow[1] = "'" + norm;
+      newProfileRow[2] = '-';
+      newProfileRow[3] = (ld && ld.namaLengkap) ? ld.namaLengkap : ('Peserta ' + norm);
+      newProfileRow[5] = 'Laki-laki';
+      newProfileRow[6] = (ld && ld.satker_nama) ? ld.satker_nama : '';
+      newProfileRow[7] = 'Pendidikan Agama Islam';
+      newProfileRow[8] = (ld && ld.namaIjazahS1) ? ld.namaIjazahS1 : '';
+      newProfileRow[10] = (ld && ld.emailPribadi) ? ld.emailPribadi : '';
+      newProfileRow[11] = (ld && ld.whatsapp) ? ("'" + cleanNoPeserta_(ld.whatsapp)) : '';
+      newProfileRow[13] = "'" + norm;
+      newProfileRow[17] = (ld && ld.tempatlahir) ? ld.tempatlahir : '';
+      newProfileRow[18] = (ld && ld.tanggallahir) ? ld.tanggallahir : '';
+      newProfileRow[20] = 'Aktif';
+      newProfileRow[21] = 'Auto-sinkron dari data modul ke Data_Peserta';
+      newProfileRow[23] = new Date();
+      newProfileRow[24] = 'system-sync';
+      if (ld) {
+        newProfileRow[32] = ld.dom_prov_nama || '';
+        newProfileRow[33] = ld.dom_kab_nama || '';
+        newProfileRow[41] = ld.sat_prov_nama || '';
+        newProfileRow[42] = ld.sat_kab_nama || '';
+        newProfileRow[43] = ld.JenjangMengajar || '';
+        newProfileRow[46] = ld.statusGuru || '';
+      }
+      missingPesertaRows.push(newProfileRow);
+      list.push(Object.assign({}, mapPesertaRowToProfile_(newProfileRow, tz), {
         laporDiri: ld || { filled: false, revisiStatus: 0 },
         rpl: rplIndex[norm] || { filled: false, revisiStatus: 0 },
         praUkin: ukinIndex[norm] || { linkVideo: '', linkPerangkat: '', verifVideo: 'Belum Dinilai', verifPerangkat: 'Belum Dinilai', catatanVideo: '', catatanPerangkat: '' },
-      });
+      }));
     });
+    if (missingPesertaRows.length > 0) {
+      const targetPSheet = ensurePesertaSheetColumns_(ss);
+      targetPSheet.getRange(targetPSheet.getLastRow() + 1, 1, missingPesertaRows.length, 48).setValues(missingPesertaRows);
+    }
   }
 
   const staff = getStaffListForSession_(ss, session);
@@ -364,15 +378,21 @@ function handleUpsertPeserta_(session, payload) {
   if (!noAkun || !payload.nama) return { ok: false, message: 'No Akun dan Nama wajib diisi.' };
 
   const ss = getMasterSpreadsheet_();
-  const sheet = ss.getSheetByName(SHEETS.PESERTA);
+  const sheet = ensurePesertaSheetColumns_(ss);
   const rowIdx = findUniqueNoPesertaRow_(sheet, noAkun);
 
   if (rowIdx !== -1) {
-    const prev = sheet.getRange(rowIdx, 1, 1, 25).getValues()[0];
+    const prev = padMatrixRow_(sheet.getRange(rowIdx, 1, 1, Math.max(sheet.getLastColumn(), 48)).getValues()[0], 48);
     sheet.getRange(rowIdx, 3, 1, 2).setValues([[safeSheetText_(payload.nim || prev[2]), safeSheetText_(payload.nama)]]);
     sheet.getRange(rowIdx, 7, 1, 2).setValues([[safeSheetText_(payload.instansi || prev[6]), safeSheetText_(payload.mapel || prev[7])]]);
     sheet.getRange(rowIdx, 11, 1, 2).setValues([[safeSheetText_(payload.email || prev[10]), "'" + cleanNoPeserta_(payload.telp || prev[11])]]);
     sheet.getRange(rowIdx, 20).setValue(safeSheetText_(payload.kelas || prev[19]));
+    if (payload.provinsiTugas !== undefined) sheet.getRange(rowIdx, 42).setValue(safeSheetText_(payload.provinsiTugas));
+    if (payload.kabupatenTugas !== undefined) sheet.getRange(rowIdx, 43).setValue(safeSheetText_(payload.kabupatenTugas));
+    if (payload.jenjang !== undefined) sheet.getRange(rowIdx, 44).setValue(safeSheetText_(payload.jenjang));
+    if (payload.gelombang !== undefined) sheet.getRange(rowIdx, 45).setValue(safeSheetText_(payload.gelombang));
+    if (payload.sumberDana !== undefined) sheet.getRange(rowIdx, 46).setValue(safeSheetText_(payload.sumberDana));
+    if (payload.statusGuru !== undefined) sheet.getRange(rowIdx, 47).setValue(safeSheetText_(payload.statusGuru));
 
     appendAuditLog_({
       actorRole: session.role, actorId: session.userId, actorName: session.nama,
@@ -383,11 +403,12 @@ function handleUpsertPeserta_(session, payload) {
     });
   } else {
     const nextNo = Math.max(sheet.getLastRow(), 1);
-    const row = new Array(25).fill('');
+    const row = padMatrixRow_([], 48);
     row[0] = nextNo;
     row[1] = "'" + noAkun;
     row[2] = "'" + cleanNoPeserta_(payload.nim || noAkun);
     row[3] = safeSheetText_(payload.nama);
+    row[4] = safeSheetText_(payload.kategoriPeserta || '');
     row[5] = payload.jk || 'Laki-laki';
     row[6] = safeSheetText_(payload.instansi || '-');
     row[7] = safeSheetText_(payload.mapel || '-');
@@ -398,6 +419,12 @@ function handleUpsertPeserta_(session, payload) {
     row[18] = payload.tanggalLahir || '';
     row[19] = safeSheetText_(payload.kelas || 'PAI-A');
     row[20] = 'Aktif';
+    row[41] = safeSheetText_(payload.provinsiTugas || '');
+    row[42] = safeSheetText_(payload.kabupatenTugas || '');
+    row[43] = safeSheetText_(payload.jenjang || '');
+    row[44] = safeSheetText_(payload.gelombang || '');
+    row[45] = safeSheetText_(payload.sumberDana || '');
+    row[46] = safeSheetText_(payload.statusGuru || '');
     sheet.appendRow(row);
 
     appendAuditLog_({

@@ -255,17 +255,37 @@ function onOpen() {
     .addToUi();
 }
 
-function setupAllSheets() {
-  const ss = getMasterSpreadsheet_();
-
-  ensureSheet_(ss, SHEETS.PESERTA, [
+function getPesertaSheetHeaders_() {
+  return [
     'No', 'No_Akun', 'NIM', 'Nama', 'Kategori_Peserta', 'Jenis_Kelamin', 'Tempat_Tugas',
     'Mapel', 'Nama_Ijazah', 'Nama_Ibu', 'Email', 'Telp', 'NPK_NUPTK', 'NIK', 'NIP', 'Status_Pegawai',
     'Golongan', 'Tempat_Lahir', 'Tanggal_Lahir', 'Kelas', 'Status_Aktif', 'Catatan_Status',
     'Link_Bukti_Status', 'Status_Updated_At', 'Status_Updated_By',
     'Wali_Kelas', 'WA_Wali_Kelas', 'Link_Grup_WA', 'Status_Grup_WA',
-    'Verifikator_Linieritas', 'Verifikator_UKIN', 'Verifikator_RPL'
-  ]);
+    'Verifikator_Linieritas', 'Verifikator_UKIN', 'Verifikator_RPL',
+    'Provinsi', 'Kabupaten', 'Kecamatan', 'Kelurahan', 'Jalan', 'RT', 'RW', 'Kode_Pos',
+    'Alamat_Tempat_Tugas', 'Provinsi_Tempat_Tugas', 'Kabupaten_Tempat_Tugas',
+    'Jenjang', 'Gelombang', 'Sumber_Dana', 'Status_Guru', 'Non_Aktif_Permanen'
+  ];
+}
+
+function ensurePesertaSheetColumns_(ss) {
+  const headers = getPesertaSheetHeaders_();
+  const sheet = ensureSheet_(ss, SHEETS.PESERTA, headers);
+  if (sheet.getLastColumn() < headers.length) {
+    const startCol = sheet.getLastColumn() + 1;
+    const missingHeaders = headers.slice(startCol - 1);
+    if (missingHeaders.length > 0) {
+      sheet.getRange(1, startCol, 1, missingHeaders.length).setValues([missingHeaders]).setFontWeight('bold');
+    }
+  }
+  return sheet;
+}
+
+function setupAllSheets() {
+  const ss = getMasterSpreadsheet_();
+
+  ensurePesertaSheetColumns_(ss);
 
   const staffSheet = ensureSheet_(ss, SHEETS.STAFF, [
     'Staff_ID', 'Username', 'Password_Hash', 'Nama', 'Role', 'Kelas_Binaan', 'Status_Akun', 'Created_At',
@@ -291,13 +311,27 @@ function setupAllSheets() {
   }
 
   const setSheet = ensureSheet_(ss, SHEETS.SETTINGS, ['Key', 'Value', 'Description', 'Updated_At', 'Updated_By']);
-  if (setSheet.getLastRow() === 1) {
-    setSheet.getRange(2, 1, 4, 5).setValues([
-      ['Nama_Batch', 'PPG Daljab Batch 1 Tahun 2026', 'Nama batch aktif', new Date(), 'system'],
-      ['Template_Pakta_Integritas', 'https://drive.google.com', 'Tautan template Pakta Integritas Lapor Diri', new Date(), 'system'],
-      ['Contoh_Pas_Foto', 'https://drive.google.com', 'Tautan contoh Pas Foto 4x6 background merah', new Date(), 'system'],
-      ['Pesan_Sambutan', 'Selamat datang di Portal PPG Terintegrasi UIN Jakarta', 'Teks banner dashboard', new Date(), 'system'],
-    ]);
+  const defaultSettings = [
+    ['namaBatch', 'PPG Daljab Batch 1 Tahun 2026', 'Nama batch aktif'],
+    ['templatePakta', 'https://drive.google.com', 'Tautan template Pakta Integritas Lapor Diri'],
+    ['contohFoto', 'https://drive.google.com', 'Tautan contoh Pas Foto 4x6 background merah'],
+    ['pesanSambutan', 'Selamat datang di Portal PPG Terintegrasi UIN Jakarta', 'Teks banner dashboard'],
+    ['globalClosedTitle', 'Portal PPG Sedang Ditutup Sementara', 'Judul layar countdown penutupan portal'],
+    ['globalClosedMessage', 'Layanan peserta sedang dipersiapkan oleh Tim LPTK.', 'Pesan layar countdown penutupan portal'],
+    ['globalCountdownLabel', 'Portal Dibuka Kembali Dalam', 'Label countdown global'],
+    ['Rpl_Rubrik_JSON', JSON.stringify(getDefaultRplRubrik_()), 'Rubrik penilaian RPL default'],
+  ];
+  const existingKeys = {};
+  if (setSheet.getLastRow() >= 2) {
+    setSheet.getRange(2, 1, setSheet.getLastRow() - 1, 1).getValues().forEach(function(r) {
+      if (r[0]) existingKeys[String(r[0]).trim()] = true;
+    });
+  }
+  const missingSettingRows = defaultSettings
+    .filter(function(item) { return !existingKeys[item[0]]; })
+    .map(function(item) { return [item[0], item[1], item[2], new Date(), 'system']; });
+  if (missingSettingRows.length > 0) {
+    setSheet.getRange(setSheet.getLastRow() + 1, 1, missingSettingRows.length, 5).setValues(missingSettingRows);
   }
 
   ensureSheet_(ss, SHEETS.LAPOR_DIRI, getLaporDiriSheetHeaders_());

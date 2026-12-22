@@ -313,14 +313,21 @@ function handleSubmitLaporDiri_(session, formData) {
     }
 
     // Sinkronkan pembaruan biodata peserta ke Data_Peserta agar Profil Peserta selalu terupdate
-    const pSheet = ss.getSheetByName(SHEETS.PESERTA);
+    const pSheet = ensurePesertaSheetColumns_(ss);
     const pIdx = findUniqueNoPesertaRow_(pSheet, noAkun);
     if (pIdx !== -1) {
       if (formData.satker_nama) pSheet.getRange(pIdx, 7).setValue(safeSheetText_(formData.satker_nama));
+      if (formData.namaIjazahS1) pSheet.getRange(pIdx, 9).setValue(safeSheetText_(String(formData.namaIjazahS1).toUpperCase()));
       if (formData.emailPribadi) pSheet.getRange(pIdx, 11).setValue(safeSheetText_(formData.emailPribadi));
       if (formData.whatsapp) pSheet.getRange(pIdx, 12).setValue("'" + cleanNoPeserta_(formData.whatsapp));
       if (formData.tempatlahir) pSheet.getRange(pIdx, 18).setValue(safeSheetText_(String(formData.tempatlahir).toUpperCase()));
       if (formData.tanggallahir) pSheet.getRange(pIdx, 19).setValue(formData.tanggallahir);
+      if (formData.dom_prov_nama) pSheet.getRange(pIdx, 33).setValue(safeSheetText_(formData.dom_prov_nama));
+      if (formData.dom_kab_nama) pSheet.getRange(pIdx, 34).setValue(safeSheetText_(formData.dom_kab_nama));
+      if (formData.sat_prov_nama) pSheet.getRange(pIdx, 42).setValue(safeSheetText_(formData.sat_prov_nama));
+      if (formData.sat_kab_nama) pSheet.getRange(pIdx, 43).setValue(safeSheetText_(formData.sat_kab_nama));
+      if (formData.JenjangMengajar) pSheet.getRange(pIdx, 44).setValue(safeSheetText_(formData.JenjangMengajar));
+      if (formData.statusGuru) pSheet.getRange(pIdx, 47).setValue(safeSheetText_(formData.statusGuru));
     }
 
     appendAuditLog_({
@@ -383,7 +390,7 @@ function handleImportLaporDiriBatch_(session, payload) {
   try {
     const ss = getMasterSpreadsheet_();
     const lSheet = ensureSheet_(ss, SHEETS.LAPOR_DIRI, getLaporDiriSheetHeaders_());
-    const pSheet = ss.getSheetByName(SHEETS.PESERTA);
+    const pSheet = ensurePesertaSheetColumns_(ss);
 
     const L_COLS = 70;
     const lLast = lSheet.getLastRow();
@@ -396,7 +403,7 @@ function handleImportLaporDiriBatch_(session, payload) {
       if (k) lMap[k] = i;
     }
 
-    const P_COLS = 32;
+    const P_COLS = 48;
     const pLast = pSheet ? pSheet.getLastRow() : 0;
     const pMatrix = pSheet && pLast >= 2
       ? pSheet.getRange(2, 1, pLast - 1, Math.max(pSheet.getLastColumn(), P_COLS)).getValues().map(function(r) { return padMatrixRow_(r, P_COLS); })
@@ -519,6 +526,12 @@ function handleImportLaporDiriBatch_(session, payload) {
           if (rowData[16] && rowData[16] !== "'") pRow[11] = rowData[16];
           if (rowData[4]) pRow[17] = rowData[4];
           if (rowData[5]) pRow[18] = rowData[5];
+          if (rowData[23]) pRow[32] = rowData[23];
+          if (rowData[25]) pRow[33] = rowData[25];
+          if (rowData[37]) pRow[41] = rowData[37];
+          if (rowData[39]) pRow[42] = rowData[39];
+          if (rowData[32]) pRow[43] = rowData[32];
+          if (rowData[10]) pRow[46] = rowData[10];
           pUpdatedCount++;
         } else {
           const pRowNew = padMatrixRow_([], P_COLS);
@@ -526,7 +539,7 @@ function handleImportLaporDiriBatch_(session, payload) {
           pRowNew[1] = "'" + noAkun;
           pRowNew[2] = '-';
           pRowNew[3] = rowData[2] || ('Peserta ' + noAkun);
-          pRowNew[4] = 'PPG Daljab 2026';
+          pRowNew[4] = '';
           pRowNew[5] = 'Laki-laki';
           pRowNew[6] = rowData[31] || '-';
           pRowNew[7] = 'Pendidikan Agama Islam';
@@ -544,6 +557,12 @@ function handleImportLaporDiriBatch_(session, payload) {
           pRowNew[21] = 'Auto-registrasi dari Import Lapor Diri';
           pRowNew[23] = now;
           pRowNew[24] = session.nama;
+          pRowNew[32] = rowData[23] || '';
+          pRowNew[33] = rowData[25] || '';
+          pRowNew[41] = rowData[37] || '';
+          pRowNew[42] = rowData[39] || '';
+          pRowNew[43] = rowData[32] || '';
+          pRowNew[46] = rowData[10] || '';
           pMap[norm] = pMatrix.length + newPRows.length;
           newPRows.push(pRowNew);
         }

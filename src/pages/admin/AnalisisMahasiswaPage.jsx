@@ -5,26 +5,30 @@ import {
   BookOpen,
   Database,
   Download,
+  Eye,
   FileSpreadsheet,
   MapPin,
   RefreshCw,
   RotateCcw,
+  Search,
+  UserCheck,
   Users,
   Wallet,
 } from 'lucide-react';
 import { callApi } from '../../services/apiClient';
 import { useMonitoringData } from '../../services/monitoringStore';
 import { useToast } from '../../context/ToastContext';
-import { loadPptxGen } from '../../utils/externalLibs';
+import { loadPptxGen, loadXlsx } from '../../utils/externalLibs';
 import Card from '../../components/ui/Card';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
+import Modal from '../../components/ui/Modal';
+import PaginationBar from '../../components/ui/PaginationBar';
 import PageTransition from '../../components/ui/PageTransition';
-import { Select } from '../../components/ui/Input';
+import { Input, Select } from '../../components/ui/Input';
 
 const COLORS = ['#2865d7', '#1c9b91', '#e5a33a', '#8068c8', '#d96b6b', '#4e91b7', '#8a9a5b', '#bd78a8', '#6d7c91', '#c18a54'];
-const SENSITIVE_RE = /(^no$|no akun|\bnim\b|nama|email|telepon|handphone|\bnik\b|\bnip\b|npk|nuptk|tanggal lahir|tempat lahir|alamat|kode pos|\brt\b|\brw\b|kelurahan|kecamatan)/i;
-const EXACT_SENSITIVE = new Set(['provinsi', 'kabupaten', 'jalan', 'rt', 'rw', 'kelurahan', 'kecamatan']);
+const CREDENTIAL_ONLY_RE = /(^\s*nik\s*$|password)/i;
 
 function norm(v) {
   return String(v ?? '').trim();
@@ -34,8 +38,8 @@ function normalizeHeader(v) {
 }
 function safeHeader(h) {
   const s = String(h || '').trim().toLowerCase();
-  if (EXACT_SENSITIVE.has(s)) return false;
-  return !SENSITIVE_RE.test(s);
+  if (!s || s.startsWith('__')) return false;
+  return !CREDENTIAL_ONLY_RE.test(s);
 }
 function fmt(n) {
   return Number(n || 0).toLocaleString('id-ID');
@@ -107,6 +111,11 @@ export default function AnalisisMahasiswaPage() {
   const [exploreCol, setExploreCol] = useState('');
   const { peserta, refreshing: loadingPortal, forceRefresh: forceRefreshMonitoring } = useMonitoringData();
   const [verRecords, setVerRecords] = useState([]);
+  const [viewMode, setViewMode] = useState('both'); // 'both' | 'massal' | 'individu'
+  const [individuSearch, setIndividuSearch] = useState('');
+  const [individuPage, setIndividuPage] = useState(1);
+  const individuPageSize = 25;
+  const [selectedIndividu, setSelectedIndividu] = useState(null);
   const [exportingPpt, setExportingPpt] = useState(false);
 
   const resolveHeader = useCallback(
@@ -119,10 +128,10 @@ export default function AnalisisMahasiswaPage() {
 
   const fields = useMemo(
     () => ({
-      mapel: resolveHeader('Mapel') || resolveHeader('Mata Pelajaran'),
+      mapel: resolveHeader('Bidang Studi') || resolveHeader('Mapel') || resolveHeader('Mata Pelajaran'),
       dana: resolveHeader('Sumber Dana'),
-      prov: resolveHeader('Provinsi Tempat Tugas') || resolveHeader('Provinsi'),
-      kab: resolveHeader('Kabupaten Tempat Tugas') || resolveHeader('Kabupaten'),
+      prov: resolveHeader('Provinsi Tugas') || resolveHeader('Provinsi Tempat Tugas') || resolveHeader('Provinsi'),
+      kab: resolveHeader('Kabupaten/Kota') || resolveHeader('Kabupaten Tempat Tugas') || resolveHeader('Kabupaten'),
       laporStatus: resolveHeader('Status Lapor Diri'),
       statusAktif: resolveHeader('Status Aktif'),
     }),
@@ -150,9 +159,9 @@ export default function AnalisisMahasiswaPage() {
     const safeCols = headers.filter(safeHeader);
     const sanitizedRows = cleanRows.map((r) => {
       const obj = {};
-      safeCols.forEach((h) => {
+      headers.forEach((h) => {
         const v = r[h];
-        obj[h] = v instanceof Date ? v.toISOString().slice(0, 10) : v;
+        obj[h] = v instanceof Date ? v.toISOString().slice(0, 10) : v ?? '';
       });
       return obj;
     });
@@ -161,7 +170,13 @@ export default function AnalisisMahasiswaPage() {
     setColumnStats(computeColumnStats(cleanRows, headers));
     setSourceMeta(meta);
     setFilters({ mapel: '', dana: '', prov: '', kab: '', laporStatus: '', statusAktif: '' });
-    setExploreCol(safeCols.includes('Status Lapor Diri') ? 'Status Lapor Diri' : safeCols.includes('Mapel') ? 'Mapel' : safeCols[0] || '');
+    const excludeExplore = new Set(['No', 'Nomor Akun', 'Nama Lengkap']);
+    const firstExplore =
+      safeCols.find((h) => !excludeExplore.has(h) && !['Bidang Studi', 'Sumber Dana', 'Provinsi Tugas', 'Kabupaten/Kota'].includes(h)) ||
+      safeCols.find((h) => !excludeExplore.has(h)) ||
+      safeCols[0] ||
+      '';
+    setExploreCol(firstExplore);
   }, []);
 
   const loadVerRecords = useCallback(async () => {
@@ -193,27 +208,44 @@ export default function AnalisisMahasiswaPage() {
         const ld = p.laporDiri || {};
         const v = verMap.get(String(p.noAkun || '').trim()) || {};
         const autoLin = v.autoLinearity?.status || ld.autoLinearityStatus || (ld.filled ? 'Menunggu Evaluasi' : 'Belum Mengisi');
+        const bidStudi = p.mapel && p.mapel !== '-' ? p.mapel : '';
+        const provTugas = ld.sat_prov_nama || p.provinsiTugas || ld.dom_prov_nama || p.provinsi || '';
+        const kabTugas = ld.sat_kab_nama || p.kabupatenTugas || ld.dom_kab_nama || p.kabupaten || '';
+        const tempatTugas = ld.satker_nama || (p.instansi && p.instansi !== '-' ? p.instansi : '');
+        const rplInfo = p.rpl?.filled
+          ? (p.rpl.assessment ? `Dinilai (${Number(p.rpl.assessment.rataRata || 0).toFixed(1)})` : p.rpl.verifStatus || 'Sudah Isi')
+          : 'Belum Isi';
+        const ukinInfo =
+          p.praUkin?.linkVideo || p.praUkin?.linkPerangkat
+            ? `${p.praUkin.verifVideo || 'Belum'} / ${p.praUkin.verifPerangkat || 'Belum'}`
+            : 'Belum Isi';
+
         return {
           No: idx + 1,
-          'No Akun': p.noAkun,
+          'Nomor Akun': p.noAkun,
           'Nama Lengkap': p.nama,
+          'Bidang Studi': bidStudi,
+          'Sumber Dana': p.sumberDana || '',
+          'Provinsi Tugas': provTugas,
+          'Kabupaten/Kota': kabTugas,
+          'Tempat Tugas': tempatTugas,
+          Jenjang: ld.JenjangMengajar || p.jenjang || '',
+          'Kategori Peserta': p.kategoriPeserta || '',
+          Gelombang: p.gelombang || '',
+          'Status Guru': ld.statusGuru || p.statusGuru || '',
+          'Jenis Kelamin': p.jk && p.jk !== '-' ? p.jk : '',
+          Kelas: p.kelas && p.kelas !== 'Belum Diplot' ? p.kelas : 'Belum Diplot',
+          'Wali Kelas': p.waliKelas || '',
           'Status Lapor Diri': ld.filled ? 'Sudah Lapor Diri' : 'Belum Lapor Diri',
           'Deteksi Linieritas': autoLin,
           'Verifikasi Linieritas': v.overallStatus || (ld.filled ? 'Belum Diverifikasi' : 'Belum Mengisi'),
-          'Kategori Peserta': p.kategoriPeserta || 'GK/Reguler',
-          'Jenis Kelamin': p.jk || '-',
-          'Tempat Tugas': ld.satker_nama || p.instansi || '-',
-          Mapel: p.mapel || '-',
-          'Provinsi Tempat Tugas': ld.sat_prov_nama || p.provinsiTugas || p.provinsi || '-',
-          'Kabupaten Tempat Tugas': ld.sat_kab_nama || p.kabupatenTugas || p.kabupaten || '-',
-          Jenjang: ld.JenjangMengajar || p.jenjang || '-',
-          'Jenjang Ijazah Acuan': ld.jenjangPendidikan || (ld.filled ? 'S1' : '-'),
-          'Kategori PT': ld.jenisPt || (ld.filled ? 'Umum' : '-'),
-          Gelombang: p.gelombang || 'Batch 1',
-          'Sumber Dana': p.sumberDana || 'APBN',
-          'Status Guru': ld.statusGuru || p.statusGuru || '-',
+          'Status RPL': rplInfo,
+          'Status Pra UKIN': ukinInfo,
           'Status Aktif': p.statusAktif || 'Aktif',
-          Kelas: p.kelas || 'Belum Diplot',
+          'Jenjang Ijazah Acuan': ld.jenjangPendidikan || '',
+          'Kategori PT': ld.jenisPt || '',
+          'Perguruan Tinggi S1': ld.s1Univ || '',
+          'Program Studi S1': ld.s1Prodi || '',
         };
       });
 
@@ -300,8 +332,58 @@ export default function AnalisisMahasiswaPage() {
     };
   }, [filtered, mapelEntries, fields]);
 
-  const safeExploreHeaders = useMemo(() => allHeaders.filter(safeHeader), [allHeaders]);
+  const safeExploreHeaders = useMemo(
+    () => allHeaders.filter((h) => safeHeader(h) && !['No', 'Nomor Akun', 'Nama Lengkap'].includes(h)),
+    [allHeaders]
+  );
   const exploreEntries = useMemo(() => (exploreCol ? sortEntries(countBy(filtered, exploreCol, true), 'count') : []), [filtered, exploreCol]);
+
+  const individuFiltered = useMemo(() => {
+    const q = individuSearch.trim().toLowerCase();
+    if (!q) return filtered;
+    return filtered.filter((r) =>
+      `${r['Nomor Akun']} ${r['Nama Lengkap']} ${r['Bidang Studi']} ${r['Sumber Dana']} ${r['Provinsi Tugas']} ${r['Kabupaten/Kota']} ${r['Tempat Tugas']} ${r.Kelas}`
+        .toLowerCase()
+        .includes(q)
+    );
+  }, [filtered, individuSearch]);
+
+  const individuTotalPages = Math.max(1, Math.ceil(individuFiltered.length / individuPageSize));
+  const safeIndividuPage = Math.min(individuPage, individuTotalPages);
+  const pagedIndividu = useMemo(
+    () => individuFiltered.slice((safeIndividuPage - 1) * individuPageSize, safeIndividuPage * individuPageSize),
+    [individuFiltered, safeIndividuPage]
+  );
+
+  useEffect(() => {
+    setIndividuPage(1);
+  }, [individuSearch, filters]);
+
+  const handleDownloadXlsxMassal = async () => {
+    if (!individuFiltered.length) return;
+    const XLSX = await loadXlsx();
+    const exportCols = allHeaders;
+    const aoa = [
+      exportCols,
+      ...individuFiltered.map((row) => exportCols.map((h) => String(row[h] ?? ''))),
+    ];
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    const range = XLSX.utils.decode_range(ws['!ref'] || 'A1:A1');
+    for (let R = range.s.r; R <= range.e.r; R++) {
+      for (let C = range.s.c; C <= range.e.c; C++) {
+        const ref = XLSX.utils.encode_cell({ r: R, c: C });
+        if (ws[ref]) {
+          ws[ref].t = 's';
+          ws[ref].z = '@';
+        }
+      }
+    }
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Analisis_Mahasiswa');
+    const stamp = new Date().toISOString().slice(0, 10);
+    XLSX.writeFile(wb, `Analisis_Mahasiswa_PPG_${stamp}.xlsx`);
+    showToast('success', `Berhasil mengekspor ${individuFiltered.length.toLocaleString('id-ID')} data mahasiswa (.xlsx).`);
+  };
 
   const qualitySummary = useMemo(() => {
     const empty = columnStats.filter((x) => x.filled === 0).length;
@@ -380,6 +462,16 @@ export default function AnalisisMahasiswaPage() {
           <Button
             variant="outline"
             size="sm"
+            icon={FileSpreadsheet}
+            disabled={!individuFiltered.length}
+            onClick={handleDownloadXlsxMassal}
+            className="bg-white/10 text-white border-white/25 hover:bg-white/20"
+          >
+            Ekspor Excel (.xlsx)
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
             icon={Download}
             disabled={!filtered.length}
             loading={exportingPpt}
@@ -391,14 +483,34 @@ export default function AnalisisMahasiswaPage() {
         </div>
       </div>
 
-      {/* Source Info */}
+      {/* Mode Switcher: Massal + Individu */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-        <Badge tone="info" icon={Database}>
-          {sourceMeta.fileName ? `${sourceMeta.fileName} • ${sourceMeta.sheetName}` : 'Menyelaraskan data dari Progres Lapor Diri...'}
-        </Badge>
-        <span>
-          {allRows.length ? `${fmt(allRows.length)} peserta • ${fmt(allHeaders.length)} variabel` : loadingPortal ? 'Memuat...' : 'Data kosong'}
-        </span>
+        <div className="flex items-center gap-2 flex-wrap">
+          <Badge tone="info" icon={Database}>
+            {sourceMeta.fileName ? `${sourceMeta.fileName} • ${sourceMeta.sheetName}` : 'Menyelaraskan data dari Progres Lapor Diri...'}
+          </Badge>
+          <span>
+            {allRows.length ? `${fmt(allRows.length)} peserta • ${fmt(allHeaders.length)} header` : loadingPortal ? 'Memuat...' : 'Data kosong'}
+          </span>
+        </div>
+        <div className="inline-flex p-1 bg-slate-200/70 rounded-xl gap-1">
+          {[
+            { id: 'both', label: 'Massal & Individu' },
+            { id: 'massal', label: 'Data Massal (Grafik)' },
+            { id: 'individu', label: 'Data Individu' },
+          ].map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              onClick={() => setViewMode(m.id)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                viewMode === m.id ? 'bg-white ppg-text-primary shadow-sm' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              {m.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {!allRows.length ? (
@@ -458,12 +570,12 @@ export default function AnalisisMahasiswaPage() {
           >
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
               {[
-                { key: 'laporStatus', label: 'Progres Lapor Diri', empty: 'Semua progres' },
-                { key: 'statusAktif', label: 'Status Peserta', empty: 'Aktif & Non-Aktif' },
-                { key: 'mapel', label: 'Bidang Studi / Mapel', empty: 'Semua bidang studi' },
-                { key: 'dana', label: 'Sumber Dana', empty: 'Semua sumber dana' },
-                { key: 'prov', label: 'Provinsi Tempat Tugas', empty: 'Semua provinsi' },
-                { key: 'kab', label: 'Kabupaten / Kota Tugas', empty: 'Semua kabupaten/kota' },
+                { key: 'mapel', label: 'Bidang Studi', empty: 'Semua Bidang Studi' },
+                { key: 'dana', label: 'Sumber Dana', empty: 'Semua Sumber Dana' },
+                { key: 'prov', label: 'Provinsi Tugas', empty: 'Semua Provinsi Tugas' },
+                { key: 'kab', label: 'Kabupaten/Kota', empty: 'Semua Kabupaten/Kota' },
+                { key: 'laporStatus', label: 'Status Lapor Diri', empty: 'Semua Status Lapor Diri' },
+                { key: 'statusAktif', label: 'Status Aktif', empty: 'Aktif & Non-Aktif' },
               ].map((f) => (
                 <div key={f.key}>
                   <label className="block text-[11px] font-bold text-slate-600 mb-1">{f.label}</label>
@@ -480,13 +592,15 @@ export default function AnalisisMahasiswaPage() {
             </div>
           </Card>
 
+          {(viewMode === 'both' || viewMode === 'massal') && (
+            <>
           {/* 4 Distribusi Utama */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <Card title="Distribusi Bidang Studi / Mapel" icon={BookOpen}>
+            <Card title="Distribusi Bidang Studi" icon={BookOpen}>
               <HorizontalBarList entries={mapelEntries} color={COLORS[0]} />
             </Card>
 
-            <Card title="Komposisi Sumber Dana" icon={Wallet}>
+            <Card title="Distribusi Sumber Dana" icon={Wallet}>
               {!danaEntries.length ? (
                 <p className="text-xs text-slate-400 py-8 text-center">Tidak ada data.</p>
               ) : (
@@ -535,7 +649,7 @@ export default function AnalisisMahasiswaPage() {
             </Card>
 
             <Card
-              title="Seluruh Provinsi Tempat Tugas"
+              title="Distribusi Provinsi Tugas"
               icon={MapPin}
               headerRight={
                 <div className="flex gap-1">
@@ -548,7 +662,7 @@ export default function AnalisisMahasiswaPage() {
             </Card>
 
             <Card
-              title="Seluruh Kabupaten / Kota"
+              title="Distribusi Kabupaten/Kota"
               icon={MapPin}
               headerRight={
                 <div className="flex gap-1">
@@ -568,7 +682,7 @@ export default function AnalisisMahasiswaPage() {
                 <table className="w-full text-left text-xs">
                   <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
                     <tr>
-                      <th className="px-3 py-2">Mapel</th>
+                      <th className="px-3 py-2">Bidang Studi</th>
                       {crossDana.series.map((s) => <th key={s.label} className="px-3 py-2 text-right">{s.label}</th>)}
                     </tr>
                   </thead>
@@ -586,12 +700,12 @@ export default function AnalisisMahasiswaPage() {
               </div>
             </Card>
 
-            <Card title="Bidang Studi × Provinsi" icon={BarChart3}>
+            <Card title="Bidang Studi × Provinsi Tugas" icon={BarChart3}>
               <div className="overflow-x-auto max-h-72">
                 <table className="w-full text-left text-xs">
                   <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 sticky top-0">
                     <tr>
-                      <th className="px-3 py-2">Mapel</th>
+                      <th className="px-3 py-2">Bidang Studi</th>
                       {crossProv.series.map((s) => <th key={s.label} className="px-3 py-2 text-right">{s.label}</th>)}
                     </tr>
                   </thead>
@@ -666,7 +780,7 @@ export default function AnalisisMahasiswaPage() {
           </Card>
 
           {/* Kualitas Data */}
-          <Card title="Kualitas dan Kelengkapan Data" subtitle="Pemeriksaan seluruh kolom tanpa menampilkan isi identitas pribadi.">
+          <Card title="Kualitas dan Kelengkapan Data" subtitle="Pemeriksaan kelengkapan seluruh header data mahasiswa.">
             <div className="flex flex-wrap gap-2 mb-3 text-xs">
               <Badge tone="info">{fmt(qualitySummary.totalCols)} Kolom Diperiksa</Badge>
               <Badge tone="danger">{fmt(qualitySummary.empty)} Kosong Semua</Badge>
@@ -694,9 +808,7 @@ export default function AnalisisMahasiswaPage() {
                     else if (c.missing / rowMax > 0.5) st = { label: 'Banyak kosong', tone: 'warning' };
                     return (
                       <tr key={c.name}>
-                        <td className="px-3 py-2 font-semibold text-slate-800">
-                          {c.name} {c.sensitive && <span className="text-[10px] text-slate-400">(privat)</span>}
-                        </td>
+                        <td className="px-3 py-2 font-semibold text-slate-800">{c.name}</td>
                         <td className="px-3 py-2 text-slate-600">{c.type}</td>
                         <td className="px-3 py-2 text-right font-mono">{fmt(c.filled)}</td>
                         <td className="px-3 py-2 text-right font-mono">{fmt(c.missing)}</td>
@@ -709,8 +821,126 @@ export default function AnalisisMahasiswaPage() {
               </table>
             </div>
           </Card>
+            </>
+          )}
+
+          {(viewMode === 'both' || viewMode === 'individu') && (
+            <Card
+              title={`Data Individu Mahasiswa PPG (${fmt(individuFiltered.length)} dari ${fmt(allRows.length)} Peserta)`}
+              subtitle="Menampilkan rincian per mahasiswa sesuai filter analisis silang; klik Detail untuk melihat seluruh header individu."
+              icon={UserCheck}
+              headerRight={
+                <div className="relative w-full sm:w-72">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Input
+                    value={individuSearch}
+                    onChange={(e) => setIndividuSearch(e.target.value)}
+                    placeholder="Cari nama, no akun, kabupaten, sekolah..."
+                    className="pl-9"
+                  />
+                </div>
+              }
+            >
+              <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
+                    <tr>
+                      <th className="px-3.5 py-2.5">Nomor Akun &amp; Nama Lengkap</th>
+                      <th className="px-3.5 py-2.5">Bidang Studi</th>
+                      <th className="px-3.5 py-2.5">Sumber Dana</th>
+                      <th className="px-3.5 py-2.5">Provinsi Tugas</th>
+                      <th className="px-3.5 py-2.5">Kabupaten/Kota</th>
+                      <th className="px-3.5 py-2.5">Tempat Tugas &amp; Kelas</th>
+                      <th className="px-3.5 py-2.5">Lapor Diri &amp; Status</th>
+                      <th className="px-3.5 py-2.5">Detail</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {pagedIndividu.length === 0 ? (
+                      <tr>
+                        <td colSpan={8} className="px-4 py-8 text-center text-slate-500">
+                          Tidak ada mahasiswa individu yang cocok dengan filter / pencarian.
+                        </td>
+                      </tr>
+                    ) : (
+                      pagedIndividu.map((row) => (
+                        <tr key={row['Nomor Akun']} className="hover:bg-slate-50">
+                          <td className="px-3.5 py-2.5">
+                            <p className="font-bold text-slate-900">{row['Nama Lengkap']}</p>
+                            <p className="font-mono text-slate-500">{row['Nomor Akun']}</p>
+                          </td>
+                          <td className="px-3.5 py-2.5 font-semibold text-slate-800">{row['Bidang Studi'] || <span className="text-slate-400">(Kosong)</span>}</td>
+                          <td className="px-3.5 py-2.5">{row['Sumber Dana'] ? <Badge tone="info">{row['Sumber Dana']}</Badge> : <span className="text-slate-400">(Kosong)</span>}</td>
+                          <td className="px-3.5 py-2.5">{row['Provinsi Tugas'] || <span className="text-slate-400">(Kosong)</span>}</td>
+                          <td className="px-3.5 py-2.5">{row['Kabupaten/Kota'] || <span className="text-slate-400">(Kosong)</span>}</td>
+                          <td className="px-3.5 py-2.5">
+                            <p className="font-medium text-slate-800">{row['Tempat Tugas'] || '-'}</p>
+                            <p className="text-[11px] text-slate-500">{row.Kelas} {row.Jenjang ? `• ${row.Jenjang}` : ''}</p>
+                          </td>
+                          <td className="px-3.5 py-2.5 space-y-1">
+                            <Badge tone={row['Status Lapor Diri'] === 'Sudah Lapor Diri' ? 'success' : 'neutral'}>
+                              {row['Status Lapor Diri']}
+                            </Badge>
+                            <div>
+                              <Badge tone={row['Status Aktif'] === 'Aktif' ? 'info' : 'danger'}>
+                                {row['Status Aktif']}
+                              </Badge>
+                            </div>
+                          </td>
+                          <td className="px-3.5 py-2.5">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              icon={Eye}
+                              onClick={() => setSelectedIndividu(row)}
+                            >
+                              Detail
+                            </Button>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              <PaginationBar
+                page={safeIndividuPage}
+                totalPages={individuTotalPages}
+                totalItems={individuFiltered.length}
+                pageSize={individuPageSize}
+                onPageChange={setIndividuPage}
+                label="mahasiswa individu"
+              />
+            </Card>
+          )}
         </>
       )}
+
+      <Modal
+        open={Boolean(selectedIndividu)}
+        onClose={() => setSelectedIndividu(null)}
+        title="Rincian Data Individu Mahasiswa"
+        subtitle={selectedIndividu ? `${selectedIndividu['Nama Lengkap']} (${selectedIndividu['Nomor Akun']})` : ''}
+        size="xl"
+        footer={
+          <Button variant="outline" onClick={() => setSelectedIndividu(null)}>
+            Tutup
+          </Button>
+        }
+      >
+        {selectedIndividu && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+            {allHeaders.map((h) => (
+              <div key={h} className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                <span className="block text-[10px] font-bold uppercase text-slate-500">{h}</span>
+                <strong className="block text-sm text-slate-900 mt-0.5 break-words">
+                  {selectedIndividu[h] || '-'}
+                </strong>
+              </div>
+            ))}
+          </div>
+        )}
+      </Modal>
     </PageTransition>
   );
 }
