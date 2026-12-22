@@ -97,6 +97,7 @@ export default function AppShell({ activeRoute, onNavigate, children }) {
               { key: '/admin/rpl/plotting', label: 'Data & Plotting RPL', icon: UsersRound },
               { key: '/admin/rpl/rubrik', label: 'Rubrik & Redaksi Nilai', icon: Sliders },
               { key: '/admin/rpl/live', label: 'Live Penilaian RPL', icon: ClipboardCheck },
+              { key: '/admin/rpl/pengaturan', label: 'Pengaturan RPL', icon: Settings },
             ],
           },
           {

@@ -23,6 +23,9 @@ const INITIAL_DB = {
     globalClosedMessage: 'Layanan peserta sedang dipersiapkan oleh Tim LPTK. Silakan pantau hitung mundur berikut untuk jadwal pembukaan.',
     globalCountdownTarget: '',
     globalCountdownLabel: 'Portal Dibuka Kembali Dalam',
+    rplRequireLaporDiri: 'Ya',
+    rplLockTitle: 'Akses RPL Belum Terbuka — Selesaikan Lapor Diri Terlebih Dahulu',
+    rplLockMessage: 'Anda wajib melengkapi dan mengirim formulir Lapor Diri terlebih dahulu sebelum dapat mengakses dan mengisi portofolio RPL.',
   },
   moduls: [
     {
@@ -448,6 +451,15 @@ export async function mockCall(action, payload = {}, token = '') {
     const p = db.peserta.find((x) => x.noAkun === targetAkun);
     if (p?.statusAktif === 'Non-Aktif') {
       return { ok: false, message: `Akses dikunci karena status Non-Aktif: ${p.catatanStatus}` };
+    }
+    const requireLapor = String(db.settings?.rplRequireLaporDiri ?? 'Ya') !== 'Tidak';
+    if (session.role === 'user' && requireLapor && !db.laporDiri[targetAkun]) {
+      return {
+        ok: false,
+        message:
+          db.settings?.rplLockMessage ||
+          'Anda wajib menyelesaikan Lapor Diri terlebih dahulu sebelum mengisi RPL.',
+      };
     }
     const existing = db.rpl[targetAkun];
     const currentStatus = existing ? existing.revisiStatus : 0;

@@ -70,7 +70,7 @@ function PortalRouter() {
     // Participant routes (User or Admin/Wali Kelas in Bypass Preview mode)
     if (role === 'user' || isBypassMode) {
       if (route === '/lapor-diri') return <LaporDiriPage onBack={goHome} />;
-      if (route === '/rpl') return <RplPage onBack={goHome} />;
+      if (route === '/rpl') return <RplPage onBack={goHome} onNavigate={setRoute} />;
       if (route === '/pra-ukin') return <PraUkinPage onBack={goHome} />;
       if (route === '/verifikasi-lapor-diri') return <HasilVerifikasiPage onNavigate={setRoute} />;
       if (route === '/pembagian-kelas') return <PembagianKelasPage onNavigate={setRoute} />;
@@ -99,6 +99,9 @@ function PortalRouter() {
       }
       if (route === '/admin/rpl/rubrik') {
         return <AdminRplPage viewMode="rubrik" />;
+      }
+      if (route === '/admin/rpl/pengaturan') {
+        return <AdminRplPage viewMode="pengaturan" />;
       }
       if (route === '/admin/rpl/live' || route === '/admin/penilaian-rpl') {
         return <PenilaianRplPage />;

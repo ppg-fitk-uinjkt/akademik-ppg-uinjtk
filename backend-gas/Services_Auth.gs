@@ -60,6 +60,9 @@ function handlePublicBootstrap_() {
       globalClosedMessage: settings['globalClosedMessage'] || 'Layanan peserta sedang dipersiapkan oleh Tim LPTK.',
       globalCountdownTarget: settings['globalCountdownTarget'] || '',
       globalCountdownLabel: settings['globalCountdownLabel'] || 'Portal Dibuka Kembali Dalam',
+      rplRequireLaporDiri: settings['rplRequireLaporDiri'] || 'Ya',
+      rplLockTitle: settings['rplLockTitle'] || 'Akses RPL Belum Terbuka — Selesaikan Lapor Diri Terlebih Dahulu',
+      rplLockMessage: settings['rplLockMessage'] || 'Anda wajib melengkapi dan mengirim formulir Lapor Diri terlebih dahulu sebelum dapat mengakses dan mengisi portofolio RPL.',
     }),
     moduls: moduls,
   };

@@ -319,6 +319,9 @@ function setupAllSheets() {
     ['globalClosedTitle', 'Portal PPG Sedang Ditutup Sementara', 'Judul layar countdown penutupan portal'],
     ['globalClosedMessage', 'Layanan peserta sedang dipersiapkan oleh Tim LPTK.', 'Pesan layar countdown penutupan portal'],
     ['globalCountdownLabel', 'Portal Dibuka Kembali Dalam', 'Label countdown global'],
+    ['rplRequireLaporDiri', 'Ya', 'Wajibkan peserta menyelesaikan Lapor Diri sebelum mengakses RPL (Ya/Tidak)'],
+    ['rplLockTitle', 'Akses RPL Belum Terbuka — Selesaikan Lapor Diri Terlebih Dahulu', 'Judul pengumuman saat RPL terkunci sebelum Lapor Diri'],
+    ['rplLockMessage', 'Anda wajib melengkapi dan mengirim formulir Lapor Diri terlebih dahulu sebelum dapat mengakses dan mengisi portofolio RPL.', 'Redaksi pengumuman saat RPL terkunci sebelum Lapor Diri'],
     ['Rpl_Rubrik_JSON', JSON.stringify(getDefaultRplRubrik_()), 'Rubrik penilaian RPL default'],
   ];
   const existingKeys = {};

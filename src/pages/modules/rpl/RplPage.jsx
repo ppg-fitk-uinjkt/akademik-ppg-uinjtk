@@ -3,8 +3,10 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   CheckCircle2,
   Eye,
+  FileCheck2,
   Info,
   Loader2,
+  Lock,
   RefreshCw,
   FolderOpen,
 } from 'lucide-react';
@@ -28,7 +30,7 @@ const RPL_FIELDS = [
   { key: 'inovasi', label: 'LINK INOVASI PEMBELAJARAN', title: 'Inovasi Pembelajaran' },
 ];
 
-export default function RplPage({ onBack }) {
+export default function RplPage({ onBack, onNavigate }) {
   const { activePeserta, isBypassMode, devPreviewMode } = useAuth();
   const { bootstrap } = useConfig();
   const { showToast } = useToast();
@@ -36,6 +38,7 @@ export default function RplPage({ onBack }) {
   const [step, setStep] = useState(3); // Langsung ke form RPL (3=Form, 4=StatusScreen)
   const [showGuide, setShowGuide] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [hasLaporDiri, setHasLaporDiri] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [existing, setExisting] = useState(null);
   const [statusScreenOpt, setStatusScreenOpt] = useState(null);
@@ -51,12 +54,17 @@ export default function RplPage({ onBack }) {
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
 
   const modConfig = (bootstrap.moduls || []).find((m) => m.moduleKey === 'rpl');
+  const requireLaporDiri = String(bootstrap.settings?.rplRequireLaporDiri ?? 'Ya').trim().toLowerCase() !== 'tidak';
 
   const loadRpl = useCallback(async () => {
     if (!activePeserta?.noAkun) return;
     setLoading(true);
     try {
-      const res = await callApi('rpl.get', { noAkun: activePeserta.noAkun });
+      const [res, laporRes] = await Promise.all([
+        callApi('rpl.get', { noAkun: activePeserta.noAkun }),
+        callApi('laporDiri.get', { noAkun: activePeserta.noAkun }),
+      ]);
+      setHasLaporDiri(Boolean(laporRes?.ok && laporRes.data));
       const data = res?.ok ? res.data : null;
       if (data) {
         setExisting(data);
@@ -209,6 +217,31 @@ export default function RplPage({ onBack }) {
           <div className="py-16 text-center text-slate-500">
             <Loader2 className="w-8 h-8 animate-spin ppg-text-primary mx-auto mb-2" />
             <p className="text-sm font-semibold">Memuat data RPL...</p>
+          </div>
+        ) : !isBypassMode && !devPreviewMode && requireLaporDiri && !hasLaporDiri ? (
+          <div className="py-10 px-4 text-center max-w-lg mx-auto space-y-4">
+            <div className="w-16 h-16 rounded-2xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center mx-auto">
+              <Lock className="w-8 h-8" />
+            </div>
+            <div className="space-y-1.5">
+              <h3 className="text-lg font-extrabold text-slate-900">
+                {bootstrap.settings?.rplLockTitle || 'Akses RPL Belum Terbuka — Selesaikan Lapor Diri Terlebih Dahulu'}
+              </h3>
+              <p className="text-sm text-slate-600 leading-relaxed">
+                {bootstrap.settings?.rplLockMessage ||
+                  'Anda wajib melengkapi dan mengirim formulir Lapor Diri terlebih dahulu sebelum dapat mengakses dan mengisi portofolio RPL.'}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+              {onNavigate && (
+                <Button variant="emerald" icon={FileCheck2} onClick={() => onNavigate('/lapor-diri')}>
+                  Isi Lapor Diri Sekarang
+                </Button>
+              )}
+              <Button variant="outline" onClick={onBack}>
+                Kembali ke Profil
+              </Button>
+            </div>
           </div>
         ) : (
           <AnimatePresence mode="wait">

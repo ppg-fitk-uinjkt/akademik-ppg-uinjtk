@@ -37,6 +37,16 @@ function handleGetRpl_(session, payload) {
 
 function handleSubmitRpl_(session, formData) {
   const noAkun = resolveTargetNoAkun_(session, formData, true);
+  if (session.role === 'user') {
+    const sysSettings = getSystemSettingsMap_();
+    const requireLapor = String(sysSettings['rplRequireLaporDiri'] || 'Ya').trim().toLowerCase() !== 'tidak';
+    if (requireLapor && !getExistingLaporDataByAkun_(noAkun)) {
+      return {
+        ok: false,
+        message: sysSettings['rplLockMessage'] || 'Anda wajib melengkapi dan mengirim formulir Lapor Diri terlebih dahulu sebelum mengisi RPL.',
+      };
+    }
+  }
   const fields = ['pedagogik', 'perangkat', 'profesional', 'administrasi', 'inovasi'];
   for (let i = 0; i < fields.length; i++) {
     const val = String(formData[fields[i]] || '').trim();

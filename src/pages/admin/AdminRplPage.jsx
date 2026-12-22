@@ -5,21 +5,25 @@ import {
   Clock,
   FileSpreadsheet,
   FolderOpen,
+  Lock,
   Plus,
   RotateCcw,
   Save,
   Search,
+  Settings,
   Sliders,
   Trash2,
   Users,
 } from 'lucide-react';
 import { callApi } from '../../services/apiClient';
 import { useMonitoringData } from '../../services/monitoringStore';
+import { useConfig } from '../../context/ConfigContext';
 import { useToast } from '../../context/ToastContext';
 import Card from '../../components/ui/Card';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
 import Modal from '../../components/ui/Modal';
+import StatusBanner from '../../components/ui/StatusBanner';
 import PaginationBar from '../../components/ui/PaginationBar';
 import PageTransition from '../../components/ui/PageTransition';
 import { FormField, Input, Select, Textarea } from '../../components/ui/Input';
@@ -35,14 +39,31 @@ const RPL_LINKS = [
 ];
 
 export default function AdminRplPage({ viewMode = 'monitoring' }) {
+  const { bootstrap, updateSettingsLocal } = useConfig();
   const { showToast } = useToast();
 
-  const [tab, setTab] = useState(viewMode); // 'monitoring' | 'plotting' | 'rubrik'
+  const [tab, setTab] = useState(viewMode); // 'monitoring' | 'plotting' | 'rubrik' | 'pengaturan'
   useEffect(() => {
     setTab(viewMode);
   }, [viewMode]);
   const { peserta, staff, loading, forceRefresh: refreshMonitoring } = useMonitoringData();
   const [rubrik, setRubrik] = useState(null);
+  const [rplSettings, setRplSettings] = useState({
+    rplRequireLaporDiri: 'Ya',
+    rplLockTitle: 'Akses RPL Belum Terbuka — Selesaikan Lapor Diri Terlebih Dahulu',
+    rplLockMessage: 'Anda wajib melengkapi dan mengirim formulir Lapor Diri terlebih dahulu sebelum dapat mengakses dan mengisi portofolio RPL.',
+  });
+  const [savingSettings, setSavingSettings] = useState(false);
+
+  useEffect(() => {
+    if (bootstrap.settings) {
+      setRplSettings({
+        rplRequireLaporDiri: bootstrap.settings.rplRequireLaporDiri || 'Ya',
+        rplLockTitle: bootstrap.settings.rplLockTitle || 'Akses RPL Belum Terbuka — Selesaikan Lapor Diri Terlebih Dahulu',
+        rplLockMessage: bootstrap.settings.rplLockMessage || 'Anda wajib melengkapi dan mengirim formulir Lapor Diri terlebih dahulu sebelum dapat mengakses dan mengisi portofolio RPL.',
+      });
+    }
+  }, [bootstrap.settings]);
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [page, setPage] = useState(1);
@@ -202,6 +223,28 @@ export default function AdminRplPage({ viewMode = 'monitoring' }) {
     }
   };
 
+  const handleSaveRplSettings = async (e) => {
+    e.preventDefault();
+    setSavingSettings(true);
+    try {
+      const nextPatch = {
+        rplRequireLaporDiri: rplSettings.rplRequireLaporDiri === 'Tidak' ? 'Tidak' : 'Ya',
+        rplLockTitle: rplSettings.rplLockTitle.trim() || 'Akses RPL Belum Terbuka — Selesaikan Lapor Diri Terlebih Dahulu',
+        rplLockMessage: rplSettings.rplLockMessage.trim() || 'Anda wajib melengkapi dan mengirim formulir Lapor Diri terlebih dahulu sebelum dapat mengakses dan mengisi portofolio RPL.',
+      };
+      const res = await callApi('admin.updateSettings', {
+        settings: { ...(bootstrap.settings || {}), ...nextPatch },
+      });
+      if (!res?.ok) throw new Error(res?.message || 'Gagal menyimpan pengaturan RPL.');
+      updateSettingsLocal(nextPatch);
+      showToast('success', 'Pengaturan akses RPL disimpan & langsung berlaku untuk peserta.');
+    } catch (err) {
+      showToast('error', err?.message || 'Gagal menyimpan pengaturan RPL.');
+    } finally {
+      setSavingSettings(false);
+    }
+  };
+
   return (
     <PageTransition className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -211,6 +254,8 @@ export default function AdminRplPage({ viewMode = 'monitoring' }) {
               ? 'Monitoring Progres RPL'
               : tab === 'rubrik'
               ? 'Rubrik & Redaksi Nilai RPL'
+              : tab === 'pengaturan'
+              ? 'Pengaturan RPL'
               : 'Data & Plotting Penilai RPL'}
           </h2>
           <p className="text-xs sm:text-sm text-slate-500">
@@ -218,15 +263,19 @@ export default function AdminRplPage({ viewMode = 'monitoring' }) {
               ? 'Ringkasan capaian unggah folder Google Drive RPL & progres penilaian per kelas.'
               : tab === 'rubrik'
               ? 'Atur judul, redaksi aspek penilaian, serta skala skor rubrik RPL untuk Penilai.'
+              : tab === 'pengaturan'
+              ? 'Atur syarat penyelesaian Lapor Diri sebelum peserta dapat mengakses modul RPL beserta redaksi pengumumannya.'
               : 'Kelola peserta pengisi RPL, uji akses 5 folder Google Drive via pop-up, dan plot Penilai RPL.'}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 self-start">
-          <Button variant="emerald" size="sm" icon={FileSpreadsheet} onClick={() => setIoModalOpen(true)}>
-            Export / Import RPL
-          </Button>
-          <div className="inline-flex p-1 bg-slate-200/70 rounded-xl gap-1">
+          {tab !== 'pengaturan' && (
+            <Button variant="emerald" size="sm" icon={FileSpreadsheet} onClick={() => setIoModalOpen(true)}>
+              Export / Import RPL
+            </Button>
+          )}
+          <div className="inline-flex flex-wrap p-1 bg-slate-200/70 rounded-xl gap-1">
           <button
             type="button"
             onClick={() => setTab('monitoring')}
@@ -254,6 +303,16 @@ export default function AdminRplPage({ viewMode = 'monitoring' }) {
           >
             <Sliders className="w-3.5 h-3.5" />
             Rubrik Nilai
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('pengaturan')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${
+              tab === 'pengaturan' ? 'bg-white ppg-text-primary shadow-sm' : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <Settings className="w-3.5 h-3.5" />
+            Pengaturan RPL
           </button>
           </div>
         </div>
@@ -574,6 +633,63 @@ export default function AdminRplPage({ viewMode = 'monitoring' }) {
             </div>
           </div>
         )
+      )}
+
+      {tab === 'pengaturan' && (
+        <form onSubmit={handleSaveRplSettings} className="space-y-4 max-w-3xl">
+          <StatusBanner tone="info" title="Prasyarat Penyelesaian Lapor Diri untuk Akses RPL">
+            Jika aturan ini diaktifkan, peserta yang belum mengirim formulir <strong>Lapor Diri</strong> tidak dapat membuka atau mengisi menu <strong>RPL</strong> dan akan melihat redaksi pengumuman di bawah ini.
+          </StatusBanner>
+
+          <Card title="Aturan Akses Modul RPL Peserta" icon={Lock} accent="cyan">
+            <div className="space-y-4">
+              <FormField label="Status Prasyarat Lapor Diri Sebelum Akses RPL">
+                <Select
+                  value={rplSettings.rplRequireLaporDiri}
+                  onChange={(e) => setRplSettings((p) => ({ ...p, rplRequireLaporDiri: e.target.value }))}
+                >
+                  <option value="Ya">Aktif — Peserta Wajib Menyelesaikan Lapor Diri Terlebih Dahulu</option>
+                  <option value="Tidak">Non-Aktif — Peserta Dapat Mengakses RPL Tanpa Menunggu Lapor Diri</option>
+                </Select>
+              </FormField>
+
+              <FormField label="Judul Pemberitahuan Saat RPL Terkunci">
+                <Input
+                  value={rplSettings.rplLockTitle}
+                  onChange={(e) => setRplSettings((p) => ({ ...p, rplLockTitle: e.target.value }))}
+                  placeholder="Akses RPL Belum Terbuka — Selesaikan Lapor Diri Terlebih Dahulu"
+                />
+              </FormField>
+
+              <FormField label="Redaksi Pesan kepada Peserta">
+                <Textarea
+                  rows={3}
+                  value={rplSettings.rplLockMessage}
+                  onChange={(e) => setRplSettings((p) => ({ ...p, rplLockMessage: e.target.value }))}
+                  placeholder="Anda wajib melengkapi dan mengirim formulir Lapor Diri terlebih dahulu sebelum dapat mengakses dan mengisi portofolio RPL."
+                />
+              </FormField>
+
+              <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 space-y-1.5">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-amber-800">
+                  Pratinjau Tampilan Peserta (jika belum Lapor Diri)
+                </p>
+                <p className="text-sm font-extrabold text-slate-900">
+                  {rplSettings.rplLockTitle || 'Akses RPL Belum Terbuka — Selesaikan Lapor Diri Terlebih Dahulu'}
+                </p>
+                <p className="text-xs text-slate-700 leading-relaxed">
+                  {rplSettings.rplLockMessage || 'Anda wajib melengkapi dan mengirim formulir Lapor Diri terlebih dahulu sebelum dapat mengakses dan mengisi portofolio RPL.'}
+                </p>
+              </div>
+
+              <div className="pt-1 flex justify-end">
+                <Button type="submit" variant="primary" icon={Save} loading={savingSettings}>
+                  Simpan Pengaturan RPL
+                </Button>
+              </div>
+            </div>
+          </Card>
+        </form>
       )}
 
       <Modal
