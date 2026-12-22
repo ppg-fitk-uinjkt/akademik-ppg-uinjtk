@@ -1,0 +1,358 @@
+/**
+ * ============================================================================
+ *  SERVICES RPL — Preservasi Logic 2. Kode.gs + Log_Update
+ * ============================================================================
+ */
+
+function getExistingRplByAkun_(noPeserta) {
+  const ss = getMasterSpreadsheet_();
+  const sheet = ss.getSheetByName(SHEETS.RPL);
+  if (!sheet) return null;
+  const rowIdx = findUniqueNoPesertaRow_(sheet, noPeserta);
+  if (rowIdx === -1) return null;
+
+  const r = sheet.getRange(rowIdx, 1, 1, Math.max(sheet.getLastColumn(), 11)).getValues()[0];
+  const rawStatus = r[COL_RPL_STATUS_REVISI];
+  const currentStatus = (rawStatus !== undefined && rawStatus !== '' && !isNaN(Number(rawStatus))) ? Number(rawStatus) : 0;
+
+  return {
+    pedagogik: String(r[3] || ''),
+    perangkat: String(r[4] || ''),
+    profesional: String(r[5] || ''),
+    administrasi: String(r[6] || ''),
+    inovasi: String(r[7] || ''),
+    revisiStatus: currentStatus,
+    sisaRevisi: Math.max(0, MAX_REVISI - currentStatus),
+    canRevisi: currentStatus < MAX_REVISI,
+    maxRevisi: MAX_REVISI,
+    verifStatus: String(r[9] || 'Menunggu Verifikasi'),
+    catatanVerifikator: String(r[10] || ''),
+  };
+}
+
+function handleGetRpl_(session, payload) {
+  const noAkun = resolveTargetNoAkun_(session, payload, false);
+  return { ok: true, data: getExistingRplByAkun_(noAkun) };
+}
+
+function handleSubmitRpl_(session, formData) {
+  const noAkun = resolveTargetNoAkun_(session, formData, true);
+  const fields = ['pedagogik', 'perangkat', 'profesional', 'administrasi', 'inovasi'];
+  for (let i = 0; i < fields.length; i++) {
+    const val = String(formData[fields[i]] || '').trim();
+    if (val.indexOf('/folders/') === -1) {
+      return { ok: false, message: 'Semua link RPL wajib menggunakan link FOLDER Google Drive (/folders/).' };
+    }
+  }
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const ss = getMasterSpreadsheet_();
+    const sheet = ensureSheet_(ss, SHEETS.RPL, [
+      'Timestamp', 'No_Peserta', 'Nama_Lengkap', 'Pedagogik', 'Perangkat',
+      'Profesional', 'Administrasi', 'Inovasi', 'Status_Revisi', 'Verif_Status', 'Catatan_Verifikator'
+    ]);
+
+    const targetRow = findUniqueNoPesertaRow_(sheet, noAkun);
+    const beforeData = targetRow !== -1 ? getExistingRplByAkun_(noAkun) : null;
+    const currentStatus = beforeData ? beforeData.revisiStatus : 0;
+
+    if (targetRow !== -1 && currentStatus >= MAX_REVISI) {
+      return { ok: false, message: 'Maaf, batas maksimal revisi RPL (3x) telah tercapai.' };
+    }
+
+    const newStatus = targetRow === -1 ? 0 : currentStatus + 1;
+    const rowData = [
+      new Date(),
+      "'" + cleanNoPeserta_(noAkun),
+      safeSheetText_(formData.namaLengkap || session.nama),
+      formData.pedagogik.trim(),
+      formData.perangkat.trim(),
+      formData.profesional.trim(),
+      formData.administrasi.trim(),
+      formData.inovasi.trim(),
+      newStatus,
+      beforeData ? beforeData.verifStatus : 'Menunggu Verifikasi',
+      beforeData ? beforeData.catatanVerifikator : '',
+    ];
+
+    if (targetRow !== -1) {
+      sheet.getRange(targetRow, 1, 1, rowData.length).setValues([rowData]);
+    } else {
+      sheet.appendRow(rowData);
+    }
+
+    appendAuditLog_({
+      actorRole: session.role,
+      actorId: session.userId,
+      actorName: session.nama,
+      targetNoAkun: noAkun,
+      targetNama: formData.namaLengkap || session.nama,
+      targetSheet: SHEETS.RPL,
+      actionType: targetRow === -1 ? 'CREATE' : 'UPDATE',
+      summary: targetRow === -1 ? 'Mengirim isian awal RPL' : 'Melakukan revisi RPL ke-' + newStatus,
+      beforeData: beforeData,
+      afterData: {
+        pedagogik: formData.pedagogik,
+        perangkat: formData.perangkat,
+        profesional: formData.profesional,
+        administrasi: formData.administrasi,
+        inovasi: formData.inovasi,
+        revisiStatus: newStatus,
+      },
+    });
+
+    return {
+      ok: true,
+      data: {
+        status: 'SUCCESS',
+        message: targetRow === -1 ? 'DATA RPL BERHASIL DISIMPAN!' : 'DATA RPL BERHASIL DIPERBARUI! (Revisi ke-' + newStatus + ')',
+        revisiStatus: newStatus,
+        sisaRevisi: Math.max(0, MAX_REVISI - newStatus),
+        canRevisi: newStatus < MAX_REVISI,
+        isRevisi: targetRow !== -1,
+        maxRevisi: MAX_REVISI,
+      },
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function getDefaultRplRubrik_() {
+  return {
+    judul: 'Rubrik Penilaian Portofolio RPL (6 Tahun Terakhir)',
+    deskripsi: 'Berikan penilaian per komponen berdasarkan kelengkapan, keaslian, dan relevansi bukti pada folder Google Drive peserta.',
+    komponen: [
+      {
+        key: 'pedagogik',
+        judul: 'Pengembangan Kompetensi Pedagogik',
+        redaksi: 'Menilai keikutsertaan seminar, diklat, workshop, KKG/MGMP, atau sertifikat peningkatan kompetensi pedagogik.',
+        levels: [
+          { label: 'Kurang', nilai: 60, deskripsi: 'Bukti belum lengkap atau tidak relevan dengan 6 tahun terakhir.' },
+          { label: 'Cukup', nilai: 75, deskripsi: 'Terdapat sebagian bukti kegiatan pedagogik yang valid.' },
+          { label: 'Baik', nilai: 85, deskripsi: 'Dokumen lengkap, terstruktur, dan relevan.' },
+          { label: 'Sangat Baik', nilai: 95, deskripsi: 'Sangat lengkap, beragam kegiatan bermutu, dan tertata rapi.' },
+        ],
+      },
+      {
+        key: 'perangkat',
+        judul: 'Penyusunan Perangkat Pembelajaran',
+        redaksi: 'Menilai RPP/Modul Ajar, LKPD, media pembelajaran, dan instrumen asesmen autentik.',
+        levels: [
+          { label: 'Kurang', nilai: 60, deskripsi: 'Perangkat pembelajaran tidak lengkap / tidak terbaca.' },
+          { label: 'Cukup', nilai: 75, deskripsi: 'Perangkat dasar tersedia namun kurang lengkap komponennya.' },
+          { label: 'Baik', nilai: 85, deskripsi: 'RPP/Modul Ajar, bahan ajar, LKPD, dan evaluasi lengkap.' },
+          { label: 'Sangat Baik', nilai: 95, deskripsi: 'Perangkat inovatif, komprehensif, dan siap pakai.' },
+        ],
+      },
+      {
+        key: 'profesional',
+        judul: 'Pengembangan Kompetensi Profesional',
+        redaksi: 'Menilai karya tulis ilmiah, PTK, publikasi, modul/buku ajar, atau penguasaan bidang studi.',
+        levels: [
+          { label: 'Kurang', nilai: 60, deskripsi: 'Belum melampirkan bukti pengembangan profesi bidang studi.' },
+          { label: 'Cukup', nilai: 75, deskripsi: 'Melampirkan bukti minimal pengembangan keprofesian.' },
+          { label: 'Baik', nilai: 85, deskripsi: 'Bukti karya profesional / sertifikasi cukup memadai.' },
+          { label: 'Sangat Baik', nilai: 95, deskripsi: 'Memiliki karya profesional bermutu tinggi dan berdampak.' },
+        ],
+      },
+      {
+        key: 'administrasi',
+        judul: 'Pengelolaan Administrasi Pembelajaran',
+        redaksi: 'Menilai program tahunan/semester, daftar nilai, presensi, agenda mengajar, dan bukti pembinaan siswa.',
+        levels: [
+          { label: 'Kurang', nilai: 60, deskripsi: 'Dokumen administrasi pembelajaran sangat minim.' },
+          { label: 'Cukup', nilai: 75, deskripsi: 'Sebagian dokumen administrasi guru tersedia.' },
+          { label: 'Baik', nilai: 85, deskripsi: 'Administrasi pembelajaran tertib dan terdokumentasi.' },
+          { label: 'Sangat Baik', nilai: 95, deskripsi: 'Administrasi sangat lengkap, konsisten 6 tahun, dan rapi.' },
+        ],
+      },
+      {
+        key: 'inovasi',
+        judul: 'Inovasi Pembelajaran',
+        redaksi: 'Menilai media pembelajaran kreatif, pemanfaatan TIK/AI, alat peraga, atau best practice pembelajaran.',
+        levels: [
+          { label: 'Kurang', nilai: 60, deskripsi: 'Belum tampak karya atau praktik inovasi pembelajaran.' },
+          { label: 'Cukup', nilai: 75, deskripsi: 'Terdapat inovasi sederhana pada proses pembelajaran.' },
+          { label: 'Baik', nilai: 85, deskripsi: 'Karya inovasi pembelajaran jelas manfaat dan implementasinya.' },
+          { label: 'Sangat Baik', nilai: 95, deskripsi: 'Inovasi pembelajaran sangat kreatif, orisinal, dan inspiratif.' },
+        ],
+      },
+    ],
+  };
+}
+
+function handleGetRplRubrik_() {
+  const settings = getSystemSettingsMap_();
+  const raw = settings['Rpl_Rubrik_JSON'];
+  if (raw) {
+    try {
+      return { ok: true, data: JSON.parse(raw) };
+    } catch {}
+  }
+  return { ok: true, data: getDefaultRplRubrik_() };
+}
+
+function handleSaveRplRubrik_(session, payload) {
+  if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin yang dapat mengubah rubrik RPL.' };
+  const rubrik = payload && payload.rubrik ? payload.rubrik : null;
+  if (!rubrik || !Array.isArray(rubrik.komponen)) return { ok: false, message: 'Format rubrik tidak valid.' };
+  handleUpdateSystemSettings_(session, { settings: { Rpl_Rubrik_JSON: JSON.stringify(rubrik) } });
+  return { ok: true, data: rubrik };
+}
+
+function handleListRplForAssessor_(session) {
+  if (session.role !== 'admin' && !hasPermission_(session, 'penilaian_rpl')) {
+    return { ok: false, message: 'Akses ditolak. Diperlukan izin Penilaian RPL dari Admin.' };
+  }
+  const ss = getMasterSpreadsheet_();
+  const pSheet = ss.getSheetByName(SHEETS.PESERTA);
+  const rSheet = ss.getSheetByName(SHEETS.RPL);
+  const nSheet = ensureSheet_(ss, 'Nilai_RPL', ['No_Akun', 'Scores_JSON', 'Rata_Rata', 'Catatan_Akhir', 'Assessed_By', 'Assessed_At']);
+
+  const rplMap = {};
+  if (rSheet && rSheet.getLastRow() >= 2) {
+    rSheet.getRange(2, 1, rSheet.getLastRow() - 1, Math.max(rSheet.getLastColumn(), 11)).getValues().forEach(function(r) {
+      rplMap[cleanNoPeserta_(r[1])] = {
+        pedagogik: String(r[3] || ''), perangkat: String(r[4] || ''), profesional: String(r[5] || ''),
+        administrasi: String(r[6] || ''), inovasi: String(r[7] || ''),
+        revisiStatus: Number(r[8] || 0), verifStatus: String(r[9] || 'Menunggu Verifikasi'),
+      };
+    });
+  }
+
+  const scoreMap = {};
+  if (nSheet.getLastRow() >= 2) {
+    nSheet.getRange(2, 1, nSheet.getLastRow() - 1, 6).getValues().forEach(function(r, idx) {
+      const akun = cleanNoPeserta_(r[0]);
+      if (!akun) return;
+      scoreMap[akun] = {
+        rowIdx: idx + 2,
+        scores: tryParseJsonSafe_(r[1]) || {},
+        rataRata: Number(r[2] || 0),
+        catatanAkhir: String(r[3] || ''),
+        assessedBy: String(r[4] || ''),
+        assessedAt: r[5] instanceof Date ? r[5].toISOString() : String(r[5] || ''),
+      };
+    });
+  }
+
+  const list = [];
+  if (pSheet && pSheet.getLastRow() >= 2) {
+    pSheet.getRange(2, 1, pSheet.getLastRow() - 1, Math.max(pSheet.getLastColumn(), 32)).getValues().forEach(function(r) {
+      const akun = cleanNoPeserta_(r[1]);
+      const plotted = String(r[31] || '');
+      const rpl = rplMap[akun];
+      if (!rpl) return;
+      if (session.role !== 'admin' && plotted !== session.userId) return;
+      list.push({
+        noAkun: akun,
+        nim: String(r[2] || '-'),
+        nama: String(r[3] || ''),
+        mapel: String(r[7] || ''),
+        kelas: String(r[19] || ''),
+        verifikatorRpl: plotted,
+        rpl: rpl,
+        assessment: scoreMap[akun] || null,
+      });
+    });
+  }
+  return { ok: true, data: list };
+}
+
+function handleSaveRplAssessment_(session, payload) {
+  if (session.role !== 'admin' && !hasPermission_(session, 'penilaian_rpl')) {
+    return { ok: false, message: 'Akses ditolak. Diperlukan izin Penilaian RPL.' };
+  }
+  const noAkun = cleanNoPeserta_(payload.noAkun || '');
+  if (!noAkun) return { ok: false, message: 'No Akun wajib diisi.' };
+
+  const ss = getMasterSpreadsheet_();
+  const nSheet = ensureSheet_(ss, 'Nilai_RPL', ['No_Akun', 'Scores_JSON', 'Rata_Rata', 'Catatan_Akhir', 'Assessed_By', 'Assessed_At']);
+  const rows = nSheet.getDataRange().getValues();
+  let targetRow = -1;
+  for (let i = 1; i < rows.length; i++) {
+    if (cleanNoPeserta_(rows[i][0]) === noAkun) { targetRow = i + 1; break; }
+  }
+  const rowVals = [
+    "'" + noAkun,
+    JSON.stringify(payload.scores || {}),
+    Number(payload.rataRata || 0),
+    safeSheetText_(payload.catatanAkhir || ''),
+    session.nama,
+    new Date(),
+  ];
+  if (targetRow !== -1) nSheet.getRange(targetRow, 1, 1, 6).setValues([rowVals]);
+  else nSheet.appendRow(rowVals);
+
+  const rSheet = ss.getSheetByName(SHEETS.RPL);
+  const rIdx = findUniqueNoPesertaRow_(rSheet, noAkun);
+  if (rIdx !== -1) {
+    rSheet.getRange(rIdx, 10, 1, 2).setValues([['Sudah Dinilai (' + Number(payload.rataRata || 0).toFixed(1) + ')', safeSheetText_(payload.catatanAkhir || '')]]);
+  }
+
+  appendAuditLog_({
+    actorRole: session.role, actorId: session.userId, actorName: session.nama,
+    targetNoAkun: noAkun, targetNama: payload.nama || noAkun,
+    targetSheet: 'Nilai_RPL', actionType: 'PENILAIAN_RPL',
+    summary: 'Simpan Nilai RPL (Rata-rata: ' + Number(payload.rataRata || 0).toFixed(1) + ')',
+    afterData: { rataRata: payload.rataRata, scores: payload.scores },
+    catatan: payload.catatanAkhir || '',
+  });
+  return { ok: true };
+}
+
+function handleImportRplBatch_(session, payload) {
+  if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+  const rows = Array.isArray(payload.rows) ? payload.rows : [];
+  if (!rows.length) return { ok: false, message: 'Tidak ada baris RPL.' };
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const ss = getMasterSpreadsheet_();
+    const rSheet = ensureSheet_(ss, SHEETS.RPL, [
+      'Timestamp', 'No_Peserta', 'Nama_Lengkap', 'Pedagogik', 'Perangkat',
+      'Profesional', 'Administrasi', 'Inovasi', 'Status_Revisi', 'Verif_Status', 'Catatan_Verifikator'
+    ]);
+    let updated = 0;
+    rows.forEach(function(item) {
+      const noAkun = cleanNoPeserta_(item.noAkun || '');
+      if (!noAkun) return;
+      const idx = findUniqueNoPesertaRow_(rSheet, noAkun);
+      if (idx !== -1) {
+        rSheet.getRange(idx, 4, 1, 5).setValues([[
+          safeSheetText_(item.pedagogik || ''),
+          safeSheetText_(item.perangkat || ''),
+          safeSheetText_(item.profesional || ''),
+          safeSheetText_(item.administrasi || ''),
+          safeSheetText_(item.inovasi || ''),
+        ]]);
+      } else {
+        rSheet.appendRow([
+          new Date(), "'" + noAkun, safeSheetText_(item.nama || ''),
+          safeSheetText_(item.pedagogik || ''), safeSheetText_(item.perangkat || ''),
+          safeSheetText_(item.profesional || ''), safeSheetText_(item.administrasi || ''),
+          safeSheetText_(item.inovasi || ''), 0, 'Menunggu Penilaian', ''
+        ]);
+      }
+      if (item.verifikatorRpl !== undefined) {
+        const pSheet = ss.getSheetByName(SHEETS.PESERTA);
+        const pIdx = findUniqueNoPesertaRow_(pSheet, noAkun);
+        if (pIdx !== -1 && String(pSheet.getRange(pIdx, 21).getValue() || 'Aktif').toLowerCase() !== 'non-aktif') {
+          pSheet.getRange(pIdx, 32).setValue(safeSheetText_(item.verifikatorRpl));
+        }
+      }
+      updated++;
+    });
+    appendAuditLog_({
+      actorRole: session.role, actorId: session.userId, actorName: session.nama,
+      targetSheet: SHEETS.RPL, actionType: 'RPL_IMPORT',
+      summary: 'Import Batch Data RPL (' + updated + ' peserta)',
+    });
+    return { ok: true, data: { updated: updated } };
+  } finally {
+    lock.releaseLock();
+  }
+}

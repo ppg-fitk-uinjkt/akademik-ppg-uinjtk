@@ -1,0 +1,750 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  BadgeCheck,
+  BookOpen,
+  CheckCircle2,
+  ClipboardCheck,
+  Eye,
+  FileSpreadsheet,
+  Filter,
+  Plus,
+  RotateCcw,
+  Save,
+  Search,
+  Sparkles,
+  Trash2,
+  UserX,
+  Users,
+} from 'lucide-react';
+import { callApi } from '../../services/apiClient';
+import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
+import { DEFAULT_LINEARITY_MASTER } from '../../utils/linearityEngine';
+import Card from '../../components/ui/Card';
+import Badge from '../../components/ui/Badge';
+import Button from '../../components/ui/Button';
+import Modal from '../../components/ui/Modal';
+import StatusBanner from '../../components/ui/StatusBanner';
+import PageTransition from '../../components/ui/PageTransition';
+import { FormField, Input, Select, Textarea } from '../../components/ui/Input';
+import DrivePreviewModal from '../../components/shared/DrivePreviewModal';
+import StatusChangeModal from '../../components/shared/StatusChangeModal';
+import MasterAndPlottingModal from '../../components/shared/MasterAndPlottingModal';
+
+export default function VerifikasiLaporDiriAdminPage() {
+  const { role, user } = useAuth();
+  const { showToast } = useToast();
+  const [activeTab, setActiveTab] = useState('verifikasi');
+  const [records, setRecords] = useState([]);
+  const [staff, setStaff] = useState([]);
+  const [pesertaMap, setPesertaMap] = useState({});
+  const [loading, setLoading] = useState(true);
+  const [query, setQuery] = useState('');
+  const [studyFilter, setStudyFilter] = useState('all');
+  const [provFilter, setProvFilter] = useState('all');
+  const [cityFilter, setCityFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [autoFilter, setAutoFilter] = useState('all');
+  const [page, setPage] = useState(1);
+  const pageSize = 25;
+
+  const [selected, setSelected] = useState(null);
+  const [form, setForm] = useState({});
+  const [saving, setSaving] = useState(false);
+  const [preview, setPreview] = useState({ open: false, url: '', title: '' });
+  const [statusTarget, setStatusTarget] = useState(null);
+  const [linPlotOpen, setLinPlotOpen] = useState(false);
+
+  // Master Linieritas state (Admin Editor)
+  const [masterData, setMasterData] = useState(DEFAULT_LINEARITY_MASTER);
+  const [selectedBidangIdx, setSelectedBidangIdx] = useState(0);
+  const [newProdiLine, setNewProdiLine] = useState('');
+  const [savingMaster, setSavingMaster] = useState(false);
+
+  const loadRecords = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [res, monRes, linRes] = await Promise.all([
+        callApi('verifikasi.list'),
+        role === 'admin' ? callApi('admin.getMonitoring') : Promise.resolve(null),
+        callApi('linieritas.getMaster'),
+      ]);
+      if (res?.ok && res.data?.records) setRecords(res.data.records);
+      if (monRes?.ok && monRes.data) {
+        if (monRes.data.staff) setStaff(monRes.data.staff);
+        if (monRes.data.peserta) {
+          const map = {};
+          monRes.data.peserta.forEach((p) => {
+            map[p.noAkun] = p;
+          });
+          setPesertaMap(map);
+        }
+      }
+      if (linRes?.ok && linRes.data?.bidangStudi) {
+        setMasterData(linRes.data);
+      }
+    } catch (err) {
+      showToast('error', err?.message || 'Gagal memuat daftar verifikasi.');
+    } finally {
+      setLoading(false);
+    }
+  }, [role, showToast]);
+
+  const linearityVerifiers = useMemo(
+    () =>
+      staff.filter(
+        (s) =>
+          s.statusAkun === 'Aktif' &&
+          (s.role === 'verifikator' || s.role === 'wali_kelas') &&
+          Array.isArray(s.permissions) &&
+          s.permissions.includes('verifikasi_lapor_diri')
+      ),
+    [staff]
+  );
+
+  const handlePlotVerif = async (noAkun, staffId) => {
+    try {
+      const res = await callApi('admin.plotVerifikator', { type: 'linieritas', noAkun, staffId });
+      if (!res?.ok) throw new Error(res?.message || 'Gagal memplot verifikator.');
+      showToast('success', 'Verifikator Linieritas berhasil diplot & dicatat di Log_Update.');
+      loadRecords();
+    } catch (err) {
+      showToast('error', err?.message || 'Gagal plotting.');
+    }
+  };
+
+  useEffect(() => {
+    loadRecords();
+  }, [loadRecords]);
+
+  const studyOptions = useMemo(
+    () => [...new Set(records.map((r) => r.studyField).filter(Boolean))].sort(),
+    [records]
+  );
+  const provOptions = useMemo(
+    () => [...new Set(records.map((r) => r.provinsiLms).filter(Boolean))].sort(),
+    [records]
+  );
+  const cityOptions = useMemo(() => {
+    const base = provFilter === 'all' ? records : records.filter((r) => r.provinsiLms === provFilter);
+    return [...new Set(base.map((r) => r.kotaLms).filter(Boolean))].sort();
+  }, [records, provFilter]);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return records.filter((r) => {
+      if (studyFilter !== 'all' && r.studyField !== studyFilter) return false;
+      if (provFilter !== 'all' && r.provinsiLms !== provFilter) return false;
+      if (cityFilter !== 'all' && r.kotaLms !== cityFilter) return false;
+      if (statusFilter === 'completed' && !r.overallStatus) return false;
+      if (statusFilter === 'pending' && r.overallStatus) return false;
+      if (statusFilter === 'issue' && r.overallStatus !== 'Tidak Sesuai') return false;
+      if (autoFilter !== 'all' && r.autoLinearity?.status !== autoFilter) return false;
+      if (q) {
+        const hay = `${r.noAkun} ${r.nama} ${r.namaIjazah} ${r.bachelorInstitution} ${r.bachelorProgram} ${r.kotaLms}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [records, studyFilter, provFilter, cityFilter, statusFilter, autoFilter, query]);
+
+  const stats = useMemo(() => {
+    const total = records.length;
+    const completed = records.filter((r) => Boolean(r.overallStatus)).length;
+    const issue = records.filter((r) => r.overallStatus === 'Tidak Sesuai').length;
+    return { total, completed, pending: total - completed, issue };
+  }, [records]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const paged = filtered.slice((page - 1) * pageSize, page * pageSize);
+
+  const openVerifyModal = (row) => {
+    setSelected(row);
+    setForm({
+      linearity: { status: row.linearity?.status || '', reason: row.linearity?.reason || '' },
+    });
+  };
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      const res = await callApi('verifikasi.save', {
+        noAkun: selected.noAkun,
+        nama: selected.nama,
+        linearity: form.linearity,
+      });
+      if (!res?.ok) throw new Error(res?.message || 'Gagal menyimpan verifikasi.');
+      showToast('success', 'Hasil verifikasi linieritas berhasil disimpan & dicatat di Log_Update.');
+      setSelected(null);
+      loadRecords();
+    } catch (err) {
+      showToast('error', err?.message || 'Gagal menyimpan verifikasi.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const renderBadge = (status) => {
+    if (status === 'Sesuai') return <Badge tone="success">Sesuai</Badge>;
+    if (status === 'Tidak Sesuai') return <Badge tone="danger">Tidak Sesuai</Badge>;
+    return <Badge tone="warning">Belum</Badge>;
+  };
+
+  const renderAutoBadge = (status) => {
+    if (status === 'LINIER') return <Badge tone="success">Auto: LINIER</Badge>;
+    if (status === 'TIDAK LINIER') return <Badge tone="danger">Auto: TIDAK LINIER</Badge>;
+    return <Badge tone="warning">Auto: PERLU VERIFIKASI</Badge>;
+  };
+
+  const activeBidang = masterData?.bidangStudi?.[selectedBidangIdx] || null;
+
+  const updateActiveBidang = (patch) => {
+    setMasterData((prev) => {
+      const nextList = [...(prev.bidangStudi || [])];
+      nextList[selectedBidangIdx] = { ...nextList[selectedBidangIdx], ...patch };
+      return { ...prev, bidangStudi: nextList };
+    });
+  };
+
+  const handleSaveMaster = async () => {
+    setSavingMaster(true);
+    try {
+      const res = await callApi('admin.saveLinieritasMaster', masterData);
+      if (!res?.ok) throw new Error(res?.message || 'Gagal menyimpan master linieritas.');
+      showToast('success', 'Master data linieritas berhasil disimpan & berlaku otomatis di Form Lapor Diri.');
+      loadRecords();
+    } catch (err) {
+      showToast('error', err?.message || 'Gagal menyimpan master.');
+    } finally {
+      setSavingMaster(false);
+    }
+  };
+
+  return (
+    <PageTransition className="space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-extrabold text-slate-900">Portal Verifikasi &amp; Master Linieritas</h2>
+          <p className="text-xs sm:text-sm text-slate-500">
+            Deteksi otomatis linieritas Ijazah S1/D4/S2, keputusan verifikator, plotting petugas, &amp; penonaktifan peserta tidak linier.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {role === 'verifikator' && (
+            <Badge tone="info">Lingkup Dinamis: {user?.scopeBidang || 'ALL'}</Badge>
+          )}
+          {role === 'admin' && (
+            <>
+              <Button
+                variant="emerald"
+                size="sm"
+                icon={FileSpreadsheet}
+                onClick={() => setLinPlotOpen(true)}
+              >
+                Template Plotting (.xlsx)
+              </Button>
+              <div className="inline-flex rounded-xl bg-slate-100 p-1">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('verifikasi')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                    activeTab === 'verifikasi' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                  }`}
+                >
+                  Hasil &amp; Verifikasi
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('master')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                    activeTab === 'master' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                  }`}
+                >
+                  Master Data Linieritas
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+
+      {activeTab === 'master' && role === 'admin' ? (
+        <div className="space-y-4">
+          <StatusBanner tone="info" title="Editor Master Referensi Linieritas Program Studi">
+            Perubahan di sini langsung menjadi acuan deteksi otomatis (Hijau/Merah/Kuning) pada Form Lapor Diri peserta dan Portal Tim Verifikasi.
+          </StatusBanner>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <Card className="lg:col-span-4 space-y-2" bodyClassName="p-4">
+              <div className="flex items-center justify-between mb-2">
+                <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-1.5">
+                  <BookOpen className="w-4 h-4 text-blue-600" /> Bidang Studi PPG
+                </h3>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  icon={RotateCcw}
+                  onClick={() => setMasterData(DEFAULT_LINEARITY_MASTER)}
+                >
+                  Reset Default
+                </Button>
+              </div>
+              <div className="space-y-1.5">
+                {(masterData.bidangStudi || []).map((b, idx) => (
+                  <button
+                    key={b.id || idx}
+                    type="button"
+                    onClick={() => setSelectedBidangIdx(idx)}
+                    className={`w-full text-left px-3 py-2.5 rounded-xl border text-xs transition flex items-center justify-between ${
+                      selectedBidangIdx === idx
+                        ? 'bg-blue-50 border-blue-400 text-blue-900 font-extrabold'
+                        : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50 font-semibold'
+                    }`}
+                  >
+                    <span>{b.nama}{b.kode ? ` (${b.kode})` : ''}</span>
+                    <Badge tone="neutral">{b.prodi?.length || 0} prodi</Badge>
+                  </button>
+                ))}
+              </div>
+            </Card>
+
+            <Card className="lg:col-span-8 space-y-4" bodyClassName="p-5">
+              {activeBidang && (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200">
+                    <div>
+                      <h3 className="text-base font-extrabold text-slate-900">{activeBidang.nama}</h3>
+                      <p className="text-xs text-slate-500">
+                        Kode: {activeBidang.kode || 'Madrasah'} · Kelompok: {activeBidang.kelompok}
+                      </p>
+                    </div>
+                    <Button variant="primary" icon={Save} loading={savingMaster} onClick={handleSaveMaster}>
+                      Simpan Master Linieritas
+                    </Button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <label className="flex items-center gap-2 p-3 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(activeBidang.allowMahadAly)}
+                        onChange={(e) => updateActiveBidang({ allowMahadAly: e.target.checked })}
+                      />
+                      Izinkan Seluruh Program Studi pada Ma&apos;had Aly
+                    </label>
+                    <label className="flex items-center gap-2 p-3 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={(activeBidang.ptkiOnlyProdi || []).includes('Ilmu Hukum')}
+                        onChange={(e) =>
+                          updateActiveBidang({
+                            ptkiOnlyProdi: e.target.checked ? ['Ilmu Hukum'] : [],
+                          })
+                        }
+                      />
+                      Khusus &quot;Ilmu Hukum&quot; Wajib pada PTKI
+                    </label>
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-xs font-bold text-slate-700">
+                        Daftar Program Studi S1 / D4 Linier ({activeBidang.prodi?.length || 0})
+                      </span>
+                    </div>
+                    <div className="flex gap-2 mb-3">
+                      <Input
+                        value={newProdiLine}
+                        onChange={(e) => setNewProdiLine(e.target.value)}
+                        placeholder="Tambah nama program studi baru..."
+                      />
+                      <Button
+                        variant="emerald"
+                        icon={Plus}
+                        onClick={() => {
+                          const v = newProdiLine.trim();
+                          if (!v) return;
+                          const cur = activeBidang.prodi || [];
+                          if (!cur.some((x) => x.toLowerCase() === v.toLowerCase())) {
+                            updateActiveBidang({ prodi: [...cur, v] });
+                          }
+                          setNewProdiLine('');
+                        }}
+                      >
+                        Tambah
+                      </Button>
+                    </div>
+                    <div className="max-h-72 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5 p-2 rounded-xl border border-slate-200 bg-slate-50">
+                      {(activeBidang.prodi || []).map((p, pIdx) => (
+                        <div
+                          key={`${p}-${pIdx}`}
+                          className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs"
+                        >
+                          <span className="font-medium text-slate-800 truncate">{p}</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateActiveBidang({
+                                prodi: activeBidang.prodi.filter((_, i) => i !== pIdx),
+                              })
+                            }
+                            className="text-rose-500 hover:text-rose-700 shrink-0"
+                            title="Hapus Prodi"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              )}
+            </Card>
+          </div>
+        </div>
+      ) : (
+        <>
+
+      {/* 4 KPI Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <Card className="p-4">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center"><Users className="w-5 h-5" /></div>
+            <div><p className="text-xs text-slate-500 font-semibold">Total Lapor Diri</p><p className="text-xl font-extrabold text-slate-900">{stats.total}</p></div>
+          </div>
+        </Card>
+        <Card className="p-4">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center"><CheckCircle2 className="w-5 h-5" /></div>
+            <div><p className="text-xs text-slate-500 font-semibold">Selesai Diverifikasi</p><p className="text-xl font-extrabold text-emerald-700">{stats.completed}</p></div>
+          </div>
+        </Card>
+        <Card className="p-4">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center"><ClipboardCheck className="w-5 h-5" /></div>
+            <div><p className="text-xs text-slate-500 font-semibold">Belum Lengkap</p><p className="text-xl font-extrabold text-amber-700">{stats.pending}</p></div>
+          </div>
+        </Card>
+        <Card className="p-4">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center"><AlertTriangle className="w-5 h-5" /></div>
+            <div><p className="text-xs text-slate-500 font-semibold">Perlu Perhatian</p><p className="text-xl font-extrabold text-rose-700">{stats.issue}</p></div>
+          </div>
+        </Card>
+      </div>
+
+      {/* Filters */}
+      <Card>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          <div className="relative lg:col-span-2">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Input
+              value={query}
+              onChange={(e) => { setQuery(e.target.value); setPage(1); }}
+              placeholder="Cari No Akun, Nama, PT, Prodi..."
+              className="pl-9"
+            />
+          </div>
+          <Select value={studyFilter} onChange={(e) => { setStudyFilter(e.target.value); setPage(1); }}>
+            <option value="all">Semua Bidang Studi</option>
+            {studyOptions.map((s) => <option key={s} value={s}>{s}</option>)}
+          </Select>
+          <Select value={provFilter} onChange={(e) => { setProvFilter(e.target.value); setCityFilter('all'); setPage(1); }}>
+            <option value="all">Semua Provinsi (LMS)</option>
+            {provOptions.map((p) => <option key={p} value={p}>{p}</option>)}
+          </Select>
+          <Select value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}>
+            <option value="all">Semua Status Verifikasi</option>
+            <option value="pending">Belum Selesai</option>
+            <option value="completed">Sudah Selesai</option>
+            <option value="issue">Tidak Sesuai / Bermasalah</option>
+          </Select>
+        </div>
+        {cityOptions.length > 0 || true ? (
+          <div className="mt-3 flex flex-wrap items-center gap-3 text-xs">
+            <div className="flex items-center gap-2">
+              <Filter className="w-3.5 h-3.5 text-slate-400" />
+              <span className="font-semibold text-slate-600">Kota/Kabupaten:</span>
+              <select
+                value={cityFilter}
+                onChange={(e) => { setCityFilter(e.target.value); setPage(1); }}
+                className="border border-slate-200 rounded-lg px-2 py-1 text-xs bg-white"
+              >
+                <option value="all">Semua Kota/Kabupaten</option>
+                {cityOptions.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </div>
+            <div className="flex items-center gap-2">
+              <Sparkles className="w-3.5 h-3.5 text-blue-500" />
+              <span className="font-semibold text-slate-600">Deteksi Otomatis:</span>
+              <select
+                value={autoFilter}
+                onChange={(e) => { setAutoFilter(e.target.value); setPage(1); }}
+                className="border border-slate-200 rounded-lg px-2 py-1 text-xs bg-white"
+              >
+                <option value="all">Semua Hasil Auto</option>
+                <option value="LINIER">Hijau — LINIER</option>
+                <option value="PERLU VERIFIKASI">Kuning — PERLU VERIFIKASI</option>
+                <option value="TIDAK LINIER">Merah — TIDAK LINIER</option>
+              </select>
+            </div>
+          </div>
+        ) : null}
+      </Card>
+
+      {/* Table */}
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase tracking-wider">
+              <tr>
+                <th className="px-3.5 py-3">Peserta &amp; Bidang Studi</th>
+                <th className="px-3.5 py-3">PT &amp; Prodi S1</th>
+                <th className="px-3.5 py-3">Status Linieritas</th>
+                {role === 'admin' && <th className="px-3.5 py-3">Plot Verifikator</th>}
+                <th className="px-3.5 py-3">Aksi</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {loading ? (
+                <tr><td colSpan={role === 'admin' ? 5 : 4} className="px-4 py-8 text-center text-slate-500">Memuat data verifikasi linieritas...</td></tr>
+              ) : paged.length === 0 ? (
+                <tr><td colSpan={role === 'admin' ? 5 : 4} className="px-4 py-8 text-center text-slate-500">Tidak ada peserta sesuai filter.</td></tr>
+              ) : (
+                paged.map((r) => (
+                  <tr key={r.noAkun} className="hover:bg-slate-50">
+                    <td className="px-3.5 py-3">
+                      <p className="font-bold text-slate-900">{r.namaIjazah}</p>
+                      <p className="text-slate-500 font-mono">{r.noAkun} · {r.studyField}</p>
+                    </td>
+                    <td className="px-3.5 py-3">
+                      <p className="font-semibold text-slate-800">{r.bachelorInstitution}</p>
+                      <p className="text-slate-500">
+                        {r.jenjangPendidikan || 'S1'} · {r.bachelorProgram}
+                        {r.tmtMengajar ? ` · TMT ${r.tmtMengajar}` : ''}
+                      </p>
+                      {r.recommendedBidang && (
+                        <p className="text-[11px] font-bold text-amber-700 mt-0.5">
+                          Usul Bidang: {r.recommendedBidang}
+                        </p>
+                      )}
+                    </td>
+                    <td className="px-3.5 py-3 space-y-1">
+                      <div className="flex flex-wrap items-center gap-1">
+                        {renderBadge(r.linearity?.status)}
+                        {r.autoLinearity?.status && renderAutoBadge(r.autoLinearity.status)}
+                      </div>
+                      {(r.linearity?.status === 'Tidak Sesuai' ? r.linearity?.reason : r.autoLinearity?.reason) && (
+                        <p className="text-[11px] text-slate-600 max-w-xs line-clamp-2">
+                          {r.linearity?.status === 'Tidak Sesuai' ? r.linearity.reason : r.autoLinearity?.reason}
+                        </p>
+                      )}
+                    </td>
+                    {role === 'admin' && (
+                      <td className="px-3.5 py-3 min-w-[200px]">
+                        <select
+                          value={r.verifikatorLinieritas || ''}
+                          onChange={(e) => handlePlotVerif(r.noAkun, e.target.value)}
+                          className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs bg-white font-medium text-slate-800"
+                        >
+                          <option value="">-- Otomatis (Sesuai Bidang) --</option>
+                          {linearityVerifiers.map((st) => (
+                            <option key={st.staffId} value={st.staffId}>
+                              {st.nama}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                    )}
+                    <td className="px-3.5 py-3">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Button variant="primary" size="sm" icon={BadgeCheck} onClick={() => openVerifyModal(r)}>
+                          Verifikasi
+                        </Button>
+                        {role === 'admin' &&
+                          (r.linearity?.status === 'Tidak Sesuai' || r.autoLinearity?.status === 'TIDAK LINIER') &&
+                          pesertaMap[r.noAkun] &&
+                          (pesertaMap[r.noAkun].statusAktif === 'Non-Aktif' ? (
+                            <Badge tone="danger">Sudah Non-Aktif</Badge>
+                          ) : (
+                            <Button
+                              variant="danger"
+                              size="sm"
+                              icon={UserX}
+                              onClick={() =>
+                                setStatusTarget({
+                                  peserta: pesertaMap[r.noAkun],
+                                  reason:
+                                    r.linearity?.reason ||
+                                    r.autoLinearity?.reason ||
+                                    'Ijazah tidak linier dengan Bidang Studi PPG terdaftar.',
+                                })
+                              }
+                            >
+                              Non-Aktifkan
+                            </Button>
+                          ))}
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+        {totalPages > 1 && (
+          <div className="px-4 py-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-600">
+            <span>Halaman {page} dari {totalPages} ({filtered.length} peserta)</span>
+            <div className="flex gap-1.5">
+              <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>Prev</Button>
+              <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>Next</Button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Modal Verifikasi Linieritas */}
+      <Modal
+        open={Boolean(selected)}
+        onClose={() => setSelected(null)}
+        title="Lembar Verifikasi Linieritas"
+        subtitle={selected ? `${selected.namaIjazah} (${selected.noAkun})` : ''}
+        size="lg"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setSelected(null)}>Batal</Button>
+            <Button variant="primary" loading={saving} onClick={handleSave}>Simpan Hasil Verifikasi</Button>
+          </>
+        }
+      >
+        {selected && (
+          <div className="space-y-4">
+            {/* Ringkasan Akademik + Pop-up Ijazah S1 */}
+            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs flex-1">
+                <div><span className="text-slate-500 block">PT &amp; Kategori</span><strong className="text-slate-900">{selected.bachelorInstitution} ({selected.jenisPt || 'Umum'})</strong></div>
+                <div><span className="text-slate-500 block">Jenjang &amp; Prodi S1</span><strong className="text-slate-900">{selected.jenjangPendidikan || 'S1'} · {selected.bachelorProgram}</strong></div>
+                <div><span className="text-slate-500 block">Bidang Studi &amp; TMT</span><strong className="text-slate-900">{selected.studyField} · TMT {selected.tmtMengajar || '-'}</strong></div>
+                <div><span className="text-slate-500 block">Asal LMS</span><strong className="text-slate-900">{selected.kotaLms}, {selected.provinsiLms}</strong></div>
+              </div>
+              <div className="flex flex-wrap gap-2 shrink-0">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  icon={Eye}
+                  disabled={!selected.diplomaUrl}
+                  onClick={() => setPreview({ open: true, url: selected.diplomaUrl, title: `Pop-up Ijazah S1 - ${selected.namaIjazah}` })}
+                >
+                  Pop-up Ijazah S1
+                </Button>
+              </div>
+            </div>
+
+            {selected.autoLinearity && (
+              <div
+                className={`p-3.5 rounded-xl border text-xs space-y-1.5 ${
+                  selected.autoLinearity.status === 'LINIER'
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-950'
+                    : selected.autoLinearity.status === 'TIDAK LINIER'
+                    ? 'bg-rose-50 border-rose-200 text-rose-950'
+                    : 'bg-amber-50 border-amber-200 text-amber-950'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 font-extrabold">
+                    <Sparkles className="w-4 h-4" />
+                    <span>Hasil Deteksi Sistem: {selected.autoLinearity.status}</span>
+                  </div>
+                  {(selected.autoLinearity.status === 'LINIER' || selected.autoLinearity.status === 'TIDAK LINIER') && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        setForm({
+                          linearity: {
+                            status: selected.autoLinearity.status === 'LINIER' ? 'Sesuai' : 'Tidak Sesuai',
+                            reason:
+                              selected.autoLinearity.status === 'TIDAK LINIER'
+                                ? selected.autoLinearity.reason
+                                : '',
+                          },
+                        })
+                      }
+                    >
+                      Terapkan Hasil Otomatis
+                    </Button>
+                  )}
+                </div>
+                <p>{selected.autoLinearity.reason}</p>
+                {selected.autoLinearity.recommendations?.length > 0 && (
+                  <p className="font-semibold">
+                    Rekomendasi Sistem: {selected.autoLinearity.recommendations.join(', ')}
+                  </p>
+                )}
+                {selected.recommendedBidang && (
+                  <p className="font-extrabold text-amber-900">
+                    Konfirmasi Perubahan Peserta: {selected.recommendedBidang}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {/* Inputan Verifikasi Linieritas Saja */}
+            <div className="p-4 rounded-xl border border-slate-200 bg-white space-y-2.5">
+              <div>
+                <h4 className="text-sm font-extrabold text-slate-900">Verifikasi Linieritas Ijazah S1</h4>
+                <p className="text-xs text-slate-500">Kesesuaian Program Studi S1 terhadap Bidang Studi PPG.</p>
+              </div>
+              <Select
+                value={form.linearity?.status || ''}
+                onChange={(e) => setForm({ linearity: { ...(form.linearity || {}), status: e.target.value } })}
+              >
+                <option value="">-- Pilih Status Linieritas --</option>
+                <option value="Sesuai">Sesuai</option>
+                <option value="Tidak Sesuai">Tidak Sesuai</option>
+              </Select>
+              {form.linearity?.status === 'Tidak Sesuai' && (
+                <Textarea
+                  rows={3}
+                  value={form.linearity?.reason || ''}
+                  onChange={(e) => setForm({ linearity: { ...(form.linearity || {}), reason: e.target.value } })}
+                  placeholder="Wajib isi alasan ketidaksesuaian linieritas..."
+                />
+              )}
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      <DrivePreviewModal
+        open={preview.open}
+        onClose={() => setPreview({ open: false, url: '', title: '' })}
+        url={preview.url}
+        title={preview.title}
+      />
+
+      <StatusChangeModal
+        open={Boolean(statusTarget)}
+        onClose={() => setStatusTarget(null)}
+        peserta={statusTarget?.peserta}
+        defaultStatus="Non-Aktif"
+        defaultCatatan={statusTarget?.reason || ''}
+        onSuccess={loadRecords}
+      />
+
+      <MasterAndPlottingModal
+        key={`lin-plot-${linPlotOpen}`}
+        open={linPlotOpen}
+        initialMode="linieritas_io"
+        peserta={Object.values(pesertaMap)}
+        staff={staff}
+        verifikasiRecords={records}
+        onClose={() => setLinPlotOpen(false)}
+        onSuccess={loadRecords}
+      />
+        </>
+      )}
+    </PageTransition>
+  );
+}

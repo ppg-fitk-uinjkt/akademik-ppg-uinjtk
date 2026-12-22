@@ -1,0 +1,1073 @@
+/**
+ * ============================================================================
+ *  FORMAL EXCEL (.XLSX) EXPORT & IMPORT TEMPLATE UTILITIES
+ *  - Output ekspor & template unduhan menggunakan formal Excel (.xlsx)
+ *  - Menggunakan Nomor Akun sebagai kunci utama (tanpa NIM)
+ *  - Setiap template plotting dipisah langsung sesuai kebutuhan modulnya
+ * ============================================================================
+ */
+
+import { loadXlsx } from './externalLibs';
+
+export const MASTER_COLUMNS_35 = [
+  'No',
+  'Nomor Akun',
+  'Nama Lengkap',
+  'Kategori Peserta',
+  'Jenis Kelamin',
+  'Tempat Tugas',
+  'Mapel',
+  'Nama Sesuai Ijazah',
+  'Nama Ibu',
+  'Email',
+  'No Telepon',
+  'NPK/NUPTK',
+  'NIK',
+  'NIP',
+  'Status Pegawai',
+  'Golongan',
+  'Tempat Lahir',
+  'Tanggal Lahir',
+  'Provinsi',
+  'Kabupaten',
+  'Kecamatan',
+  'Kelurahan',
+  'Jalan',
+  'RT',
+  'RW',
+  'Kode Pos',
+  'Alamat Tempat Tugas',
+  'Provinsi Tempat Tugas',
+  'Kabupaten Tempat Tugas',
+  'Jenjang',
+  'Gelombang',
+  'Sumber Dana',
+  'Status Guru',
+  'Non Aktif Permanen',
+];
+
+export const PLOTTING_COLUMNS = [
+  'Nomor Akun',
+  'Nama Lengkap',
+  'Provinsi Tugas',
+  'Nomor Pribadi',
+  'Nomor Darurat',
+  'Kabupaten/Kota Tugas',
+  'Kelas',
+  'Nama Wali Kelas (DPA)',
+  'Nomor Wali Kelas',
+  'Link Grup Kelas',
+];
+
+export const LINIERITAS_PLOTTING_COLUMNS = [
+  'Nomor Akun',
+  'Nama Lengkap',
+  'Mapel Terdaftar',
+  'Perguruan Tinggi S1',
+  'Program Studi S1',
+  'Deteksi Linieritas',
+  'Verifikator Linieritas (ID/Username/Nama)',
+];
+
+export const RPL_TEMPLATE_COLUMNS = [
+  'Nomor Akun',
+  'Nama Lengkap',
+  'Kelas',
+  'Link Pedagogik',
+  'Link Perangkat',
+  'Link Profesional',
+  'Link Administrasi',
+  'Link Inovasi',
+  'Penilai RPL (ID/Username/Nama)',
+];
+
+export const PRA_UKIN_TEMPLATE_COLUMNS = [
+  'Nomor Akun',
+  'Nama Lengkap',
+  'Kelas',
+  'Link Video UKIN',
+  'Link Perangkat UKIN',
+  'Hasil Verifikasi Link 1',
+  'Hasil Verifikasi Link 2',
+  'Penilai Pra UKIN (ID/Username/Nama)',
+];
+
+/** Header resmi 66 kolom (A1:BN1) sesuai file 5._Gabungan_-_Progres_Lapor_Diri.xlsx */
+export const LAPOR_DIRI_IMPORT_COLUMNS_66 = [
+  'Time Stamp',
+  'Nomor Akun',
+  'Nama Lengkap',
+  'Nama Sesuai Ijazah',
+  'Tempat Lahir',
+  'Tanggal Lahir',
+  'NPK',
+  'NUPTK',
+  'NISN',
+  'Disabilitas',
+  'Status',
+  'NIP',
+  'Status Perkwainan',
+  'Email Pribadi',
+  'Nama Ayah',
+  'Nama Ibu',
+  'Nomor Telepon',
+  'Nomor Kontak Darurat',
+  'Hubungan dengan Kontak Darurat',
+  'Alamat Rumah',
+  'RT Rumah',
+  'RW Rumah',
+  'ID Provinsi Rumah',
+  'TX Provinsi Rumah',
+  'ID Kabupaten/Kota Rumah',
+  'TX Kabupaten/Kota Rumah',
+  'ID Kecamatan Rumah',
+  'TX Kecamatan Rumah',
+  'ID Kelurahan Rumah',
+  'TX Kelurahan Rumah',
+  'Kode Pos Rumah',
+  'Nama Sekolah',
+  'Jenjang Sekolah',
+  'Alamat Sekolah',
+  'RT Sekolah',
+  'RW Sekolah',
+  'ID Provinsi Sekolah',
+  'TX Provinsi Sekolah',
+  'ID Kabupaten/Kota Sekolah',
+  'TX Kabupaten/Kota Sekolah',
+  'ID Kecamatan Sekolah',
+  'TX Kecamatan Sekolah',
+  'ID Kelurahan Sekolah',
+  'TX Kelurahan Sekolah',
+  'Kode Pos Sekolah',
+  'TMT Mengajar',
+  'Honor/Gaji',
+  'PT S1',
+  'Prodi S1',
+  'Tahun Lulus S1',
+  'Nomor Ijazah S1',
+  'File Ijazah S1',
+  'PT S2',
+  'Prodi S2',
+  'Tahun Lulus S2',
+  'Nomor Ijazah S2',
+  'File Ijazah S2',
+  'File Ijazah S1',
+  'Transkrip S1',
+  'Surat Izin',
+  'SK Pengangkatan',
+  'Pakta Integritas',
+  'Pas Foto 4x6',
+  'KTP',
+  'Surat Keterangan Sehat',
+  'Status Lapor Diri',
+];
+
+export const REKAP_TERPADU_COLUMNS = [
+  'Nomor Akun',
+  'Nama Lengkap',
+  'Status Keaktifan',
+  'Catatan Non-Aktif',
+  'Mapel Terdaftar',
+  'Kelas',
+  'Wali Kelas',
+  'Status Lapor Diri',
+  'Revisi Lapor Diri',
+  'Jenjang Ijazah Acuan',
+  'Kategori PT',
+  'Perguruan Tinggi S1',
+  'Program Studi S1',
+  'TMT Mengajar',
+  'Deteksi Otomatis Linieritas',
+  'Alasan Deteksi Linieritas',
+  'Verifikasi Manual Linieritas',
+  'Verifikator Linieritas',
+  'Penilai Pra UKIN',
+  'Penilai RPL',
+  'Status Penilaian RPL',
+  'Rata-rata Skor RPL',
+  'Status Pra UKIN',
+];
+
+function asTextCell(val) {
+  return val === null || val === undefined ? '' : String(val);
+}
+
+async function triggerXlsxDownload(filename, sheetName, headerRow, dataRows) {
+  const XLSX = await loadXlsx();
+  const safeRows = (dataRows || []).map((row) => row.map(asTextCell));
+  const aoa = [headerRow.map(asTextCell), ...safeRows];
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+
+  // Paksa seluruh sel berformat Teks (@) agar Nomor Akun, NIK, NPK, No WA tidak berubah notasi ilmiah / hilang angka 0
+  const range = XLSX.utils.decode_range(ws['!ref'] || 'A1:A1');
+  for (let R = range.s.r; R <= range.e.r; R++) {
+    for (let C = range.s.c; C <= range.e.c; C++) {
+      const ref = XLSX.utils.encode_cell({ r: R, c: C });
+      if (!ws[ref]) continue;
+      ws[ref].t = 's';
+      ws[ref].z = '@';
+    }
+  }
+
+  ws['!cols'] = headerRow.map((h, colIdx) => {
+    let maxLen = String(h || '').length;
+    safeRows.slice(0, 100).forEach((r) => {
+      const l = String(r[colIdx] || '').length;
+      if (l > maxLen) maxLen = l;
+    });
+    return { wch: Math.min(46, Math.max(14, maxLen + 3)) };
+  });
+
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, String(sheetName || 'Data').slice(0, 31));
+  const outName = filename.endsWith('.xlsx') ? filename : `${filename.replace(/\.csv$/i, '')}.xlsx`;
+  XLSX.writeFile(wb, outName);
+}
+
+export async function downloadMasterTemplateCsv(includeExample = true) {
+  const rows = [];
+  if (includeExample) {
+    rows.push([
+      '1',
+      '91000090199001',
+      'CONTOH PESERTA BARU, S.Pd.I',
+      'GK/Reguler',
+      'Laki-laki',
+      'MAN 1 Contoh Kota',
+      'Pendidikan Agama Islam',
+      'CONTOH PESERTA BARU',
+      'HJ. SITI',
+      'contoh.peserta@gmail.com',
+      '081234567899',
+      '1234567890123',
+      '3201011205920099',
+      '-',
+      'Non ASN',
+      '-',
+      'JAKARTA',
+      '1992-05-12',
+      'DKI JAKARTA',
+      'JAKARTA SELATAN',
+      'CIPUTAT',
+      'CIPUTAT',
+      'Jl. Pendidikan No. 1',
+      '001',
+      '002',
+      '15411',
+      'Jl. Madrasah No. 10',
+      'DKI JAKARTA',
+      'JAKARTA SELATAN',
+      'MA',
+      'Batch 1',
+      'APBN',
+      'Non ASN',
+      'Tidak',
+    ]);
+  }
+  await triggerXlsxDownload(
+    'Template_Master_Database_Peserta.xlsx',
+    'Database_Peserta',
+    MASTER_COLUMNS_35,
+    rows
+  );
+}
+
+export async function downloadActivePlottingTemplateCsv(pesertaList = []) {
+  const activeOnly = pesertaList.filter(
+    (p) => p.statusAktif === 'Aktif' && String(p.nonAktifPermanen || '').toLowerCase() !== 'ya'
+  );
+  const rows = activeOnly.map((p) => {
+    const ld = p.laporDiri || {};
+    const provTugas = ld.sat_prov_nama || p.provinsiTugas || p.provinsi || '';
+    const kabTugas = ld.sat_kab_nama || p.kabupatenTugas || p.kabupaten || '';
+    const noPribadi = ld.whatsapp || p.telp || '';
+    const noDarurat = ld.kontakDarurat || '';
+    return [
+      p.noAkun || '',
+      p.nama || '',
+      provTugas,
+      noPribadi,
+      noDarurat,
+      kabTugas,
+      p.kelas === 'Belum Diplot' ? '' : (p.kelas || ''),
+      p.waliKelas || '',
+      p.waWaliKelas || '',
+      p.linkGrupWa || '',
+    ];
+  });
+  await triggerXlsxDownload(
+    'Template_Pembagian_Kelas_Peserta_Aktif.xlsx',
+    'Pembagian_Kelas',
+    PLOTTING_COLUMNS,
+    rows
+  );
+  return activeOnly.length;
+}
+
+export async function downloadLinieritasPlottingTemplateXlsx(pesertaList = [], verifikasiRecords = []) {
+  const activeOnly = pesertaList.filter(
+    (p) => p.statusAktif === 'Aktif' && String(p.nonAktifPermanen || '').toLowerCase() !== 'ya'
+  );
+  const verMap = new Map();
+  (verifikasiRecords || []).forEach((v) => verMap.set(String(v.noAkun || '').trim(), v));
+
+  const rows = activeOnly.map((p) => {
+    const v = verMap.get(String(p.noAkun || '').trim()) || {};
+    const ld = p.laporDiri || {};
+    return [
+      p.noAkun || '',
+      p.nama || '',
+      p.mapel || '',
+      ld.s1Univ || v.bachelorInstitution || '',
+      ld.s1Prodi || v.bachelorProgram || '',
+      v.autoLinearity?.status || ld.autoLinearityStatus || '',
+      p.verifikatorLinieritas || '',
+    ];
+  });
+  await triggerXlsxDownload(
+    'Template_Plotting_Verifikator_Linieritas.xlsx',
+    'Plot_Verif_Linieritas',
+    LINIERITAS_PLOTTING_COLUMNS,
+    rows
+  );
+  return activeOnly.length;
+}
+
+export async function downloadRplTemplateCsv(pesertaList = []) {
+  const rows = (pesertaList || []).map((p) => {
+    const rpl = p.rpl || {};
+    return [
+      p.noAkun || '',
+      p.nama || '',
+      p.kelas === 'Belum Diplot' ? '' : (p.kelas || ''),
+      rpl.pedagogik || '',
+      rpl.perangkat || '',
+      rpl.profesional || '',
+      rpl.administrasi || '',
+      rpl.inovasi || '',
+      p.verifikatorRpl || '',
+    ];
+  });
+  await triggerXlsxDownload(
+    'Template_Export_Import_RPL.xlsx',
+    'Data_RPL',
+    RPL_TEMPLATE_COLUMNS,
+    rows
+  );
+  return rows.length;
+}
+
+export async function downloadPraUkinTemplateCsv(pesertaList = []) {
+  const rows = (pesertaList || []).map((p) => {
+    const ukin = p.praUkin || {};
+    return [
+      p.noAkun || '',
+      p.nama || '',
+      p.kelas === 'Belum Diplot' ? '' : (p.kelas || ''),
+      ukin.linkVideo || '',
+      ukin.linkPerangkat || '',
+      ukin.verifVideo || 'Belum Dinilai',
+      ukin.verifPerangkat || 'Belum Dinilai',
+      p.verifikatorUkin || '',
+    ];
+  });
+  await triggerXlsxDownload(
+    'Template_Export_Import_Pra_UKIN.xlsx',
+    'Data_Pra_UKIN',
+    PRA_UKIN_TEMPLATE_COLUMNS,
+    rows
+  );
+  return rows.length;
+}
+
+export async function downloadLaporDiriExportCsv(pesertaList = [], verifikasiRecords = []) {
+  const verMap = new Map();
+  (verifikasiRecords || []).forEach((v) => {
+    verMap.set(String(v.noAkun || '').trim(), v);
+  });
+  const headers = [
+    'Nomor Akun',
+    'Nama Lengkap (Master)',
+    'Nama Lengkap (Form)',
+    'Nama Sesuai Ijazah S1',
+    'Tempat Lahir',
+    'Tanggal Lahir',
+    'NPK',
+    'NUPTK',
+    'NISN',
+    'Disabilitas',
+    'Status Guru',
+    'NIP',
+    'Status Kawin',
+    'Email Pribadi',
+    'Nama Ayah',
+    'Nama Ibu',
+    'Nomor Pribadi (WA)',
+    'Nomor Darurat',
+    'Hubungan Darurat',
+    'Alamat Domisili',
+    'RT Domisili',
+    'RW Domisili',
+    'Provinsi Domisili',
+    'Kabupaten/Kota Domisili',
+    'Kecamatan Domisili',
+    'Kelurahan Domisili',
+    'Kode Pos Domisili',
+    'Nama Sekolah/Madrasah',
+    'Jenjang Mengajar',
+    'Alamat Tempat Tugas',
+    'Provinsi Tugas',
+    'Kabupaten/Kota Tugas',
+    'Kecamatan Tugas',
+    'Kelurahan Tugas',
+    'Kode Pos Tugas',
+    'TMT Mengajar',
+    'Honor',
+    'Bidang Studi PPG',
+    'Jenjang Acuan',
+    'Kategori PT',
+    'Perguruan Tinggi S1',
+    'Program Studi S1',
+    'Tahun Lulus S1',
+    'No Ijazah S1',
+    'Perguruan Tinggi S2',
+    'Program Studi S2',
+    'Tahun Lulus S2',
+    'No Ijazah S2',
+    'Deteksi Linieritas',
+    'Verifikasi Linieritas',
+    'Status Revisi',
+    'Motivasi',
+    'Link Ijazah S1',
+    'Link Transkrip S1',
+    'Link Izin Sekolah',
+    'Link SK Pertama',
+    'Link Pakta Integritas',
+    'Link Pas Foto',
+    'Link KTP',
+    'Link Ket Sehat',
+    'Link Riwayat S1',
+    'Link Riwayat S2',
+  ];
+  const rows = (pesertaList || []).map((p) => {
+    const ld = p.laporDiri || {};
+    const v = verMap.get(String(p.noAkun || '').trim()) || {};
+    return [
+      p.noAkun || '',
+      p.nama || '',
+      ld.namaLengkap || '',
+      ld.namaIjazahS1 || '',
+      ld.tempatlahir || '',
+      ld.tanggallahir || '',
+      ld.npk || '',
+      ld.nuptk || '',
+      ld.nisn || '',
+      ld.disabilitas || '',
+      ld.statusGuru || '',
+      ld.nip || '',
+      ld.statusKawin || ld.nikah || '',
+      ld.emailPribadi || '',
+      ld.namaAyah || '',
+      ld.namaIbu || '',
+      ld.whatsapp || '',
+      ld.kontakDarurat || '',
+      ld.hubDarurat || '',
+      ld.dom_jalan || '',
+      ld.dom_rt || '',
+      ld.dom_rw || '',
+      ld.dom_prov_nama || '',
+      ld.dom_kab_nama || '',
+      ld.dom_kec_nama || '',
+      ld.dom_kel_nama || '',
+      ld.dom_kodepos || '',
+      ld.satker_nama || '',
+      ld.JenjangMengajar || '',
+      ld.sat_jalan || '',
+      ld.sat_prov_nama || '',
+      ld.sat_kab_nama || '',
+      ld.sat_kec_nama || '',
+      ld.sat_kel_nama || '',
+      ld.sat_kodepos || '',
+      ld.tmtMengajar || '',
+      ld.honor || '',
+      p.mapel || '',
+      ld.jenjangPendidikan || '',
+      ld.jenisPt || '',
+      ld.s1Univ || '',
+      ld.s1Prodi || '',
+      ld.s1Lulus || '',
+      ld.s1NoIjazah || '',
+      ld.s2Univ || '',
+      ld.s2Prodi || '',
+      ld.s2Lulus || '',
+      ld.s2NoIjazah || '',
+      v.autoLinearity?.status || ld.autoLinearityStatus || '',
+      v.overallStatus || '',
+      ld.filled ? String(ld.revisiStatus ?? 0) : 'Belum Isi',
+      ld.motivasi || '',
+      ld.ijazahS1 || '',
+      ld.transkripS1 || '',
+      ld.izinSekolah || '',
+      ld.skGuru || '',
+      ld.paktaIntegritas || '',
+      ld.pasFoto || '',
+      ld.ktp || '',
+      ld.ketSehat || '',
+      ld.riwayatS1File || '',
+      ld.riwayatS2File || '',
+    ];
+  });
+  const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  await triggerXlsxDownload(
+    `Export_Hasil_Isian_Lapor_Diri_${stamp}.xlsx`,
+    'Hasil_Lapor_Diri',
+    headers,
+    rows
+  );
+  return rows.length;
+}
+
+export async function downloadLaporDiriTemplateXlsx(pesertaList = []) {
+  const rows = (pesertaList || []).map((p) => {
+    const ld = p.laporDiri || {};
+    const statusText = ld.filled
+      ? (ld.statusLaporDiri || String(ld.revisiStatus ?? 0))
+      : '';
+    return [
+      ld.timestamp || '',
+      p.noAkun || '',
+      ld.namaLengkap || p.nama || '',
+      ld.namaIjazahS1 || p.namaIjazah || '',
+      ld.tempatlahir || p.tempatLahir || '',
+      ld.tanggallahir || '',
+      ld.npk || '',
+      ld.nuptk || '',
+      ld.nisn || '',
+      ld.disabilitas || '',
+      ld.statusGuru || p.statusGuru || '',
+      ld.nip || '',
+      ld.statusKawin || ld.nikah || '',
+      ld.emailPribadi || p.email || '',
+      ld.namaAyah || '',
+      ld.namaIbu || p.namaIbu || '',
+      ld.whatsapp || p.telp || '',
+      ld.kontakDarurat || '',
+      ld.hubDarurat || '',
+      ld.dom_jalan || p.jalan || '',
+      ld.dom_rt || p.rt || '',
+      ld.dom_rw || p.rw || '',
+      ld.dom_prov || '',
+      ld.dom_prov_nama || p.provinsi || '',
+      ld.dom_kab || '',
+      ld.dom_kab_nama || p.kabupaten || '',
+      ld.dom_kec || '',
+      ld.dom_kec_nama || p.kecamatan || '',
+      ld.dom_kel || '',
+      ld.dom_kel_nama || p.kelurahan || '',
+      ld.dom_kodepos || p.kodePos || '',
+      ld.satker_nama || p.instansi || '',
+      ld.JenjangMengajar || p.jenjang || '',
+      ld.sat_jalan || p.alamatTempatTugas || '',
+      ld.sat_rt || '',
+      ld.sat_rw || '',
+      ld.sat_prov || '',
+      ld.sat_prov_nama || p.provinsiTugas || '',
+      ld.sat_kab || '',
+      ld.sat_kab_nama || p.kabupatenTugas || '',
+      ld.sat_kec || '',
+      ld.sat_kec_nama || '',
+      ld.sat_kel || '',
+      ld.sat_kel_nama || '',
+      ld.sat_kodepos || '',
+      ld.tmtMengajar || '',
+      ld.honor || '',
+      ld.s1Univ || '',
+      ld.s1Prodi || '',
+      ld.s1Lulus || '',
+      ld.s1NoIjazah || '',
+      ld.riwayatS1File || '',
+      ld.s2Univ || '',
+      ld.s2Prodi || '',
+      ld.s2Lulus || '',
+      ld.s2NoIjazah || '',
+      ld.riwayatS2File || '',
+      ld.ijazahS1 || '',
+      ld.transkripS1 || '',
+      ld.izinSekolah || '',
+      ld.skGuru || '',
+      ld.paktaIntegritas || '',
+      ld.pasFoto || '',
+      ld.ktp || '',
+      ld.ketSehat || '',
+      statusText,
+    ];
+  });
+
+  if (!rows.length) {
+    rows.push([
+      '2026-06-01 09:00:00',
+      '91000090199001',
+      'CONTOH PESERTA, S.Pd.I',
+      'CONTOH PESERTA',
+      'JAKARTA',
+      '1992-05-12',
+      '0000000000000',
+      '0000000000000000',
+      '0000000000',
+      'Tidak Ada',
+      'Non ASN',
+      '-',
+      'Menikah',
+      'contoh@gmail.com',
+      'H. AHMAD',
+      'HJ. SITI',
+      '081234567890',
+      '081298765432',
+      'Suami/Istri',
+      'Jl. Pendidikan No. 1',
+      '001',
+      '002',
+      '31',
+      'DKI JAKARTA',
+      '3174',
+      'KOTA ADM. JAKARTA SELATAN',
+      '3174010',
+      'JAGAKARSA',
+      '3174010001',
+      'CIPEDAK',
+      '12630',
+      'MAN 1 JAKARTA',
+      'MA',
+      'Jl. Madrasah No. 10',
+      '003',
+      '004',
+      '31',
+      'DKI JAKARTA',
+      '3174',
+      'KOTA ADM. JAKARTA SELATAN',
+      '3174010',
+      'JAGAKARSA',
+      '3174010002',
+      'SRENGSENG SAWAH',
+      '12640',
+      '2018-07-01',
+      '3500000',
+      'UIN SYARIF HIDAYATULLAH JAKARTA',
+      'Pendidikan Agama Islam',
+      '2015',
+      'IJZ-S1-2015-001',
+      'https://drive.google.com/file/d/contoh-riwayat-s1/view',
+      '',
+      '',
+      '',
+      '',
+      '',
+      'https://drive.google.com/file/d/contoh-ijazah-s1/view',
+      'https://drive.google.com/file/d/contoh-transkrip-s1/view',
+      'https://drive.google.com/file/d/contoh-izin/view',
+      'https://drive.google.com/file/d/contoh-sk/view',
+      'https://drive.google.com/file/d/contoh-pakta/view',
+      'https://drive.google.com/file/d/contoh-foto/view',
+      'https://drive.google.com/file/d/contoh-ktp/view',
+      'https://drive.google.com/file/d/contoh-sehat/view',
+      '0',
+    ]);
+  }
+
+  await triggerXlsxDownload(
+    'Template_Import_Lapor_Diri.xlsx',
+    'Lapor_Diri',
+    LAPOR_DIRI_IMPORT_COLUMNS_66,
+    rows
+  );
+  return rows.length;
+}
+
+export async function downloadIntegratedRekapCsv(pesertaList = [], verifikasiRecords = []) {
+  const verMap = new Map();
+  (verifikasiRecords || []).forEach((v) => {
+    verMap.set(String(v.noAkun || '').trim(), v);
+  });
+  const rows = (pesertaList || []).map((p) => {
+    const v = verMap.get(String(p.noAkun || '').trim()) || {};
+    const ld = p.laporDiri || {};
+    const autoLin = v.autoLinearity || {};
+    const assessment = p.rpl?.assessment;
+    const ukin = p.praUkin || {};
+    return [
+      p.noAkun || '',
+      p.nama || '',
+      p.statusAktif || 'Aktif',
+      p.catatanStatus || '',
+      p.mapel || '',
+      p.kelas || '',
+      p.waliKelas || '',
+      ld.filled ? 'Sudah Mengisi' : 'Belum Mengisi',
+      ld.filled ? String(ld.revisiStatus ?? 0) : '-',
+      ld.jenjangPendidikan || v.jenjangPendidikan || '',
+      ld.jenisPt || v.jenisPt || '',
+      ld.s1Univ || v.bachelorInstitution || '',
+      ld.s1Prodi || v.bachelorProgram || '',
+      ld.tmtMengajar || v.tmtMengajar || '',
+      autoLin.status || ld.autoLinearityStatus || '',
+      autoLin.reason || '',
+      v.overallStatus || 'Belum',
+      p.verifikatorLinieritas || '',
+      p.verifikatorUkin || '',
+      p.verifikatorRpl || '',
+      assessment ? 'Sudah Dinilai' : p.rpl?.filled ? 'Menunggu Nilai' : 'Belum Mengisi',
+      assessment ? String(assessment.rataRata ?? '') : '',
+      ukin.linkVideo || ukin.linkPerangkat ? `${ukin.verifVideo || '-'} / ${ukin.verifPerangkat || '-'}` : 'Belum Mengisi',
+    ];
+  });
+  const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  await triggerXlsxDownload(
+    `Rekap_Terpadu_Portal_PPG_${stamp}.xlsx`,
+    'Rekap_Terpadu',
+    REKAP_TERPADU_COLUMNS,
+    rows
+  );
+  return rows.length;
+}
+
+function cleanExcelCell(val) {
+  let s = String(val || '').trim();
+  if (s.startsWith('="') && s.endsWith('"')) {
+    s = s.slice(2, -1);
+  }
+  return s.replace(/""/g, '"').trim();
+}
+
+function parseCsvLine(line, delimiter) {
+  const out = [];
+  let cur = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        cur += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === delimiter && !inQuotes) {
+      out.push(cleanExcelCell(cur));
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  out.push(cleanExcelCell(cur));
+  return out;
+}
+
+/** Mendukung copy-paste TSV langsung dari Microsoft Excel atau teks CSV */
+export function parseDelimitedText(text) {
+  const cleanText = String(text || '').replace(/^\uFEFF/, '').trim();
+  if (!cleanText) return { headers: [], rows: [] };
+  const lines = cleanText.split(/\r?\n/).filter((l) => l.trim().length > 0);
+  if (!lines.length) return { headers: [], rows: [] };
+
+  const first = lines[0];
+  let delimiter = ',';
+  if (first.includes('\t')) delimiter = '\t';
+  else if (first.split(';').length > first.split(',').length) delimiter = ';';
+
+  const headers = parseCsvLine(lines[0], delimiter);
+  const normHeaders = headers.map((h) => h.trim().toLowerCase());
+  const rows = [];
+  for (let i = 1; i < lines.length; i++) {
+    const cells = parseCsvLine(lines[i], delimiter);
+    if (cells.every((c) => !c)) continue;
+    const obj = { __cells: cells, __headers: normHeaders };
+    normHeaders.forEach((h, idx) => {
+      obj[h] = cells[idx] !== undefined ? cells[idx] : '';
+    });
+    rows.push(obj);
+  }
+  return { headers, rows };
+}
+
+/** Membaca file formal Excel (.xlsx / .xls) secara langsung ke array objek */
+export async function parseExcelFile(file) {
+  const XLSX = await loadXlsx();
+  const buffer = await file.arrayBuffer();
+  const wb = XLSX.read(buffer, { type: 'array', raw: false });
+  const sheetName = wb.SheetNames[0];
+  if (!sheetName) return { headers: [], rows: [] };
+  const ws = wb.Sheets[sheetName];
+  const matrix = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', raw: false, blankrows: false });
+  if (!matrix.length) return { headers: [], rows: [] };
+  const headers = (matrix[0] || []).map((h) => cleanExcelCell(h));
+  const normHeaders = headers.map((h) => h.trim().toLowerCase());
+  const rows = [];
+  for (let i = 1; i < matrix.length; i++) {
+    const cells = (matrix[i] || []).map((c) => cleanExcelCell(c));
+    if (cells.every((c) => !c)) continue;
+    const obj = { __cells: cells, __headers: normHeaders };
+    normHeaders.forEach((h, idx) => {
+      obj[h] = cells[idx] !== undefined ? cells[idx] : '';
+    });
+    rows.push(obj);
+  }
+  return { headers, rows };
+}
+
+export function extractRowLinks(rawObj = {}) {
+  const found = [];
+  if (Array.isArray(rawObj.__cells) && Array.isArray(rawObj.__headers)) {
+    rawObj.__cells.forEach((cellVal, idx) => {
+      const val = String(cellVal || '').trim();
+      if (/^https?:\/\/\S+/i.test(val)) {
+        found.push({ key: rawObj.__headers[idx] || `kolom-${idx + 1}`, url: val });
+      }
+    });
+    return found;
+  }
+  Object.entries(rawObj || {}).forEach(([k, v]) => {
+    if (k.startsWith('__')) return;
+    const val = String(v || '').trim();
+    if (/^https?:\/\/\S+/i.test(val)) {
+      found.push({ key: k, url: val });
+    }
+  });
+  return found;
+}
+
+function resolveStaffId(rawInput, staffList = []) {
+  const val = String(rawInput || '').trim();
+  if (!val) return '';
+  const low = val.toLowerCase();
+  const match = staffList.find(
+    (s) =>
+      String(s.staffId || '').toLowerCase() === low ||
+      String(s.username || '').toLowerCase() === low ||
+      String(s.nama || '').toLowerCase() === low
+  );
+  return match ? match.staffId : val;
+}
+
+export function mapRowsToMasterPeserta(parsedRows) {
+  return parsedRows
+    .map((r) => ({
+      __links: extractRowLinks(r),
+      no: r['no'] || '',
+      noAkun: r['nomor akun'] || r['no akun'] || r['no_akun'] || r['akun'] || '',
+      nama: r['nama lengkap'] || r['nama'] || '',
+      kategoriPeserta: r['kategori peserta'] || '',
+      jk: r['jenis kelamin'] || 'Laki-laki',
+      instansi: r['tempat tugas'] || r['instansi'] || '',
+      mapel: r['mapel'] || r['bidang studi'] || 'Pendidikan Agama Islam',
+      namaIjazah: r['nama sesuai ijazah'] || '',
+      namaIbu: r['nama ibu'] || '',
+      email: r['email'] || '',
+      telp: r['no telepon'] || r['telp'] || '',
+      npkNuptk: r['npk/nuptk'] || '',
+      nik: r['nik'] || '',
+      nip: r['nip'] || '',
+      statusPegawai: r['status pegawai'] || '',
+      golongan: r['golongan'] || '',
+      tempatLahir: r['tempat lahir'] || '',
+      tanggalLahir: r['tanggal lahir'] || '',
+      provinsi: r['provinsi'] || '',
+      kabupaten: r['kabupaten'] || '',
+      kecamatan: r['kecamatan'] || '',
+      kelurahan: r['kelurahan'] || '',
+      jalan: r['jalan'] || '',
+      rt: r['rt'] || '',
+      rw: r['rw'] || '',
+      kodePos: r['kode pos'] || '',
+      alamatTempatTugas: r['alamat tempat tugas'] || '',
+      provinsiTugas: r['provinsi tempat tugas'] || '',
+      kabupatenTugas: r['kabupaten tempat tugas'] || '',
+      jenjang: r['jenjang'] || '',
+      gelombang: r['gelombang'] || '',
+      sumberDana: r['sumber dana'] || '',
+      statusGuru: r['status guru'] || '',
+      nonAktifPermanen: r['non aktif permanen'] || 'Tidak',
+    }))
+    .filter((x) => x.noAkun && x.nama);
+}
+
+export function mapRowsToPlottingWalas(parsedRows) {
+  return parsedRows
+    .map((r) => ({
+      __links: extractRowLinks(r),
+      noAkun: r['nomor akun'] || r['no akun'] || r['no_akun'] || '',
+      nama: r['nama lengkap'] || r['nama'] || '',
+      kelas: r['kelas'] ?? '',
+      waliKelas: r['nama wali kelas (dpa)'] || r['nama wali kelas'] || r['wali kelas'] || r['dosen wali'] || '',
+      waWaliKelas: r['nomor wali kelas'] || r['no wa wali kelas'] || r['wa wali kelas'] || '',
+      linkGrupWa: r['link grup kelas'] || r['link grup wa'] || r['link grup'] || '',
+    }))
+    .filter((x) => x.noAkun);
+}
+
+export function mapRowsToLinieritasPlotting(parsedRows, staffList = []) {
+  return parsedRows
+    .map((r) => ({
+      __links: extractRowLinks(r),
+      noAkun: r['nomor akun'] || r['no akun'] || r['no_akun'] || '',
+      nama: r['nama lengkap'] || r['nama'] || '',
+      verifikatorLinieritas: resolveStaffId(
+        r['verifikator linieritas (id/username/nama)'] ?? r['verifikator linieritas'] ?? r['verifikator_linieritas'],
+        staffList
+      ),
+    }))
+    .filter((x) => x.noAkun);
+}
+
+export function mapRowsToRplImport(parsedRows, staffList = []) {
+  return parsedRows
+    .map((r) => ({
+      __links: extractRowLinks(r),
+      noAkun: r['nomor akun'] || r['no akun'] || r['no_akun'] || '',
+      nama: r['nama lengkap'] || r['nama'] || '',
+      kelas: r['kelas'] || '',
+      pedagogik: r['link pedagogik'] || r['pedagogik'] || '',
+      perangkat: r['link perangkat'] || r['perangkat'] || '',
+      profesional: r['link profesional'] || r['profesional'] || '',
+      administrasi: r['link administrasi'] || r['administrasi'] || '',
+      inovasi: r['link inovasi'] || r['inovasi'] || '',
+      verifikatorRpl: resolveStaffId(
+        r['penilai rpl (id/username/nama)'] ?? r['penilai rpl'] ?? r['verifikator rpl'],
+        staffList
+      ),
+    }))
+    .filter((x) => x.noAkun);
+}
+
+export function mapRowsToPraUkinImport(parsedRows, staffList = []) {
+  return parsedRows
+    .map((r) => ({
+      __links: extractRowLinks(r),
+      noAkun: r['nomor akun'] || r['no akun'] || r['no_akun'] || '',
+      nama: r['nama lengkap'] || r['nama'] || '',
+      kelas: r['kelas'] || '',
+      linkVideo: r['link video ukin'] || r['link video'] || r['video'] || '',
+      linkPerangkat: r['link perangkat ukin'] || r['link perangkat'] || r['perangkat'] || '',
+      verifVideo: r['hasil verifikasi link 1'] || r['verifikasi video'] || r['verif video'] || '',
+      verifPerangkat: r['hasil verifikasi link 2'] || r['verifikasi perangkat'] || r['verif perangkat'] || '',
+      verifikatorUkin: resolveStaffId(
+        r['penilai pra ukin (id/username/nama)'] ?? r['penilai pra ukin'] ?? r['verifikator ukin'],
+        staffList
+      ),
+    }))
+    .filter((x) => x.noAkun);
+}
+
+function readLaporCell(r, preferredIdx, aliases) {
+  const cells = Array.isArray(r.__cells) ? r.__cells : null;
+  const headers = Array.isArray(r.__headers) ? r.__headers : null;
+  if (cells && headers && preferredIdx >= 0 && preferredIdx < headers.length) {
+    const h = String(headers[preferredIdx] || '').trim().toLowerCase();
+    if (aliases.includes(h)) {
+      return cells[preferredIdx] !== undefined ? cells[preferredIdx] : '';
+    }
+  }
+  for (let i = 0; i < aliases.length; i++) {
+    const val = r[aliases[i]];
+    if (val !== undefined && val !== '') return val;
+  }
+  return '';
+}
+
+function parseLaporRevisiStatus(rawStatus) {
+  const raw = String(rawStatus || '').trim();
+  if (!raw) return 0;
+  if (/^\d+$/.test(raw)) return Math.min(3, Math.max(0, Number(raw)));
+  const m = raw.match(/revisi[^0-9]*([0-9])/i) || raw.match(/([0-9])\s*\/\s*3/);
+  if (m) return Math.min(3, Math.max(0, Number(m[1])));
+  return 0;
+}
+
+export function mapRowsToLaporDiriImport(parsedRows) {
+  return parsedRows
+    .map((r) => {
+      const noAkun = readLaporCell(r, 1, ['nomor akun', 'no akun', 'no_akun', 'akun']);
+      const s1Univ = readLaporCell(r, 47, ['pt s1', 'perguruan tinggi s1', 's1univ']);
+      const s1Prodi = readLaporCell(r, 48, ['prodi s1', 'program studi s1', 's1prodi']);
+      const statusRaw = readLaporCell(r, 65, ['status lapor diri', 'status_revisi', 'status revisi']);
+      const statusKawinVal = readLaporCell(r, 12, ['status perkwainan', 'status perkawinan', 'status kawin', 'nikah']);
+      const jenjangPendidikan = /\b(d4|d-iv|div)\b/i.test(`${s1Prodi} ${s1Univ}`) ? 'D4' : 'S1';
+      const jenisPt = /\b(uin|iain|stain|ptki|ptkin|iai|stai|stais|institut agama|sekolah tinggi agama)\b/i.test(s1Univ)
+        ? 'PTKI'
+        : 'Umum';
+
+      return {
+        __links: extractRowLinks(r),
+        timestamp: readLaporCell(r, 0, ['time stamp', 'timestamp', 'waktu']),
+        noAkun,
+        namaLengkap: readLaporCell(r, 2, ['nama lengkap', 'nama']),
+        namaIjazahS1: readLaporCell(r, 3, ['nama sesuai ijazah', 'nama sesuai ijazah s1']),
+        tempatlahir: readLaporCell(r, 4, ['tempat lahir']),
+        tanggallahir: readLaporCell(r, 5, ['tanggal lahir']),
+        npk: readLaporCell(r, 6, ['npk']),
+        nuptk: readLaporCell(r, 7, ['nuptk']),
+        nisn: readLaporCell(r, 8, ['nisn']),
+        disabilitas: readLaporCell(r, 9, ['disabilitas']),
+        statusGuru: readLaporCell(r, 10, ['status', 'status guru']),
+        nip: readLaporCell(r, 11, ['nip']),
+        statusKawin: statusKawinVal,
+        nikah: statusKawinVal,
+        emailPribadi: readLaporCell(r, 13, ['email pribadi', 'email']),
+        namaAyah: readLaporCell(r, 14, ['nama ayah']),
+        namaIbu: readLaporCell(r, 15, ['nama ibu']),
+        whatsapp: readLaporCell(r, 16, ['nomor telepon', 'nomor pribadi (wa)', 'whatsapp']),
+        kontakDarurat: readLaporCell(r, 17, ['nomor kontak darurat', 'nomor darurat']),
+        hubDarurat: readLaporCell(r, 18, ['hubungan dengan kontak darurat', 'hubungan darurat']),
+        dom_jalan: readLaporCell(r, 19, ['alamat rumah', 'alamat domisili']),
+        dom_rt: readLaporCell(r, 20, ['rt rumah', 'rt domisili']),
+        dom_rw: readLaporCell(r, 21, ['rw rumah', 'rw domisili']),
+        dom_prov: readLaporCell(r, 22, ['id provinsi rumah']),
+        dom_prov_nama: readLaporCell(r, 23, ['tx provinsi rumah', 'provinsi domisili']),
+        dom_kab: readLaporCell(r, 24, ['id kabupaten/kota rumah']),
+        dom_kab_nama: readLaporCell(r, 25, ['tx kabupaten/kota rumah', 'kabupaten/kota domisili']),
+        dom_kec: readLaporCell(r, 26, ['id kecamatan rumah']),
+        dom_kec_nama: readLaporCell(r, 27, ['tx kecamatan rumah', 'kecamatan domisili']),
+        dom_kel: readLaporCell(r, 28, ['id kelurahan rumah']),
+        dom_kel_nama: readLaporCell(r, 29, ['tx kelurahan rumah', 'kelurahan domisili']),
+        dom_kodepos: readLaporCell(r, 30, ['kode pos rumah', 'kode pos domisili']),
+        satker_nama: readLaporCell(r, 31, ['nama sekolah', 'nama sekolah/madrasah']),
+        JenjangMengajar: readLaporCell(r, 32, ['jenjang sekolah', 'jenjang mengajar']),
+        sat_jalan: readLaporCell(r, 33, ['alamat sekolah', 'alamat tempat tugas']),
+        sat_rt: readLaporCell(r, 34, ['rt sekolah']),
+        sat_rw: readLaporCell(r, 35, ['rw sekolah']),
+        sat_prov: readLaporCell(r, 36, ['id provinsi sekolah']),
+        sat_prov_nama: readLaporCell(r, 37, ['tx provinsi sekolah', 'provinsi tugas']),
+        sat_kab: readLaporCell(r, 38, ['id kabupaten/kota sekolah']),
+        sat_kab_nama: readLaporCell(r, 39, ['tx kabupaten/kota sekolah', 'kabupaten/kota tugas']),
+        sat_kec: readLaporCell(r, 40, ['id kecamatan sekolah']),
+        sat_kec_nama: readLaporCell(r, 41, ['tx kecamatan sekolah', 'kecamatan tugas']),
+        sat_kel: readLaporCell(r, 42, ['id kelurahan sekolah']),
+        sat_kel_nama: readLaporCell(r, 43, ['tx kelurahan sekolah', 'kelurahan tugas']),
+        sat_kodepos: readLaporCell(r, 44, ['kode pos sekolah', 'kode pos tugas']),
+        tmtMengajar: readLaporCell(r, 45, ['tmt mengajar']),
+        honor: readLaporCell(r, 46, ['honor/gaji', 'honor']),
+        jenjangPendidikan,
+        jenisPt,
+        s1Univ,
+        s1Prodi,
+        s1Lulus: readLaporCell(r, 49, ['tahun lulus s1']),
+        s1NoIjazah: readLaporCell(r, 50, ['nomor ijazah s1', 'no ijazah s1']),
+        riwayatS1File: readLaporCell(r, 51, ['file ijazah s1', 'link riwayat s1']),
+        s2Univ: readLaporCell(r, 52, ['pt s2', 'perguruan tinggi s2']),
+        s2Prodi: readLaporCell(r, 53, ['prodi s2', 'program studi s2']),
+        s2Lulus: readLaporCell(r, 54, ['tahun lulus s2']),
+        s2NoIjazah: readLaporCell(r, 55, ['nomor ijazah s2', 'no ijazah s2']),
+        riwayatS2File: readLaporCell(r, 56, ['file ijazah s2', 'link riwayat s2']),
+        ijazahS1: readLaporCell(r, 57, ['file ijazah s1', 'link ijazah s1']),
+        transkripS1: readLaporCell(r, 58, ['transkrip s1', 'link transkrip s1']),
+        izinSekolah: readLaporCell(r, 59, ['surat izin', 'link izin sekolah']),
+        skGuru: readLaporCell(r, 60, ['sk pengangkatan', 'link sk pertama']),
+        paktaIntegritas: readLaporCell(r, 61, ['pakta integritas', 'link pakta integritas']),
+        pasFoto: readLaporCell(r, 62, ['pas foto 4x6', 'link pas foto']),
+        ktp: readLaporCell(r, 63, ['ktp', 'link ktp']),
+        ketSehat: readLaporCell(r, 64, ['surat keterangan sehat', 'link ket sehat']),
+        statusLaporDiri: statusRaw,
+        revisiStatus: parseLaporRevisiStatus(statusRaw),
+      };
+    })
+    .filter((x) => x.noAkun);
+}

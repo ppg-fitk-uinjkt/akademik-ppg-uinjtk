@@ -1,0 +1,1562 @@
+/**
+ * ============================================================================
+ *  LOCAL PREVIEW DATABASE ENGINE (simulasi Google Sheets + Google Drive)
+ *  Digunakan otomatis saat VITE_DATA_MODE=mock (default untuk preview lokal)
+ *  sehingga seluruh alur SSO, Lapor Diri, RPL, Pra UKIN, Status Aktif/Non-Aktif,
+ *  Bypass Preview, Modul Dinamis, dan Audit Log_Update dapat diuji penuh.
+ * ============================================================================
+ */
+
+import { DEFAULT_LINEARITY_MASTER, evaluateLinearity } from '../utils/linearityEngine';
+
+const STORAGE_KEY = 'ppg_portal_mock_db_v8';
+
+const JUKNIS_VERIF_URL = 'https://drive.google.com/file/d/1gZKpj8VJGP8r1JcDZgPUzAxkWLbnYhiZ/view?usp=sharing';
+
+const INITIAL_DB = {
+  settings: {
+    namaBatch: 'PPG Daljab Batch 1 Tahun 2026',
+    templatePakta: 'https://drive.google.com/file/d/1examplePaktaTemplate/view',
+    contohFoto: 'https://lh3.googleusercontent.com/d/1h0swZk2vFTsnB_P9O1t5hKNYAepsR_ff',
+    pesanSambutan: 'Selamat datang di Portal PPG Terintegrasi LPTK UIN Syarif Hidayatullah Jakarta.',
+    globalClosedTitle: 'Portal PPG Sedang Ditutup Sementara',
+    globalClosedMessage: 'Layanan peserta sedang dipersiapkan oleh Tim LPTK. Silakan pantau hitung mundur berikut untuk jadwal pembukaan.',
+    globalCountdownTarget: '',
+    globalCountdownLabel: 'Portal Dibuka Kembali Dalam',
+  },
+  moduls: [
+    {
+      moduleKey: 'dashboard',
+      namaMenu: 'Portal Dashboard',
+      iconName: 'LayoutDashboard',
+      statusLayanan: 'Buka',
+      visibilitas: 'Sembunyikan',
+      tipe: 'internal',
+      targetUrl: '/dashboard',
+      pesanTutup: 'Mohon maaf, Portal Dashboard sedang dalam pemeliharaan.',
+      countdownTarget: '',
+      urutan: 0,
+    },
+    {
+      moduleKey: 'lapor-diri',
+      namaMenu: 'Lapor Diri',
+      iconName: 'FileCheck2',
+      statusLayanan: 'Buka',
+      visibilitas: 'Muncul',
+      tipe: 'internal',
+      targetUrl: '/lapor-diri',
+      pesanTutup: 'Lapor Diri ditutup sementara untuk verifikasi berkas tahap 1.',
+      urutan: 1,
+    },
+    {
+      moduleKey: 'rpl',
+      namaMenu: 'Akses RPL',
+      iconName: 'BookOpenCheck',
+      statusLayanan: 'Buka',
+      visibilitas: 'Muncul',
+      tipe: 'internal',
+      targetUrl: '/rpl',
+      pesanTutup: 'Portal RPL akan dibuka sesuai jadwal akademik PPG.',
+      urutan: 2,
+    },
+    {
+      moduleKey: 'pra-ukin',
+      namaMenu: 'Pra UKIN',
+      iconName: 'Video',
+      statusLayanan: 'Buka',
+      visibilitas: 'Muncul',
+      tipe: 'internal',
+      targetUrl: '/pra-ukin',
+      pesanTutup: 'Layanan Pra UKIN saat ini sedang ditutup.',
+      urutan: 3,
+    },
+    {
+      moduleKey: 'verifikasi-lapor-diri',
+      namaMenu: 'Hasil Verifikasi Linieritas',
+      iconName: 'BadgeCheck',
+      statusLayanan: 'Buka',
+      visibilitas: 'Muncul',
+      tipe: 'internal',
+      targetUrl: '/verifikasi-lapor-diri',
+      pesanTutup: 'Hasil verifikasi linieritas belum dipublikasikan.',
+      urutan: 4,
+    },
+    {
+      moduleKey: 'pembagian-kelas',
+      namaMenu: 'Pembagian Kelas & Walas',
+      iconName: 'UsersRound',
+      statusLayanan: 'Buka',
+      visibilitas: 'Muncul',
+      tipe: 'internal',
+      targetUrl: '/pembagian-kelas',
+      pesanTutup: 'Pengumuman pembagian kelas saat ini sedang ditutup.',
+      urutan: 5,
+    },
+  ],
+  peserta: [],
+  staff: [
+    {
+      staffId: 'ADM-01',
+      username: 'admin',
+      password: 'admin123',
+      nama: 'Administrator PPG',
+      role: 'admin',
+      kelasBinaan: 'ALL',
+      scopeBidang: 'ALL',
+      permissions: ['ALL'],
+      statusAkun: 'Aktif',
+    },
+  ],
+  laporDiri: {},
+  rpl: {},
+  rplRubrik: {
+    judul: 'Rubrik Penilaian Portofolio RPL (6 Tahun Terakhir)',
+    deskripsi: 'Berikan nilai dan catatan berdasarkan bukti pada folder Google Drive peserta. Nilai & redaksi rubrik dapat diubah sewaktu-waktu oleh Admin.',
+    komponen: [
+      {
+        key: 'pedagogik',
+        judul: 'Pengembangan Kompetensi Pedagogik',
+        redaksi: 'Keikutsertaan seminar, diklat, workshop, KKG/MGMP, atau sertifikat peningkatan kompetensi pedagogik.',
+        levels: [
+          { label: 'Kurang', nilai: 60, deskripsi: 'Bukti belum lengkap atau tidak relevan dengan 6 tahun terakhir.' },
+          { label: 'Cukup', nilai: 75, deskripsi: 'Terdapat sebagian bukti kegiatan pedagogik yang valid.' },
+          { label: 'Baik', nilai: 85, deskripsi: 'Dokumen lengkap, terstruktur, dan relevan.' },
+          { label: 'Sangat Baik', nilai: 95, deskripsi: 'Sangat lengkap, beragam kegiatan bermutu, dan tertata rapi.' },
+        ],
+      },
+      {
+        key: 'perangkat',
+        judul: 'Penyusunan Perangkat Pembelajaran',
+        redaksi: 'Kelengkapan RPP/Modul Ajar, LKPD, media pembelajaran, dan instrumen asesmen autentik.',
+        levels: [
+          { label: 'Kurang', nilai: 60, deskripsi: 'Perangkat pembelajaran tidak lengkap / tidak terbaca.' },
+          { label: 'Cukup', nilai: 75, deskripsi: 'Perangkat dasar tersedia namun kurang lengkap komponennya.' },
+          { label: 'Baik', nilai: 85, deskripsi: 'RPP/Modul Ajar, bahan ajar, LKPD, dan evaluasi lengkap.' },
+          { label: 'Sangat Baik', nilai: 95, deskripsi: 'Perangkat inovatif, komprehensif, dan siap pakai.' },
+        ],
+      },
+      {
+        key: 'profesional',
+        judul: 'Pengembangan Kompetensi Profesional',
+        redaksi: 'Karya tulis ilmiah, PTK, publikasi, modul/buku ajar, atau penguasaan bidang studi.',
+        levels: [
+          { label: 'Kurang', nilai: 60, deskripsi: 'Belum melampirkan bukti pengembangan profesi bidang studi.' },
+          { label: 'Cukup', nilai: 75, deskripsi: 'Melampirkan bukti minimal pengembangan keprofesian.' },
+          { label: 'Baik', nilai: 85, deskripsi: 'Bukti karya profesional / sertifikasi cukup memadai.' },
+          { label: 'Sangat Baik', nilai: 95, deskripsi: 'Memiliki karya profesional bermutu tinggi dan berdampak.' },
+        ],
+      },
+      {
+        key: 'administrasi',
+        judul: 'Pengelolaan Administrasi Pembelajaran',
+        redaksi: 'Program tahunan/semester, daftar nilai, presensi, agenda mengajar, dan bukti pembinaan siswa.',
+        levels: [
+          { label: 'Kurang', nilai: 60, deskripsi: 'Dokumen administrasi pembelajaran sangat minim.' },
+          { label: 'Cukup', nilai: 75, deskripsi: 'Sebagian dokumen administrasi guru tersedia.' },
+          { label: 'Baik', nilai: 85, deskripsi: 'Administrasi pembelajaran tertib dan terdokumentasi.' },
+          { label: 'Sangat Baik', nilai: 95, deskripsi: 'Administrasi sangat lengkap, konsisten 6 tahun, dan rapi.' },
+        ],
+      },
+      {
+        key: 'inovasi',
+        judul: 'Inovasi Pembelajaran',
+        redaksi: 'Media pembelajaran kreatif, pemanfaatan TIK/AI, alat peraga, atau best practice pembelajaran.',
+        levels: [
+          { label: 'Kurang', nilai: 60, deskripsi: 'Belum tampak karya atau praktik inovasi pembelajaran.' },
+          { label: 'Cukup', nilai: 75, deskripsi: 'Terdapat inovasi sederhana pada proses pembelajaran.' },
+          { label: 'Baik', nilai: 85, deskripsi: 'Karya inovasi pembelajaran jelas manfaat dan implementasinya.' },
+          { label: 'Sangat Baik', nilai: 95, deskripsi: 'Inovasi pembelajaran sangat kreatif, orisinal, dan inspiratif.' },
+        ],
+      },
+    ],
+  },
+  rplScores: {},
+  praUkin: {},
+  verifikasiLaporDiri: {},
+  laporDiriExtraMeta: {},
+  logUpdate: [],
+};
+
+function readDb() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(INITIAL_DB));
+      return structuredClone(INITIAL_DB);
+    }
+    return JSON.parse(raw);
+  } catch {
+    return structuredClone(INITIAL_DB);
+  }
+}
+
+function writeDb(db) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+}
+
+function appendLog(db, entry) {
+  const now = new Date().toISOString();
+  db.logUpdate.unshift({
+    logId: `LOG-${Date.now()}-${Math.floor(Math.random() * 900 + 100)}`,
+    timestamp: now,
+    actorRole: entry.actorRole,
+    actorId: entry.actorId,
+    actorName: entry.actorName,
+    targetNoAkun: entry.targetNoAkun || '',
+    targetNama: entry.targetNama || '',
+    targetSheet: entry.targetSheet,
+    actionType: entry.actionType,
+    summary: entry.summary,
+    beforeData: entry.beforeData || null,
+    afterData: entry.afterData || null,
+    catatan: entry.catatan || '',
+    buktiUrl: entry.buktiUrl || '',
+  });
+}
+
+function makeSession(claims) {
+  return btoa(unescape(encodeURIComponent(JSON.stringify(claims))));
+}
+
+function parseSession(token) {
+  if (!token) return null;
+  try {
+    return JSON.parse(decodeURIComponent(escape(atob(token))));
+  } catch {
+    return null;
+  }
+}
+
+function fileToDataUrl(payload) {
+  if (!payload?.data) return '';
+  return `data:${payload.mimeType || 'application/octet-stream'};base64,${payload.data}`;
+}
+
+function hasPermission(session, perm) {
+  if (!session) return false;
+  if (session.role === 'admin') return true;
+  const perms = Array.isArray(session.permissions) ? session.permissions : [];
+  if (perms.includes('ALL') || perms.includes(perm)) return true;
+  if (session.role === 'verifikator' && perms.length === 0 && perm === 'verifikasi_lapor_diri') return true;
+  return false;
+}
+
+function matchesScopeBidang(session, studyField) {
+  if (!session || session.role === 'admin') return true;
+  const scope = String(session.scopeBidang || 'ALL').trim();
+  if (!scope || scope.toUpperCase() === 'ALL') return true;
+  const allowed = scope.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+  return allowed.includes(String(studyField || '').trim().toLowerCase());
+}
+
+export function resetMockDatabase() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(INITIAL_DB));
+  return structuredClone(INITIAL_DB);
+}
+
+export async function mockCall(action, payload = {}, token = '') {
+  await new Promise((r) => setTimeout(r, 180)); // Simulasi network latency realistis
+  const db = readDb();
+
+  if (action === 'public.bootstrap') {
+    const dashMod = db.moduls.find((m) => m.moduleKey === 'dashboard');
+    return {
+      ok: true,
+      data: {
+        dashboardStatus: dashMod ? dashMod.statusLayanan.toLowerCase() : 'buka',
+        pesanTutup: dashMod ? dashMod.pesanTutup : '',
+        settings: db.settings,
+        moduls: [...db.moduls].sort((a, b) => a.urutan - b.urutan),
+      },
+    };
+  }
+
+  if (action === 'auth.loginPeserta') {
+    const username = String(payload.username || '').trim();
+    const password = String(payload.password || '').trim();
+    const p = db.peserta.find((x) => x.noAkun === username && x.nik === password);
+    if (!p) return { ok: false, message: 'Nomor Akun atau NIK salah!' };
+    const newToken = makeSession({ role: 'user', userId: p.noAkun, nama: p.nama, kelas: p.kelas });
+    return {
+      ok: true,
+      data: {
+        token: newToken,
+        role: 'user',
+        user: p,
+        bootstrap: (await mockCall('public.bootstrap')).data,
+      },
+    };
+  }
+
+  if (action === 'auth.loginStaff') {
+    const username = String(payload.username || '').trim();
+    const password = String(payload.password || '').trim();
+    const s = db.staff.find((x) => x.username === username && x.password === password);
+    if (!s) return { ok: false, message: 'Username atau password staf salah!' };
+    if (s.statusAkun === 'Non-Aktif') return { ok: false, message: 'Akun staf sedang dinonaktifkan.' };
+    const defaultPerms = s.role === 'verifikator'
+      ? ['verifikasi_lapor_diri']
+      : s.role === 'wali_kelas'
+        ? ['lihat_monitoring', 'verifikasi_pra_ukin', 'kelola_grup_walas']
+        : ['ALL'];
+    const permissions = Array.isArray(s.permissions) && s.permissions.length ? s.permissions : defaultPerms;
+    const newToken = makeSession({
+      role: s.role,
+      userId: s.staffId,
+      nama: s.nama,
+      kelasBinaan: s.kelasBinaan,
+      scopeBidang: s.scopeBidang || 'ALL',
+      permissions,
+    });
+    return {
+      ok: true,
+      data: {
+        token: newToken,
+        role: s.role,
+        user: s,
+        bootstrap: (await mockCall('public.bootstrap')).data,
+      },
+    };
+  }
+
+  const session = parseSession(token);
+  if (!session) return { ok: false, code: 'UNAUTHORIZED', message: 'Sesi berakhir. Silakan login ulang.' };
+
+  if (action === 'auth.me') {
+    if (session.role === 'user') {
+      const p = db.peserta.find((x) => x.noAkun === session.userId);
+      if (!p) return { ok: false, message: 'Peserta tidak ditemukan.' };
+      return { ok: true, data: { role: 'user', user: p, bootstrap: (await mockCall('public.bootstrap')).data } };
+    }
+    const s = db.staff.find((x) => x.staffId === session.userId) || session;
+    return { ok: true, data: { role: session.role, user: s, bootstrap: (await mockCall('public.bootstrap')).data } };
+  }
+
+  if (action === 'auth.bypassInspect') {
+    if (session.role !== 'admin' && session.role !== 'wali_kelas') {
+      return { ok: false, message: 'Akses Bypass Preview hanya untuk Admin atau Wali Kelas.' };
+    }
+    const p = db.peserta.find((x) => x.noAkun === payload.noAkun);
+    if (!p) return { ok: false, message: 'Peserta tidak ditemukan.' };
+    if (session.role === 'wali_kelas' && session.kelasBinaan !== 'ALL' && p.kelas !== session.kelasBinaan) {
+      return { ok: false, message: 'Peserta bukan di kelas binaan Anda.' };
+    }
+    appendLog(db, {
+      actorRole: session.role,
+      actorId: session.userId,
+      actorName: session.nama,
+      targetNoAkun: p.noAkun,
+      targetNama: p.nama,
+      targetSheet: 'Data_Peserta',
+      actionType: 'BYPASS_VIEW',
+      summary: `Membuka Bypass Preview proses peserta ${p.nama}`,
+      catatan: `Inspeksi proses peserta oleh ${session.role}`,
+    });
+    writeDb(db);
+    return {
+      ok: true,
+      data: {
+        peserta: p,
+        laporDiri: db.laporDiri[p.noAkun] || null,
+        rpl: db.rpl[p.noAkun] || null,
+        praUkin: db.praUkin[p.noAkun] || {
+          linkVideo: '', linkPerangkat: '', verifVideo: 'Belum Dinilai', verifPerangkat: 'Belum Dinilai', catatanVideo: '', catatanPerangkat: '',
+        },
+      },
+    };
+  }
+
+  // Resolve target noAkun
+  const targetAkun = session.role === 'user' ? session.userId : (payload.noAkun || '');
+
+  // Lapor Diri
+  if (action === 'laporDiri.get') {
+    return { ok: true, data: db.laporDiri[targetAkun] || null };
+  }
+
+  if (action === 'laporDiri.uploadFile') {
+    const p = db.peserta.find((x) => x.noAkun === targetAkun);
+    if (p?.statusAktif === 'Non-Aktif') return { ok: false, message: 'Peserta berstatus Non-Aktif.' };
+    return { ok: true, data: { url: fileToDataUrl(payload), fileName: payload.fileName } };
+  }
+
+  if (action === 'laporDiri.submit') {
+    const p = db.peserta.find((x) => x.noAkun === targetAkun);
+    if (p?.statusAktif === 'Non-Aktif') {
+      return { ok: false, message: `Akses dikunci karena status Non-Aktif: ${p.catatanStatus}` };
+    }
+    const existing = db.laporDiri[targetAkun];
+    const currentStatus = existing ? existing.revisiStatus : 0;
+    if (existing && currentStatus >= 3) {
+      return { ok: false, message: 'Maaf, batas maksimal revisi (3x) telah tercapai.' };
+    }
+    const newStatus = existing ? currentStatus + 1 : 0;
+    db.laporDiri[targetAkun] = {
+      ...(existing || {}),
+      ...payload,
+      statusKawin: payload.statusKawin || payload.nikah || existing?.statusKawin || '',
+      nikah: payload.nikah || payload.statusKawin || existing?.nikah || '',
+      revisiStatus: newStatus,
+      sisaRevisi: Math.max(0, 3 - newStatus),
+      canRevisi: newStatus < 3,
+      maxRevisi: 3,
+    };
+    if (p) {
+      if (payload.satker_nama) p.instansi = payload.satker_nama;
+      if (payload.emailPribadi) p.email = payload.emailPribadi;
+      if (payload.whatsapp) p.telp = payload.whatsapp;
+      if (payload.tempatlahir) p.tempatLahir = String(payload.tempatlahir).toUpperCase();
+      if (payload.tempatlahir || payload.tanggallahir) {
+        p.ttl = `${String(payload.tempatlahir || p.tempatLahir || '').toUpperCase()}, ${payload.tanggallahir || '-'}`;
+      }
+      if (payload.namaIjazahS1) p.namaIjazah = String(payload.namaIjazahS1).toUpperCase();
+    }
+    appendLog(db, {
+      actorRole: session.role,
+      actorId: session.userId,
+      actorName: session.nama,
+      targetNoAkun: targetAkun,
+      targetNama: p?.nama || payload.namaLengkap,
+      targetSheet: 'Data_Lapor_Diri',
+      actionType: existing ? 'UPDATE' : 'CREATE',
+      summary: existing ? `Melakukan revisi Lapor Diri ke-${newStatus}` : 'Mengirim isian awal Lapor Diri',
+      beforeData: existing ? { revisiStatus: existing.revisiStatus, satker_nama: existing.satker_nama } : null,
+      afterData: { revisiStatus: newStatus, satker_nama: payload.satker_nama },
+    });
+    writeDb(db);
+    return {
+      ok: true,
+      data: {
+        success: true,
+        message: existing ? `Sukses! Data diperbarui (Revisi ke-${newStatus}).` : 'Sukses! Data berhasil dikirim (Isian Awal).',
+        status: newStatus,
+        sisaRevisi: Math.max(0, 3 - newStatus),
+        canRevisi: newStatus < 3,
+        isRevisi: Boolean(existing),
+        maxRevisi: 3,
+      },
+    };
+  }
+
+  // RPL
+  if (action === 'rpl.get') {
+    return { ok: true, data: db.rpl[targetAkun] || null };
+  }
+
+  if (action === 'rpl.submit') {
+    const p = db.peserta.find((x) => x.noAkun === targetAkun);
+    if (p?.statusAktif === 'Non-Aktif') {
+      return { ok: false, message: `Akses dikunci karena status Non-Aktif: ${p.catatanStatus}` };
+    }
+    const existing = db.rpl[targetAkun];
+    const currentStatus = existing ? existing.revisiStatus : 0;
+    if (existing && currentStatus >= 3) {
+      return { ok: false, message: 'Batas maksimal revisi RPL (3x) telah tercapai.' };
+    }
+    const newStatus = existing ? currentStatus + 1 : 0;
+    db.rpl[targetAkun] = {
+      pedagogik: payload.pedagogik,
+      perangkat: payload.perangkat,
+      profesional: payload.profesional,
+      administrasi: payload.administrasi,
+      inovasi: payload.inovasi,
+      revisiStatus: newStatus,
+      sisaRevisi: Math.max(0, 3 - newStatus),
+      canRevisi: newStatus < 3,
+      maxRevisi: 3,
+      verifStatus: existing?.verifStatus || 'Menunggu Verifikasi',
+      catatanVerifikator: existing?.catatanVerifikator || '',
+    };
+    appendLog(db, {
+      actorRole: session.role,
+      actorId: session.userId,
+      actorName: session.nama,
+      targetNoAkun: targetAkun,
+      targetNama: p?.nama || payload.namaLengkap,
+      targetSheet: 'Data_RPL',
+      actionType: existing ? 'UPDATE' : 'CREATE',
+      summary: existing ? `Melakukan revisi RPL ke-${newStatus}` : 'Mengirim isian awal RPL',
+      beforeData: existing || null,
+      afterData: db.rpl[targetAkun],
+    });
+    writeDb(db);
+    return {
+      ok: true,
+      data: {
+        status: 'SUCCESS',
+        message: existing ? `DATA BERHASIL DIPERBARUI! (Revisi ke-${newStatus})` : 'DATA BERHASIL DISIMPAN!',
+        revisiStatus: newStatus,
+        sisaRevisi: Math.max(0, 3 - newStatus),
+        canRevisi: newStatus < 3,
+        isRevisi: Boolean(existing),
+        maxRevisi: 3,
+      },
+    };
+  }
+
+  // Pra UKIN
+  if (action === 'praUkin.get') {
+    return {
+      ok: true,
+      data: db.praUkin[targetAkun] || {
+        linkVideo: '', linkPerangkat: '', verifVideo: 'Belum Dinilai', verifPerangkat: 'Belum Dinilai', catatanVideo: '', catatanPerangkat: '',
+      },
+    };
+  }
+
+  if (action === 'praUkin.updateLinks') {
+    const p = db.peserta.find((x) => x.noAkun === targetAkun);
+    if (p?.statusAktif === 'Non-Aktif') return { ok: false, message: 'Akun peserta Non-Aktif.' };
+    const existing = db.praUkin[targetAkun] || {
+      linkVideo: '', linkPerangkat: '', verifVideo: 'Belum Dinilai', verifPerangkat: 'Belum Dinilai', catatanVideo: '', catatanPerangkat: '',
+    };
+    const next = {
+      ...existing,
+      linkVideo: existing.verifVideo === 'Sesuai' ? existing.linkVideo : payload.videoUrl,
+      linkPerangkat: existing.verifPerangkat === 'Sesuai' ? existing.linkPerangkat : payload.perangkatUrl,
+    };
+    db.praUkin[targetAkun] = next;
+    appendLog(db, {
+      actorRole: session.role,
+      actorId: session.userId,
+      actorName: session.nama,
+      targetNoAkun: targetAkun,
+      targetNama: p?.nama || '',
+      targetSheet: 'Data_Pra_UKIN',
+      actionType: existing.linkVideo ? 'UPDATE' : 'CREATE',
+      summary: 'Memperbarui link Video & Perangkat Pra UKIN',
+      beforeData: { linkVideo: existing.linkVideo, linkPerangkat: existing.linkPerangkat },
+      afterData: { linkVideo: next.linkVideo, linkPerangkat: next.linkPerangkat },
+    });
+    writeDb(db);
+    return { ok: true, data: { message: 'Data UKIN berhasil disimpan!', praUkin: next } };
+  }
+
+  if (action === 'praUkin.verify') {
+    if (session.role !== 'admin' && session.role !== 'wali_kelas' && !hasPermission(session, 'verifikasi_pra_ukin')) {
+      return { ok: false, message: 'Akses ditolak.' };
+    }
+    const p = db.peserta.find((x) => x.noAkun === payload.noAkun);
+    const existing = db.praUkin[payload.noAkun] || {
+      linkVideo: '', linkPerangkat: '', verifVideo: 'Belum Dinilai', verifPerangkat: 'Belum Dinilai', catatanVideo: '', catatanPerangkat: '',
+    };
+    const next = {
+      ...existing,
+      verifVideo: payload.verifVideo,
+      verifPerangkat: payload.verifPerangkat,
+      catatanVideo: payload.catatanVideo || '',
+      catatanPerangkat: payload.catatanPerangkat || '',
+      verifikator: session.nama,
+    };
+    db.praUkin[payload.noAkun] = next;
+    appendLog(db, {
+      actorRole: session.role,
+      actorId: session.userId,
+      actorName: session.nama,
+      targetNoAkun: payload.noAkun,
+      targetNama: p?.nama || '',
+      targetSheet: 'Data_Pra_UKIN',
+      actionType: 'VERIFIKASI',
+      summary: `Verifikasi Pra UKIN (${next.verifVideo} / ${next.verifPerangkat})`,
+      beforeData: { verifVideo: existing.verifVideo, verifPerangkat: existing.verifPerangkat },
+      afterData: { verifVideo: next.verifVideo, verifPerangkat: next.verifPerangkat },
+      catatan: `Video: ${next.catatanVideo || '-'} | Perangkat: ${next.catatanPerangkat || '-'}`,
+    });
+    writeDb(db);
+    return { ok: true, data: next };
+  }
+
+  // Admin & Wali Kelas endpoints
+  if (action === 'admin.getMonitoring') {
+    if (session.role !== 'admin' && session.role !== 'wali_kelas' && !hasPermission(session, 'lihat_monitoring')) {
+      return { ok: false, message: 'Akses ditolak.' };
+    }
+    const list = db.peserta
+      .filter((p) => {
+        if (session.role === 'admin') return true;
+        if (session.role === 'wali_kelas') return session.kelasBinaan === 'ALL' || p.kelas === session.kelasBinaan;
+        if (session.role === 'verifikator') {
+          const matchPlot =
+            p.verifikatorUkin === session.userId ||
+            p.verifikatorLinieritas === session.userId ||
+            p.verifikatorRpl === session.userId;
+          const matchKelas = session.kelasBinaan === 'ALL' || (session.kelasBinaan && p.kelas === session.kelasBinaan);
+          return matchPlot || matchKelas;
+        }
+        return false;
+      })
+      .map((p) => {
+        const laporRaw = db.laporDiri[p.noAkun];
+        const rplRaw = db.rpl[p.noAkun];
+        return {
+          ...p,
+          laporDiri: laporRaw
+            ? {
+                ...laporRaw,
+                filled: true,
+                revisiStatus: laporRaw.revisiStatus ?? 0,
+                statusKawin: laporRaw.statusKawin || laporRaw.nikah || '',
+                nikah: laporRaw.nikah || laporRaw.statusKawin || '',
+                jenjangPendidikan: laporRaw.jenjangPendidikan || 'S1',
+                jenisPt: laporRaw.jenisPt || 'Umum',
+                recommendedBidang: laporRaw.recommendedBidang || '',
+                autoLinearity: evaluateLinearity(
+                  {
+                    bidangStudi: p.mapel,
+                    jenjang: laporRaw.jenjangPendidikan || 'S1',
+                    prodiS1: laporRaw.s1Prodi,
+                    prodiS2: laporRaw.s2Prodi,
+                    tmtPendidik: laporRaw.tmtMengajar,
+                    jenisPt: laporRaw.jenisPt || 'Umum',
+                    ptName: laporRaw.s1Univ,
+                  },
+                  db.linieritasMaster || DEFAULT_LINEARITY_MASTER
+                ),
+              }
+            : { filled: false, revisiStatus: 0 },
+          rpl: rplRaw
+            ? {
+                filled: true,
+                revisiStatus: rplRaw.revisiStatus,
+                pedagogik: rplRaw.pedagogik,
+                perangkat: rplRaw.perangkat,
+                profesional: rplRaw.profesional,
+                administrasi: rplRaw.administrasi,
+                inovasi: rplRaw.inovasi,
+                verifStatus: rplRaw.verifStatus || 'Menunggu Verifikasi',
+                catatanVerifikator: rplRaw.catatanVerifikator || '',
+                assessment: db.rplScores?.[p.noAkun] || null,
+              }
+            : { filled: false, revisiStatus: 0 },
+          praUkin: db.praUkin[p.noAkun] || {
+            linkVideo: '', linkPerangkat: '', verifVideo: 'Belum Dinilai', verifPerangkat: 'Belum Dinilai', catatanVideo: '', catatanPerangkat: '',
+          },
+        };
+      });
+    return {
+      ok: true,
+      data: {
+        peserta: list,
+        moduls: [...db.moduls].sort((a, b) => a.urutan - b.urutan),
+        settings: db.settings,
+        staff: session.role === 'admin' ? db.staff.map(({ password, ...rest }) => rest) : [],
+      },
+    };
+  }
+
+  if (action === 'admin.plotVerifikator') {
+    if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+    const p = db.peserta.find((x) => x.noAkun === payload.noAkun);
+    if (!p) return { ok: false, message: 'Peserta tidak ditemukan.' };
+    const field = payload.type === 'ukin' ? 'verifikatorUkin' : payload.type === 'rpl' ? 'verifikatorRpl' : 'verifikatorLinieritas';
+    const prev = p[field] || '';
+    p[field] = payload.staffId || '';
+    appendLog(db, {
+      actorRole: session.role, actorId: session.userId, actorName: session.nama,
+      targetNoAkun: p.noAkun, targetNama: p.nama,
+      targetSheet: 'Data_Peserta', actionType: 'PLOTTING_VERIFIKATOR',
+      summary: `Plotting ${payload.type}: ${p[field] || 'Belum Diplot'}`,
+      beforeData: { [field]: prev }, afterData: { [field]: p[field] },
+    });
+    writeDb(db);
+    return { ok: true };
+  }
+
+  if (action === 'rpl.getRubrik') {
+    return { ok: true, data: db.rplRubrik || INITIAL_DB.rplRubrik };
+  }
+
+  if (action === 'admin.saveRplRubrik') {
+    if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+    const prev = db.rplRubrik;
+    db.rplRubrik = payload.rubrik;
+    appendLog(db, {
+      actorRole: session.role, actorId: session.userId, actorName: session.nama,
+      targetSheet: 'System_Settings', actionType: 'RUBRIK_RPL_UPDATE',
+      summary: `Memperbarui rubrik & redaksi nilai RPL (${payload.rubrik?.komponen?.length || 0} komponen)`,
+      beforeData: prev, afterData: db.rplRubrik,
+    });
+    writeDb(db);
+    return { ok: true, data: db.rplRubrik };
+  }
+
+  if (action === 'rpl.listForAssessor') {
+    if (session.role !== 'admin' && !hasPermission(session, 'penilaian_rpl')) {
+      return { ok: false, message: 'Akses ditolak. Diperlukan izin Penilaian RPL dari Admin.' };
+    }
+    const list = db.peserta
+      .filter((p) => db.rpl[p.noAkun])
+      .filter((p) => session.role === 'admin' || p.verifikatorRpl === session.userId)
+      .map((p) => ({
+        noAkun: p.noAkun,
+        nim: p.nim,
+        nama: p.nama,
+        mapel: p.mapel,
+        kelas: p.kelas,
+        verifikatorRpl: p.verifikatorRpl || '',
+        rpl: db.rpl[p.noAkun],
+        assessment: db.rplScores?.[p.noAkun] || null,
+      }));
+    return { ok: true, data: list };
+  }
+
+  if (action === 'rpl.saveAssessment') {
+    if (session.role !== 'admin' && !hasPermission(session, 'penilaian_rpl')) {
+      return { ok: false, message: 'Akses ditolak. Diperlukan izin Penilaian RPL.' };
+    }
+    const p = db.peserta.find((x) => x.noAkun === payload.noAkun);
+    if (!p || !db.rpl[payload.noAkun]) return { ok: false, message: 'Data RPL peserta tidak ditemukan.' };
+    if (session.role !== 'admin' && p.verifikatorRpl !== session.userId) {
+      return { ok: false, message: 'Peserta ini bukan bagian plot Penilaian RPL Anda.' };
+    }
+    if (!db.rplScores) db.rplScores = {};
+    const prev = db.rplScores[payload.noAkun] || null;
+    const rataRata = Number(payload.rataRata || 0);
+    db.rplScores[payload.noAkun] = {
+      scores: payload.scores || {},
+      rataRata,
+      catatanAkhir: payload.catatanAkhir || '',
+      assessedBy: session.nama,
+      assessedAt: new Date().toISOString(),
+    };
+    db.rpl[payload.noAkun].verifStatus = `Sudah Dinilai (${rataRata.toFixed(1)})`;
+    db.rpl[payload.noAkun].catatanVerifikator = payload.catatanAkhir || '';
+    appendLog(db, {
+      actorRole: session.role, actorId: session.userId, actorName: session.nama,
+      targetNoAkun: p.noAkun, targetNama: p.nama,
+      targetSheet: 'Nilai_RPL', actionType: 'PENILAIAN_RPL',
+      summary: `Simpan Nilai RPL (Rata-rata: ${rataRata.toFixed(1)})`,
+      beforeData: prev, afterData: db.rplScores[payload.noAkun],
+      catatan: payload.catatanAkhir || '',
+    });
+    writeDb(db);
+    return { ok: true, data: db.rplScores[payload.noAkun] };
+  }
+
+  if (action === 'admin.verifyRpl') {
+    if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+    const r = db.rpl[payload.noAkun];
+    if (!r) return { ok: false, message: 'Peserta belum mengisi RPL.' };
+    const prev = { verifStatus: r.verifStatus, catatanVerifikator: r.catatanVerifikator };
+    r.verifStatus = payload.verifStatus || 'Menunggu Verifikasi';
+    r.catatanVerifikator = payload.catatanVerifikator || '';
+    const p = db.peserta.find((x) => x.noAkun === payload.noAkun);
+    appendLog(db, {
+      actorRole: session.role, actorId: session.userId, actorName: session.nama,
+      targetNoAkun: payload.noAkun, targetNama: p?.nama || payload.noAkun,
+      targetSheet: 'Data_RPL', actionType: 'VERIFIKASI',
+      summary: `Verifikasi RPL: ${r.verifStatus}`,
+      beforeData: prev, afterData: { verifStatus: r.verifStatus, catatanVerifikator: r.catatanVerifikator },
+    });
+    writeDb(db);
+    return { ok: true };
+  }
+
+  if (action === 'admin.updatePesertaStatus') {
+    if (session.role !== 'admin') return { ok: false, message: 'Perubahan status keaktifan peserta hanya diperbolehkan untuk Admin.' };
+    const idx = db.peserta.findIndex((p) => p.noAkun === payload.noAkun);
+    if (idx === -1) return { ok: false, message: 'Peserta tidak ditemukan.' };
+    const prev = db.peserta[idx];
+    if (!payload.catatan?.trim() || !payload.buktiFile?.data) {
+      return { ok: false, message: 'Catatan dan bukti upload wajib diisi!' };
+    }
+    const buktiUrl = fileToDataUrl(payload.buktiFile);
+    const updated = {
+      ...prev,
+      statusAktif: payload.statusAktif,
+      catatanStatus: payload.catatan.trim(),
+      linkBuktiStatus: buktiUrl,
+      statusUpdatedAt: new Date().toISOString(),
+      statusUpdatedBy: session.nama,
+    };
+    db.peserta[idx] = updated;
+    appendLog(db, {
+      actorRole: session.role,
+      actorId: session.userId,
+      actorName: session.nama,
+      targetNoAkun: prev.noAkun,
+      targetNama: prev.nama,
+      targetSheet: 'Data_Peserta',
+      actionType: 'STATUS_CHANGE',
+      summary: `Ubah status peserta: ${prev.statusAktif} -> ${updated.statusAktif}`,
+      beforeData: { statusAktif: prev.statusAktif, catatanStatus: prev.catatanStatus },
+      afterData: { statusAktif: updated.statusAktif, catatanStatus: updated.catatanStatus },
+      catatan: updated.catatanStatus,
+      buktiUrl: `[File: ${payload.buktiFile.fileName}]`,
+    });
+    writeDb(db);
+    return { ok: true, data: updated };
+  }
+
+  if (action === 'admin.upsertPeserta') {
+    if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+    const idx = db.peserta.findIndex((p) => p.noAkun === payload.noAkun);
+    if (idx !== -1) {
+      const prev = db.peserta[idx];
+      db.peserta[idx] = { ...prev, ...payload };
+      appendLog(db, {
+        actorRole: session.role, actorId: session.userId, actorName: session.nama,
+        targetNoAkun: payload.noAkun, targetNama: payload.nama, targetSheet: 'Data_Peserta',
+        actionType: 'UPDATE', summary: 'Memperbarui data master peserta',
+        beforeData: { nama: prev.nama, kelas: prev.kelas, instansi: prev.instansi },
+        afterData: { nama: payload.nama, kelas: payload.kelas, instansi: payload.instansi },
+      });
+    } else {
+      const newPeserta = {
+        noAkun: payload.noAkun,
+        nik: payload.nik || payload.noAkun,
+        nim: payload.nim || payload.noAkun,
+        nama: payload.nama,
+        jk: payload.jk || 'Laki-laki',
+        instansi: payload.instansi || '-',
+        mapel: payload.mapel || 'Pendidikan Agama Islam',
+        email: payload.email || '-',
+        telp: payload.telp || '-',
+        tempatLahir: payload.tempatLahir || 'JAKARTA',
+        ttl: payload.ttl || 'JAKARTA, 01 Januari 1995',
+        kelas: payload.kelas || 'PAI-A',
+        statusAktif: 'Aktif',
+        catatanStatus: 'Peserta baru ditambahkan oleh Admin',
+        linkBuktiStatus: '',
+        statusUpdatedAt: new Date().toISOString(),
+        statusUpdatedBy: session.nama,
+      };
+      db.peserta.push(newPeserta);
+      appendLog(db, {
+        actorRole: session.role, actorId: session.userId, actorName: session.nama,
+        targetNoAkun: newPeserta.noAkun, targetNama: newPeserta.nama, targetSheet: 'Data_Peserta',
+        actionType: 'CREATE', summary: 'Menambahkan peserta baru ke master',
+        afterData: { noAkun: newPeserta.noAkun, nama: newPeserta.nama, kelas: newPeserta.kelas },
+      });
+    }
+    writeDb(db);
+    return { ok: true };
+  }
+
+  if (action === 'admin.upsertModulConfig') {
+    if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+    const idx = db.moduls.findIndex((m) => m.moduleKey === payload.moduleKey);
+    const prev = idx !== -1 ? db.moduls[idx] : null;
+    if (idx !== -1) {
+      db.moduls[idx] = { ...db.moduls[idx], ...payload };
+    } else {
+      db.moduls.push({ ...payload, urutan: Number(payload.urutan || db.moduls.length + 1) });
+    }
+    appendLog(db, {
+      actorRole: session.role, actorId: session.userId, actorName: session.nama,
+      targetSheet: 'Modul_Config', actionType: 'CONFIG_CHANGE',
+      summary: `${prev ? 'Mengubah' : 'Menambah'} modul: ${payload.namaMenu}`,
+      beforeData: prev ? { statusLayanan: prev.statusLayanan, visibilitas: prev.visibilitas } : null,
+      afterData: { statusLayanan: payload.statusLayanan, visibilitas: payload.visibilitas },
+    });
+    writeDb(db);
+    return { ok: true, data: [...db.moduls].sort((a, b) => a.urutan - b.urutan) };
+  }
+
+  if (action === 'admin.deleteModulConfig') {
+    if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+    if (['dashboard', 'lapor-diri', 'rpl', 'pra-ukin', 'verifikasi-lapor-diri', 'pembagian-kelas'].includes(payload.moduleKey)) {
+      return { ok: false, message: 'Modul inti tidak dapat dihapus (gunakan Non-Aktif / Sembunyikan).' };
+    }
+    db.moduls = db.moduls.filter((m) => m.moduleKey !== payload.moduleKey);
+    appendLog(db, {
+      actorRole: session.role, actorId: session.userId, actorName: session.nama,
+      targetSheet: 'Modul_Config', actionType: 'DELETE',
+      summary: `Menghapus menu tambahan: ${payload.moduleKey}`,
+    });
+    writeDb(db);
+    return { ok: true, data: [...db.moduls].sort((a, b) => a.urutan - b.urutan) };
+  }
+
+  if (action === 'admin.upsertStaff') {
+    if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+    const cleanUser = String(payload.username || '').trim();
+    if (!cleanUser || !String(payload.nama || '').trim()) {
+      return { ok: false, message: 'Username dan nama lengkap wajib diisi.' };
+    }
+    const idx = payload.staffId
+      ? db.staff.findIndex((s) => s.staffId === payload.staffId)
+      : db.staff.findIndex((s) => s.username.toLowerCase() === cleanUser.toLowerCase());
+    const dup = db.staff.some((s, i) => i !== idx && s.username.toLowerCase() === cleanUser.toLowerCase());
+    if (dup) return { ok: false, message: `Username "${cleanUser}" sudah digunakan oleh akun lain.` };
+
+    const roleVal = payload.role || 'wali_kelas';
+    if (idx !== -1 && db.staff[idx].staffId === session.userId) {
+      if (roleVal !== 'admin' || payload.statusAkun === 'Non-Aktif') {
+        return { ok: false, message: 'Tidak dapat menonaktifkan atau menurunkan peran akun Admin yang sedang digunakan.' };
+      }
+    }
+
+    const prefix = roleVal === 'admin' ? 'ADM-' : roleVal === 'verifikator' ? 'VER-' : 'WL-';
+    if (idx !== -1) {
+      db.staff[idx] = {
+        ...db.staff[idx],
+        ...payload,
+        username: cleanUser,
+        role: roleVal,
+        scopeBidang: payload.scopeBidang ?? db.staff[idx].scopeBidang ?? 'ALL',
+        permissions: Array.isArray(payload.permissions) ? payload.permissions : (db.staff[idx].permissions || []),
+        password: payload.password || db.staff[idx].password,
+      };
+    } else {
+      db.staff.push({
+        staffId: prefix + Math.floor(Math.random() * 900 + 100),
+        username: cleanUser,
+        password: payload.password || '123456',
+        nama: payload.nama,
+        role: roleVal,
+        kelasBinaan: payload.kelasBinaan || (roleVal === 'verifikator' ? 'ALL' : 'PAI-A'),
+        scopeBidang: payload.scopeBidang || 'ALL',
+        permissions: Array.isArray(payload.permissions)
+          ? payload.permissions
+          : roleVal === 'verifikator'
+            ? ['verifikasi_lapor_diri']
+            : roleVal === 'admin'
+              ? ['ALL']
+              : ['lihat_monitoring', 'verifikasi_pra_ukin', 'kelola_grup_walas'],
+        statusAkun: payload.statusAkun || 'Aktif',
+      });
+    }
+    appendLog(db, {
+      actorRole: session.role, actorId: session.userId, actorName: session.nama,
+      targetSheet: 'Users_Staff', actionType: 'STAFF_UPDATE',
+      summary: `Memperbarui akun staf: ${payload.nama} (${payload.role})`,
+    });
+    writeDb(db);
+    return { ok: true };
+  }
+
+  if (action === 'admin.updateSettings') {
+    if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+    const prev = { ...db.settings };
+    db.settings = { ...db.settings, ...(payload.settings || {}) };
+    appendLog(db, {
+      actorRole: session.role, actorId: session.userId, actorName: session.nama,
+      targetSheet: 'System_Settings', actionType: 'CONFIG_CHANGE',
+      summary: 'Memperbarui System Settings global',
+      beforeData: prev,
+      afterData: db.settings,
+    });
+    writeDb(db);
+    return { ok: true, data: db.settings };
+  }
+
+  if (action === 'admin.resetRevisi') {
+    if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+    const target = payload.modul === 'rpl' ? db.rpl : db.laporDiri;
+    const item = target[payload.noAkun];
+    if (!item) return { ok: false, message: 'Peserta belum memiliki data pada modul tersebut.' };
+    const prevVal = item.revisiStatus;
+    item.revisiStatus = 0;
+    item.sisaRevisi = 3;
+    item.canRevisi = true;
+    appendLog(db, {
+      actorRole: session.role, actorId: session.userId, actorName: session.nama,
+      targetNoAkun: payload.noAkun,
+      targetSheet: payload.modul === 'rpl' ? 'Data_RPL' : 'Data_Lapor_Diri',
+      actionType: 'RESET_REVISI',
+      summary: `Reset kuota revisi ${payload.modul} ke 0`,
+      beforeData: { revisiStatus: prevVal },
+      afterData: { revisiStatus: 0 },
+      catatan: payload.catatan || 'Reset oleh Admin',
+    });
+    writeDb(db);
+    return { ok: true };
+  }
+
+  if (action === 'admin.getAuditLogs') {
+    if (session.role !== 'admin' && session.role !== 'wali_kelas' && session.role !== 'verifikator') return { ok: false, message: 'Akses ditolak.' };
+    const allowedAkuns = session.role === 'wali_kelas'
+      ? new Set(db.peserta.filter((p) => session.kelasBinaan === 'ALL' || p.kelas === session.kelasBinaan).map((p) => p.noAkun))
+      : null;
+
+    const logs = db.logUpdate.filter((l) => {
+      if (session.role === 'verifikator' && l.targetSheet !== 'Data_Verifikasi_Lapor_Diri' && l.actorId !== session.userId) return false;
+      if (allowedAkuns && l.targetNoAkun && !allowedAkuns.has(l.targetNoAkun)) return false;
+      if (payload.targetNoAkun && l.targetNoAkun !== payload.targetNoAkun) return false;
+      if (payload.targetSheet && l.targetSheet !== payload.targetSheet) return false;
+      return true;
+    });
+    return { ok: true, data: logs };
+  }
+
+  if (action === 'linieritas.getMaster') {
+    return { ok: true, data: db.linieritasMaster || DEFAULT_LINEARITY_MASTER };
+  }
+
+  if (action === 'admin.saveLinieritasMaster') {
+    if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+    const prev = db.linieritasMaster || DEFAULT_LINEARITY_MASTER;
+    db.linieritasMaster = payload.master;
+    appendLog(db, {
+      actorRole: session.role, actorId: session.userId, actorName: session.nama,
+      targetSheet: 'System_Settings', actionType: 'MASTER_LINIERITAS_UPDATE',
+      summary: `Memperbarui Master Referensi Linieritas (${payload.master?.bidangStudi?.length || 0} bidang studi)`,
+      beforeData: { version: prev.version }, afterData: { version: db.linieritasMaster?.version },
+    });
+    writeDb(db);
+    return { ok: true, data: db.linieritasMaster };
+  }
+
+  // ================= HASIL VERIFIKASI LAPOR DIRI =================
+  if (action === 'verifikasi.getResult') {
+    const targetAkun = session.role === 'user' ? session.userId : (payload.noAkun || session.userId);
+    const p = db.peserta.find((x) => x.noAkun === targetAkun);
+    const lapor = db.laporDiri[targetAkun] || db.laporDiriExtraMeta?.[targetAkun];
+    const mod = db.moduls.find((m) => m.moduleKey === 'verifikasi-lapor-diri');
+    const published = !mod || String(mod.statusLayanan).toLowerCase() === 'buka';
+
+    if (!lapor) {
+      return { ok: true, data: { published, found: false, account: targetAkun, juknisUrl: JUKNIS_VERIF_URL } };
+    }
+    const v = db.verifikasiLaporDiri?.[targetAkun] || null;
+    const resultStatus = v?.linearity?.status || '';
+    const resultReason = resultStatus === 'Tidak Sesuai' ? (v?.linearity?.reason || 'Program studi S1 tidak linier.') : '';
+    return {
+      ok: true,
+      data: {
+        published,
+        found: true,
+        account: targetAkun,
+        fullName: lapor.namaIjazah || p?.nama || '-',
+        bachelorInstitution: lapor.s1Univ || lapor.ptS1 || '-',
+        bachelorProgram: lapor.s1Prodi || lapor.prodiS1 || '-',
+        studyField: p?.mapel || '-',
+        diplomaUrl: lapor.ijazahS1 || '',
+        ktpUrl: lapor.ktp || '',
+        resultStatus,
+        resultReason,
+        juknisUrl: JUKNIS_VERIF_URL,
+      },
+    };
+  }
+
+  if (action === 'verifikasi.list') {
+    if (!hasPermission(session, 'verifikasi_lapor_diri')) {
+      return { ok: false, message: 'Akses ditolak. Diperlukan izin Verifikasi Linieritas dari Admin.' };
+    }
+    const mod = db.moduls.find((m) => m.moduleKey === 'verifikasi-lapor-diri');
+    const published = !mod || String(mod.statusLayanan).toLowerCase() === 'buka';
+    const records = [];
+    db.peserta.forEach((p) => {
+      if (session.role !== 'admin') {
+        const matchPlot = p.verifikatorLinieritas && p.verifikatorLinieritas === session.userId;
+        const matchScope = !p.verifikatorLinieritas && matchesScopeBidang(session, p.mapel);
+        if (!matchPlot && !matchScope) return;
+      }
+      const lapor = db.laporDiri[p.noAkun] || db.laporDiriExtraMeta?.[p.noAkun];
+      if (!lapor) return;
+      const v = db.verifikasiLaporDiri?.[p.noAkun] || {
+        linearity: { status: '', reason: '' },
+      };
+      const overallStatus = v.linearity?.status || '';
+      records.push({
+        noAkun: p.noAkun,
+        nim: p.nim,
+        nama: p.nama,
+        namaIjazah: lapor.namaIjazah || p.nama,
+        studyField: p.mapel,
+        kelas: p.kelas,
+        verifikatorLinieritas: p.verifikatorLinieritas || '',
+        statusAktif: p.statusAktif,
+        provinsiLms: lapor.dom_prov_nama || lapor.provinsiLms || p.provinsi || '-',
+        kotaLms: lapor.dom_kab_nama || lapor.kotaLms || p.kabupaten || '-',
+        bachelorInstitution: lapor.s1Univ || lapor.ptS1 || '-',
+        bachelorProgram: lapor.s1Prodi || lapor.prodiS1 || '-',
+        s2Prodi: lapor.s2Prodi || '',
+        jenjangPendidikan: lapor.jenjangPendidikan || 'S1',
+        jenisPt: lapor.jenisPt || 'Umum',
+        tmtMengajar: lapor.tmtMengajar || '',
+        recommendedBidang: lapor.recommendedBidang || '',
+        autoLinearity: evaluateLinearity(
+          {
+            bidangStudi: p.mapel,
+            jenjang: lapor.jenjangPendidikan || 'S1',
+            prodiS1: lapor.s1Prodi || lapor.prodiS1 || '',
+            prodiS2: lapor.s2Prodi || '',
+            tmtPendidik: lapor.tmtMengajar || '',
+            jenisPt: lapor.jenisPt || 'Umum',
+            ptName: lapor.s1Univ || lapor.ptS1 || '',
+          },
+          db.linieritasMaster || DEFAULT_LINEARITY_MASTER
+        ),
+        graduationDate: lapor.s1Lulus || '-',
+        diplomaNumber: lapor.s1NoIjazah || '-',
+        diplomaUrl: lapor.ijazahS1 || '',
+        ktpUrl: lapor.ktp || '',
+        linearity: v.linearity,
+        overallStatus,
+        updatedAt: v.updatedAt || '',
+        updatedBy: v.updatedBy || '',
+      });
+    });
+    return { ok: true, data: { published, juknisUrl: JUKNIS_VERIF_URL, records } };
+  }
+
+  if (action === 'verifikasi.save') {
+    if (!hasPermission(session, 'verifikasi_lapor_diri')) {
+      return { ok: false, message: 'Akses ditolak. Diperlukan izin Verifikasi Linieritas dari Admin.' };
+    }
+    const { noAkun, linearity } = payload;
+    const targetPCheck = db.peserta.find((x) => x.noAkun === noAkun);
+    if (session.role !== 'admin' && targetPCheck) {
+      const matchPlot = targetPCheck.verifikatorLinieritas && targetPCheck.verifikatorLinieritas === session.userId;
+      const matchScope = !targetPCheck.verifikatorLinieritas && matchesScopeBidang(session, targetPCheck.mapel);
+      if (!matchPlot && !matchScope) {
+        return { ok: false, message: 'Peserta ini bukan bagian plot / lingkup bidang studi verifikasi Anda.' };
+      }
+    }
+    if (!linearity || (linearity.status !== 'Sesuai' && linearity.status !== 'Tidak Sesuai')) {
+      return { ok: false, message: 'Status Linieritas Ijazah S1 wajib dipilih (Sesuai / Tidak Sesuai).' };
+    }
+    if (linearity.status === 'Tidak Sesuai' && !String(linearity.reason || '').trim()) {
+      return { ok: false, message: 'Alasan ketidaksesuaian linieritas wajib diisi untuk status Tidak Sesuai.' };
+    }
+    if (!db.verifikasiLaporDiri) db.verifikasiLaporDiri = {};
+    const prev = db.verifikasiLaporDiri[noAkun] || null;
+    db.verifikasiLaporDiri[noAkun] = {
+      linearity: { status: linearity.status, reason: linearity.status === 'Tidak Sesuai' ? linearity.reason.trim() : '' },
+      updatedAt: new Date().toISOString(),
+      updatedBy: session.nama,
+    };
+    const targetP = db.peserta.find((x) => x.noAkun === noAkun);
+    appendLog(db, {
+      actorRole: session.role, actorId: session.userId, actorName: session.nama,
+      targetNoAkun: noAkun, targetNama: targetP?.nama || noAkun,
+      targetSheet: 'Data_Verifikasi_Lapor_Diri', actionType: 'VERIFIKASI',
+      summary: `Simpan verifikasi Linieritas Ijazah S1 (${linearity.status})`,
+      beforeData: prev, afterData: db.verifikasiLaporDiri[noAkun],
+    });
+    writeDb(db);
+    return { ok: true, message: 'Verifikasi linieritas berhasil disimpan & dicatat di Log_Update.' };
+  }
+
+  // ================= PEMBAGIAN KELAS & WALI KELAS =================
+  if (action === 'kelas.getMhs') {
+    const targetAkun = session.role === 'user' ? session.userId : (payload.noAkun || session.userId);
+    const p = db.peserta.find((x) => x.noAkun === targetAkun);
+    if (!p) return { ok: false, message: 'Peserta tidak ditemukan.' };
+    const mod = db.moduls.find((m) => m.moduleKey === 'pembagian-kelas');
+    const isOpen = !mod || String(mod.statusLayanan).toLowerCase() === 'buka';
+    const rawWa = String(p.waWaliKelas || '').replace(/\D/g, '');
+    let waDosenFormatted = rawWa;
+    let waDosenDisplay = rawWa;
+    if (rawWa.startsWith('0')) waDosenFormatted = `62${rawWa.slice(1)}`;
+    else if (rawWa.startsWith('8')) { waDosenFormatted = `62${rawWa}`; waDosenDisplay = `0${rawWa}`; }
+    return {
+      ok: true,
+      data: {
+        isOpen,
+        noAkun: p.noAkun,
+        nama: p.nama,
+        kelas: p.kelas === 'Belum Diplot' ? '' : (p.kelas || ''),
+        dosen: p.waliKelas || '',
+        waDosenFormatted,
+        waDosenDisplay,
+        linkGrup: p.linkGrupWa || '',
+        statusGrup: p.statusGrupWa || '',
+      },
+    };
+  }
+
+  if (action === 'kelas.getDosenStudents') {
+    if (session.role !== 'admin' && session.role !== 'wali_kelas') return { ok: false, message: 'Akses ditolak.' };
+    const list = db.peserta
+      .filter((p) => p.statusAktif !== 'Non-Aktif')
+      .filter((p) => session.role === 'admin' || session.kelasBinaan === 'ALL' || p.kelas === session.kelasBinaan)
+      .map((p) => {
+        const lapor = db.laporDiri[p.noAkun];
+        return {
+          noAkun: p.noAkun,
+          nim: p.nim,
+          nama: p.nama,
+          ttl: p.ttl || '-',
+          bidang: p.mapel || '-',
+          provinsi: lapor?.dom_prov_nama || p.provinsi || '-',
+          kota: lapor?.dom_kab_nama || p.kabupaten || '-',
+          waPribadi: lapor?.whatsapp || p.telp || '',
+          waDaruratRaw: lapor?.kontakDarurat || '',
+          relasiDarurat: lapor?.hubDarurat || '',
+          darurat: lapor?.kontakDarurat ? `${lapor.kontakDarurat} (${lapor.hubDarurat || '-'})` : '-',
+          kelas: p.kelas || 'Belum Diplot',
+          dosen: p.waliKelas || '',
+          waDosen: p.waWaliKelas || '',
+          linkGrup: p.linkGrupWa || '',
+          statusGrup: p.statusGrupWa || '',
+        };
+      });
+    return { ok: true, data: list };
+  }
+
+  if (action === 'kelas.updateGroupLink') {
+    if (session.role !== 'admin' && session.role !== 'wali_kelas') return { ok: false, message: 'Akses ditolak.' };
+    const targetKelas = String(payload.kelas || session.kelasBinaan || '').trim();
+    const newLink = String(payload.linkGrup || '').trim();
+    if (!newLink) return { ok: false, message: 'Link Grup WA wajib diisi.' };
+    let count = 0;
+    db.peserta.forEach((p) => {
+      if (p.statusAktif !== 'Non-Aktif' && (targetKelas === 'ALL' || p.kelas === targetKelas)) {
+        p.linkGrupWa = newLink;
+        count++;
+      }
+    });
+    appendLog(db, {
+      actorRole: session.role, actorId: session.userId, actorName: session.nama,
+      targetSheet: 'Data_Peserta', actionType: 'GROUP_LINK_UPDATE',
+      summary: `Update Link Grup WA kelas ${targetKelas} (${count} peserta aktif)`,
+      afterData: { kelas: targetKelas, linkGrupWa: newLink },
+    });
+    writeDb(db);
+    return { ok: true, updatedCount: count };
+  }
+
+  if (action === 'kelas.updateMhsGroupStatus') {
+    if (session.role !== 'admin' && session.role !== 'wali_kelas') return { ok: false, message: 'Akses ditolak.' };
+    const p = db.peserta.find((x) => x.noAkun === payload.noAkun);
+    if (!p) return { ok: false, message: 'Peserta tidak ditemukan.' };
+    if (session.role === 'wali_kelas' && session.kelasBinaan !== 'ALL' && p.kelas !== session.kelasBinaan) {
+      return { ok: false, message: 'Peserta bukan di kelas binaan Anda.' };
+    }
+    const prev = p.statusGrupWa || '';
+    p.statusGrupWa = String(payload.statusGrup || '').trim();
+    appendLog(db, {
+      actorRole: session.role, actorId: session.userId, actorName: session.nama,
+      targetNoAkun: p.noAkun, targetNama: p.nama,
+      targetSheet: 'Data_Peserta', actionType: 'GROUP_STATUS_UPDATE',
+      summary: `Update status grup WA: ${p.statusGrupWa || 'Kosong'}`,
+      beforeData: { statusGrupWa: prev }, afterData: { statusGrupWa: p.statusGrupWa },
+    });
+    writeDb(db);
+    return { ok: true };
+  }
+
+  if (action === 'kelas.getResume') {
+    if (session.role !== 'admin' && session.role !== 'wali_kelas') return { ok: false, message: 'Akses ditolak.' };
+    const summaryMap = {};
+    db.peserta.forEach((p) => {
+      if (p.statusAktif === 'Non-Aktif') return;
+      const kelas = p.kelas || 'Belum Diplot';
+      if (session.role === 'wali_kelas' && session.kelasBinaan !== 'ALL' && kelas !== session.kelasBinaan) return;
+      if (!summaryMap[kelas]) {
+        summaryMap[kelas] = { kelas, dosen: p.waliKelas || 'Belum Ditentukan', sudah: 0, proses: 0, belum: 0 };
+      }
+      const st = String(p.statusGrupWa || '').toLowerCase();
+      if (st.includes('sudah masuk grup')) summaryMap[kelas].sudah++;
+      else if (st.includes('belum masuk grup')) summaryMap[kelas].belum++;
+      else summaryMap[kelas].proses++;
+    });
+    return { ok: true, data: Object.values(summaryMap).sort((a, b) => a.kelas.localeCompare(b.kelas)) };
+  }
+
+  if (action === 'admin.importPesertaBatch') {
+    if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+    const rows = Array.isArray(payload.rows) ? payload.rows : [];
+    if (!rows.length) return { ok: false, message: 'Tidak ada data peserta.' };
+    let inserted = 0;
+    let updated = 0;
+    rows.forEach((item) => {
+      const noAkun = String(item.noAkun || '').trim();
+      if (!noAkun || !item.nama) return;
+      const nonAktifPerm = String(item.nonAktifPermanen || '').toLowerCase() === 'ya';
+      const idx = db.peserta.findIndex((p) => p.noAkun === noAkun);
+      const record = {
+        noAkun,
+        nik: String(item.nik || '').trim() || noAkun,
+        nim: String(item.nim || '').trim() || '-',
+        nama: item.nama,
+        jk: item.jk || 'Laki-laki',
+        instansi: item.instansi || '-',
+        mapel: item.mapel || 'Pendidikan Agama Islam',
+        email: item.email || '',
+        telp: item.telp || '',
+        tempatLahir: item.tempatLahir || '',
+        ttl: `${item.tempatLahir || '-'}, ${item.tanggalLahir || '-'}`,
+        kelas: item.kelas || '',
+        waliKelas: item.waliKelas || '',
+        waWaliKelas: item.waWaliKelas || '',
+        linkGrupWa: item.linkGrupWa || '',
+        statusGrupWa: '',
+        kategoriPeserta: item.kategoriPeserta || '',
+        namaIjazah: item.namaIjazah || item.nama,
+        namaIbu: item.namaIbu || '',
+        npkNuptk: item.npkNuptk || '',
+        provinsi: item.provinsi || '',
+        kabupaten: item.kabupaten || '',
+        provinsiTugas: item.provinsiTugas || '',
+        kabupatenTugas: item.kabupatenTugas || '',
+        jenjang: item.jenjang || '',
+        gelombang: item.gelombang || '',
+        sumberDana: item.sumberDana || '',
+        statusGuru: item.statusGuru || '',
+        nonAktifPermanen: item.nonAktifPermanen || 'Tidak',
+        statusAktif: nonAktifPerm ? 'Non-Aktif' : 'Aktif',
+        catatanStatus: nonAktifPerm ? 'Non-Aktif Permanen dari Master Import' : 'Import Master Excel 35 Kolom',
+        linkBuktiStatus: '',
+        statusUpdatedAt: new Date().toISOString(),
+        statusUpdatedBy: session.nama,
+      };
+      if (idx !== -1) {
+        db.peserta[idx] = { ...db.peserta[idx], ...record };
+        updated++;
+      } else {
+        db.peserta.push(record);
+        inserted++;
+      }
+    });
+    appendLog(db, {
+      actorRole: session.role, actorId: session.userId, actorName: session.nama,
+      targetSheet: 'Data_Peserta', actionType: 'MASTER_IMPORT',
+      summary: `Import Batch Master Peserta 35-Kolom: ${inserted} baru, ${updated} diperbarui`,
+      afterData: { inserted, updated },
+    });
+    writeDb(db);
+    return { ok: true, data: { inserted, updated } };
+  }
+
+  if (action === 'admin.getActiveForPlotting') {
+    if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+    const active = db.peserta.filter((p) => p.statusAktif === 'Aktif' && String(p.nonAktifPermanen || '').toLowerCase() !== 'ya');
+    return { ok: true, data: active };
+  }
+
+  if (action === 'admin.importPlottingBatch') {
+    if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+    const rows = Array.isArray(payload.rows) ? payload.rows : [];
+    if (!rows.length) return { ok: false, message: 'Tidak ada data plotting.' };
+    let updated = 0;
+    let skippedNonAktif = 0;
+    rows.forEach((item) => {
+      const noAkun = String(item.noAkun || '').trim();
+      const p = db.peserta.find((x) => x.noAkun === noAkun);
+      if (!p) return;
+      if (p.statusAktif === 'Non-Aktif') {
+        skippedNonAktif++;
+        return;
+      }
+      if (item.kelas !== undefined) p.kelas = item.kelas;
+      if (item.waliKelas !== undefined) p.waliKelas = item.waliKelas;
+      if (item.waWaliKelas !== undefined) p.waWaliKelas = item.waWaliKelas;
+      if (item.linkGrupWa !== undefined) p.linkGrupWa = item.linkGrupWa;
+      if (item.verifikatorLinieritas !== undefined) p.verifikatorLinieritas = item.verifikatorLinieritas;
+      if (item.verifikatorUkin !== undefined) p.verifikatorUkin = item.verifikatorUkin;
+      if (item.verifikatorRpl !== undefined) p.verifikatorRpl = item.verifikatorRpl;
+      updated++;
+    });
+    appendLog(db, {
+      actorRole: session.role, actorId: session.userId, actorName: session.nama,
+      targetSheet: 'Data_Peserta', actionType: 'PLOTTING_BATCH',
+      summary: `Import Plotting Batch (Peserta Aktif): ${updated} diperbarui, ${skippedNonAktif} Non-Aktif dilewati`,
+      afterData: { updated, skippedNonAktif },
+    });
+    writeDb(db);
+    return { ok: true, data: { updated, skippedNonAktif } };
+  }
+
+  if (action === 'admin.importRplBatch') {
+    if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+    const rows = Array.isArray(payload.rows) ? payload.rows : [];
+    let updated = 0;
+    rows.forEach((item) => {
+      const noAkun = String(item.noAkun || '').trim();
+      if (!noAkun) return;
+      const prev = db.rpl[noAkun] || { revisiStatus: 0, sisaRevisi: 3, canRevisi: true, maxRevisi: 3, verifStatus: 'Menunggu Penilaian' };
+      db.rpl[noAkun] = {
+        ...prev,
+        pedagogik: item.pedagogik ?? prev.pedagogik ?? '',
+        perangkat: item.perangkat ?? prev.perangkat ?? '',
+        profesional: item.profesional ?? prev.profesional ?? '',
+        administrasi: item.administrasi ?? prev.administrasi ?? '',
+        inovasi: item.inovasi ?? prev.inovasi ?? '',
+      };
+      if (item.verifikatorRpl !== undefined) {
+        const tp = db.peserta.find((x) => x.noAkun === noAkun);
+        if (tp && tp.statusAktif !== 'Non-Aktif') tp.verifikatorRpl = item.verifikatorRpl;
+      }
+      updated++;
+    });
+    appendLog(db, {
+      actorRole: session.role, actorId: session.userId, actorName: session.nama,
+      targetSheet: 'Data_RPL', actionType: 'RPL_IMPORT',
+      summary: `Import Batch Data RPL (${updated} peserta)`,
+    });
+    writeDb(db);
+    return { ok: true, data: { updated } };
+  }
+
+  if (action === 'admin.importPraUkinBatch') {
+    if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+    const rows = Array.isArray(payload.rows) ? payload.rows : [];
+    let updated = 0;
+    rows.forEach((item) => {
+      const noAkun = String(item.noAkun || '').trim();
+      if (!noAkun) return;
+      const prev = db.praUkin[noAkun] || {
+        linkVideo: '', linkPerangkat: '', verifVideo: 'Belum Dinilai', verifPerangkat: 'Belum Dinilai', catatanVideo: '', catatanPerangkat: '',
+      };
+      db.praUkin[noAkun] = {
+        ...prev,
+        linkVideo: item.linkVideo || prev.linkVideo || '',
+        linkPerangkat: item.linkPerangkat || prev.linkPerangkat || '',
+        verifVideo: item.verifVideo || prev.verifVideo || 'Belum Dinilai',
+        verifPerangkat: item.verifPerangkat || prev.verifPerangkat || 'Belum Dinilai',
+      };
+      if (item.verifikatorUkin !== undefined) {
+        const tp = db.peserta.find((x) => x.noAkun === noAkun);
+        if (tp && tp.statusAktif !== 'Non-Aktif') tp.verifikatorUkin = item.verifikatorUkin;
+      }
+      updated++;
+    });
+    appendLog(db, {
+      actorRole: session.role, actorId: session.userId, actorName: session.nama,
+      targetSheet: 'Data_Pra_UKIN', actionType: 'UKIN_IMPORT',
+      summary: `Import Batch Data Pra UKIN (${updated} peserta)`,
+    });
+    writeDb(db);
+    return { ok: true, data: { updated } };
+  }
+
+  if (action === 'admin.importLaporDiriBatch') {
+    if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+    const rows = Array.isArray(payload.rows) ? payload.rows : [];
+    if (!rows.length) return { ok: false, message: 'Tidak ada data Lapor Diri untuk diimpor.' };
+    let inserted = 0;
+    let updated = 0;
+    rows.forEach((item) => {
+      const noAkun = String(item.noAkun || '').trim();
+      if (!noAkun) return;
+      const existing = db.laporDiri[noAkun];
+      const revisiStatus = Math.min(3, Math.max(0, Number(item.revisiStatus ?? existing?.revisiStatus ?? 0)));
+      const merged = {
+        ...(existing || {}),
+        ...item,
+        noAkun,
+        timestamp: item.timestamp || existing?.timestamp || new Date().toISOString(),
+        statusKawin: item.statusKawin || item.nikah || existing?.statusKawin || '',
+        nikah: item.nikah || item.statusKawin || existing?.nikah || '',
+        revisiStatus,
+        sisaRevisi: Math.max(0, 3 - revisiStatus),
+        canRevisi: revisiStatus < 3,
+        maxRevisi: 3,
+      };
+      db.laporDiri[noAkun] = merged;
+      if (existing) updated++;
+      else inserted++;
+
+      const p = db.peserta.find((x) => x.noAkun === noAkun);
+      if (p) {
+        if (merged.satker_nama) p.instansi = merged.satker_nama;
+        if (merged.emailPribadi) p.email = merged.emailPribadi;
+        if (merged.whatsapp) p.telp = merged.whatsapp;
+        if (merged.tempatlahir) p.tempatLahir = String(merged.tempatlahir).toUpperCase();
+        if (merged.tempatlahir || merged.tanggallahir) {
+          p.ttl = `${String(merged.tempatlahir || p.tempatLahir || '').toUpperCase()}, ${merged.tanggallahir || '-'}`;
+        }
+        if (merged.namaIjazahS1) p.namaIjazah = String(merged.namaIjazahS1).toUpperCase();
+        if (merged.dom_prov_nama) p.provinsi = merged.dom_prov_nama;
+        if (merged.dom_kab_nama) p.kabupaten = merged.dom_kab_nama;
+        if (merged.sat_prov_nama) p.provinsiTugas = merged.sat_prov_nama;
+        if (merged.sat_kab_nama) p.kabupatenTugas = merged.sat_kab_nama;
+      }
+    });
+    appendLog(db, {
+      actorRole: session.role, actorId: session.userId, actorName: session.nama,
+      targetSheet: 'Data_Lapor_Diri', actionType: 'LAPOR_DIRI_IMPORT',
+      summary: `Import Batch Data Lapor Diri 66-Kolom: ${inserted} baru, ${updated} diperbarui`,
+      afterData: { inserted, updated },
+    });
+    writeDb(db);
+    return { ok: true, data: { inserted, updated } };
+  }
+
+  // ================= BACKUP, RESTORE & RESET =================
+  if (action === 'admin.exportBackup') {
+    if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+    return {
+      ok: true,
+      data: {
+        counts: {
+          peserta: db.peserta?.length || 0,
+          laporDiri: Object.keys(db.laporDiri || {}).length,
+          verifikasi: Object.keys(db.verifikasiLaporDiri || {}).length,
+          rpl: Object.keys(db.rpl || {}).length,
+          praUkin: Object.keys(db.praUkin || {}).length,
+          staff: db.staff?.length || 0,
+          logUpdate: db.logUpdate?.length || 0,
+        },
+        snapshot: structuredClone(db),
+      },
+    };
+  }
+
+  if (action === 'admin.restoreDatabase') {
+    if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+    const snap = payload.snapshot;
+    if (!snap || typeof snap !== 'object' || !Array.isArray(snap.peserta)) {
+      return { ok: false, message: 'Format snapshot backup tidak valid.' };
+    }
+    const restored = structuredClone(snap);
+    if (!Array.isArray(restored.logUpdate)) restored.logUpdate = [];
+    appendLog(restored, {
+      actorRole: session.role,
+      actorId: session.userId,
+      actorName: session.nama,
+      targetSheet: 'System_Backup',
+      actionType: 'RESTORE_DB',
+      summary: `Memulihkan database dari backup (${restored.peserta.length} peserta)`,
+    });
+    writeDb(restored);
+    return { ok: true };
+  }
+
+  if (action === 'admin.resetDatabase') {
+    if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+    const scope = payload.scope || '';
+    if (!payload.backupFileName) {
+      return { ok: false, message: 'Wajib mengunduh file backup terlebih dahulu sebelum reset.' };
+    }
+    if (scope === 'lapor-diri') {
+      db.laporDiri = {};
+      db.laporDiriExtraMeta = {};
+      db.verifikasiLaporDiri = {};
+    } else if (scope === 'rpl') {
+      db.rpl = {};
+      db.rplScores = {};
+    } else if (scope === 'pra-ukin') {
+      db.praUkin = {};
+    } else if (scope === 'peserta') {
+      db.peserta = [];
+      db.laporDiri = {};
+      db.laporDiriExtraMeta = {};
+      db.verifikasiLaporDiri = {};
+      db.rpl = {};
+      db.rplScores = {};
+      db.praUkin = {};
+    } else if (scope === 'all') {
+      const fresh = resetMockDatabase();
+      appendLog(fresh, {
+        actorRole: session.role,
+        actorId: session.userId,
+        actorName: session.nama,
+        targetSheet: 'System_Backup',
+        actionType: 'RESET_ALL',
+        summary: `Reset total database setelah backup (${payload.backupFileName})`,
+      });
+      writeDb(fresh);
+      return { ok: true };
+    } else {
+      return { ok: false, message: 'Scope reset tidak valid.' };
+    }
+    appendLog(db, {
+      actorRole: session.role,
+      actorId: session.userId,
+      actorName: session.nama,
+      targetSheet: 'System_Backup',
+      actionType: 'RESET_PARTIAL',
+      summary: `Reset data [${scope}] setelah mengunduh backup ${payload.backupFileName}`,
+    });
+    writeDb(db);
+    return { ok: true };
+  }
+
+  return { ok: false, message: `Action mock tidak dikenal: ${action}` };
+}

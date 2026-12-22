@@ -1,0 +1,465 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { motion } from 'framer-motion';
+import {
+  CheckCircle2,
+  Clock,
+  ExternalLink,
+  FileSpreadsheet,
+  GraduationCap,
+  Search,
+  UsersRound,
+  XCircle,
+} from 'lucide-react';
+import { callApi } from '../../services/apiClient';
+import { useToast } from '../../context/ToastContext';
+import Card from '../../components/ui/Card';
+import Button from '../../components/ui/Button';
+import Badge from '../../components/ui/Badge';
+import PageTransition from '../../components/ui/PageTransition';
+import { Input, Select } from '../../components/ui/Input';
+import MasterAndPlottingModal from '../../components/shared/MasterAndPlottingModal';
+import PembagianKelasDosenPage from '../wali-kelas/PembagianKelasDosenPage';
+
+export default function PembagianKelasAdminPage({ viewMode = 'monitoring' }) {
+  const { showToast } = useToast();
+  const [tab, setTab] = useState(viewMode); // 'monitoring' | 'plotting' | 'live'
+  useEffect(() => {
+    setTab(viewMode);
+  }, [viewMode]);
+
+  const [resume, setResume] = useState([]);
+  const [peserta, setPeserta] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [selectedKelas, setSelectedKelas] = useState('ALL');
+  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [plotSearch, setPlotSearch] = useState('');
+  const [plottingOpen, setPlottingOpen] = useState(false);
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [resResume, resMon] = await Promise.all([
+        callApi('kelas.getResume'),
+        callApi('admin.getMonitoring'),
+      ]);
+      if (resResume?.ok && resResume.data) setResume(resResume.data);
+      if (resMon?.ok && resMon.data?.peserta) setPeserta(resMon.data.peserta);
+    } catch (err) {
+      showToast('error', err?.message || 'Gagal memuat resume pembagian kelas.');
+    } finally {
+      setLoading(false);
+    }
+  }, [showToast]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  const filtered = useMemo(() => {
+    return selectedKelas === 'ALL'
+      ? resume
+      : resume.filter((r) => r.kelas === selectedKelas);
+  }, [resume, selectedKelas]);
+
+  const totals = useMemo(() => {
+    return filtered.reduce(
+      (acc, r) => {
+        const sudah = statusFilter === 'ALL' || statusFilter === 'sudah' ? r.sudah : 0;
+        const proses = statusFilter === 'ALL' || statusFilter === 'proses' ? r.proses : 0;
+        const belum = statusFilter === 'ALL' || statusFilter === 'belum' ? r.belum : 0;
+        return {
+          sudah: acc.sudah + sudah,
+          proses: acc.proses + proses,
+          belum: acc.belum + belum,
+          total: acc.total + sudah + proses + belum,
+        };
+      },
+      { total: 0, sudah: 0, proses: 0, belum: 0 }
+    );
+  }, [filtered, statusFilter]);
+
+  const selectedDosenBanner = useMemo(() => {
+    if (selectedKelas === 'ALL') return `Menampilkan Agregat ${resume.length} Kelompok Kelas (Khusus Peserta Aktif)`;
+    const found = resume.find((r) => r.kelas === selectedKelas);
+    return found ? `Wali Kelas ${found.kelas}: ${found.dosen}` : 'Wali Kelas belum ditentukan';
+  }, [resume, selectedKelas]);
+
+  // Hitung panjang SVG stroke-dasharray untuk Donut Chart (r = 52, circumference ~ 326.73)
+  const radius = 52;
+  const circumference = 2 * Math.PI * radius;
+  const safeTotal = totals.total || 1;
+  const sudahArc = (totals.sudah / safeTotal) * circumference;
+  const prosesArc = (totals.proses / safeTotal) * circumference;
+  const belumArc = (totals.belum / safeTotal) * circumference;
+
+  const activePesertaList = useMemo(() => {
+    const q = plotSearch.trim().toLowerCase();
+    return peserta.filter((p) => {
+      if (p.statusAktif === 'Non-Aktif') return false;
+      if (selectedKelas !== 'ALL' && (p.kelas || 'Belum Diplot') !== selectedKelas) return false;
+      if (q) {
+        const prov = p.laporDiri?.sat_prov_nama || p.provinsiTugas || p.provinsi || '';
+        const kab = p.laporDiri?.sat_kab_nama || p.kabupatenTugas || p.kabupaten || '';
+        const hay = `${p.noAkun} ${p.nama} ${p.kelas} ${p.waliKelas} ${prov} ${kab}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [peserta, plotSearch, selectedKelas]);
+
+  return (
+    <PageTransition className="space-y-5">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-extrabold text-slate-900">
+            {tab === 'monitoring'
+              ? 'Monitoring Pembagian Kelas'
+              : tab === 'plotting'
+              ? 'Data & Plotting Kelas (Peserta Aktif)'
+              : 'Live Konfirmasi oleh Wali Kelas'}
+          </h2>
+          <p className="text-xs sm:text-sm text-slate-500">
+            {tab === 'monitoring'
+              ? 'Analitik keikutsertaan grup kelas peserta aktif secara keseluruhan.'
+              : tab === 'plotting'
+              ? 'Wilayah tugas & nomor kontak disinkronkan dari Lapor Diri; ekspor/impor plotting Wali Kelas khusus peserta Aktif.'
+              : 'Pantauan live konfirmasi status masuk Grup WA mahasiswa oleh masing-masing Wali Kelas.'}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex p-1 bg-slate-200/70 rounded-xl gap-1">
+            {[
+              { id: 'monitoring', label: 'Monitoring Kelas' },
+              { id: 'plotting', label: 'Data & Plotting' },
+              { id: 'live', label: 'Live Konfirmasi Walas' },
+            ].map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setTab(item.id)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                  tab === item.id ? 'bg-white ppg-text-primary shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+          {tab === 'plotting' && (
+            <Button variant="emerald" size="sm" icon={FileSpreadsheet} onClick={() => setPlottingOpen(true)}>
+              Export / Import Plotting Kelas
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {tab === 'live' ? (
+        <PembagianKelasDosenPage readOnly={true} />
+      ) : tab === 'plotting' ? (
+        <div className="space-y-4">
+          <Card>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div className="relative md:col-span-2">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <Input
+                  value={plotSearch}
+                  onChange={(e) => setPlotSearch(e.target.value)}
+                  placeholder="Cari no akun, nama, kelas, wali kelas, atau kabupaten/provinsi..."
+                  className="pl-9"
+                />
+              </div>
+              <Select value={selectedKelas} onChange={(e) => setSelectedKelas(e.target.value)}>
+                <option value="ALL">Semua Kelas Aktif</option>
+                {resume.map((r) => (
+                  <option key={r.kelas} value={r.kelas}>{r.kelas} — {r.dosen}</option>
+                ))}
+              </Select>
+            </div>
+          </Card>
+
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
+                  <tr>
+                    <th className="px-4 py-3">Peserta Aktif</th>
+                    <th className="px-4 py-3">Provinsi &amp; Kab/Kota Tugas</th>
+                    <th className="px-4 py-3">No. Pribadi &amp; Darurat</th>
+                    <th className="px-4 py-3">Kelas &amp; Wali Kelas (DPA)</th>
+                    <th className="px-4 py-3">Link Grup Kelas</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {loading ? (
+                    <tr><td colSpan={5} className="px-4 py-8 text-center text-slate-500">Memuat data peserta...</td></tr>
+                  ) : activePesertaList.length === 0 ? (
+                    <tr><td colSpan={5} className="px-4 py-8 text-center text-slate-500">Tidak ada peserta aktif.</td></tr>
+                  ) : (
+                    activePesertaList.map((p) => {
+                      const ld = p.laporDiri || {};
+                      const prov = ld.sat_prov_nama || p.provinsiTugas || p.provinsi || '-';
+                      const kab = ld.sat_kab_nama || p.kabupatenTugas || p.kabupaten || '-';
+                      const noPribadi = ld.whatsapp || p.telp || '-';
+                      const noDarurat = ld.kontakDarurat || '-';
+                      return (
+                        <tr key={p.noAkun} className="hover:bg-slate-50">
+                          <td className="px-4 py-3">
+                            <p className="font-bold text-slate-900">{p.nama}</p>
+                            <p className="font-mono text-slate-500">{p.noAkun}</p>
+                          </td>
+                          <td className="px-4 py-3">
+                            <p className="font-semibold text-slate-800">{prov}</p>
+                            <p className="text-slate-500">{kab}</p>
+                          </td>
+                          <td className="px-4 py-3 font-mono">
+                            <p className="text-slate-800">Pribadi: {noPribadi}</p>
+                            <p className="text-slate-500">Darurat: {noDarurat}</p>
+                          </td>
+                          <td className="px-4 py-3">
+                            <Badge tone="info">{p.kelas || 'Belum Diplot'}</Badge>
+                            <p className="text-slate-700 font-semibold mt-1">{p.waliKelas || '-'}</p>
+                            {p.waWaliKelas && <p className="font-mono text-[11px] text-slate-500">{p.waWaliKelas}</p>}
+                          </td>
+                          <td className="px-4 py-3">
+                            {p.linkGrupWa ? (
+                              <a
+                                href={p.linkGrupWa}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 text-xs font-bold ppg-text-primary hover:underline"
+                              >
+                                Buka Link <ExternalLink className="w-3 h-3" />
+                              </a>
+                            ) : (
+                              <span className="text-slate-400">Belum ada link</span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <>
+
+      {/* Filters & Banner Dosen Wali */}
+      <Card>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-center">
+          <Select value={selectedKelas} onChange={(e) => setSelectedKelas(e.target.value)}>
+            <option value="ALL">Semua Kelas ({resume.length} Kelas)</option>
+            {resume.map((r) => (
+              <option key={r.kelas} value={r.kelas}>{r.kelas} — {r.dosen}</option>
+            ))}
+          </Select>
+
+          <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+            <option value="ALL">Semua Status Grup WA</option>
+            <option value="sudah">Sudah Masuk Grup</option>
+            <option value="proses">Proses / Belum Diisi</option>
+            <option value="belum">Belum Masuk Grup</option>
+          </Select>
+
+          <div className="px-4 py-2.5 rounded-xl bg-blue-50 border border-blue-100 flex items-center gap-2.5">
+            <GraduationCap className="w-5 h-5 text-blue-600 shrink-0" />
+            <span className="text-xs font-bold text-blue-900 truncate">{selectedDosenBanner}</span>
+          </div>
+        </div>
+      </Card>
+
+      {/* 4 KPI Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <Card className="p-4">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center"><UsersRound className="w-5 h-5" /></div>
+            <div><p className="text-xs font-semibold text-slate-500">Total Mahasiswa Aktif</p><p className="text-xl font-extrabold text-slate-900">{totals.total}</p></div>
+          </div>
+        </Card>
+        <Card className="p-4">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center"><CheckCircle2 className="w-5 h-5" /></div>
+            <div><p className="text-xs font-semibold text-slate-500">Sudah Masuk Grup</p><p className="text-xl font-extrabold text-emerald-700">{totals.sudah}</p></div>
+          </div>
+        </Card>
+        <Card className="p-4">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center"><Clock className="w-5 h-5" /></div>
+            <div><p className="text-xs font-semibold text-slate-500">Proses / Belum Diisi</p><p className="text-xl font-extrabold text-amber-700">{totals.proses}</p></div>
+          </div>
+        </Card>
+        <Card className="p-4">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center"><XCircle className="w-5 h-5" /></div>
+            <div><p className="text-xs font-semibold text-slate-500">Belum Masuk Grup</p><p className="text-xl font-extrabold text-rose-700">{totals.belum}</p></div>
+          </div>
+        </Card>
+      </div>
+
+      {/* 2 Visual Charts (SVG + Framer Motion) */}
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-5">
+        {/* Donut Chart */}
+        <Card title="Distribusi Status Grup Kelas" className="lg:col-span-2">
+          <div className="flex flex-col sm:flex-row lg:flex-col items-center gap-6 py-2">
+            <div className="relative w-40 h-40 shrink-0">
+              <svg viewBox="0 0 140 140" className="w-full h-full -rotate-90">
+                <circle cx="70" cy="70" r={radius} fill="none" stroke="#e2e8f0" strokeWidth="18" />
+                {totals.total > 0 && (
+                  <>
+                    <motion.circle
+                      cx="70" cy="70" r={radius} fill="none" stroke="#10b981" strokeWidth="18"
+                      strokeDasharray={`${sudahArc} ${circumference}`}
+                      strokeDashoffset={0}
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                    />
+                    <motion.circle
+                      cx="70" cy="70" r={radius} fill="none" stroke="#f59e0b" strokeWidth="18"
+                      strokeDasharray={`${prosesArc} ${circumference}`}
+                      strokeDashoffset={-sudahArc}
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                    />
+                    <motion.circle
+                      cx="70" cy="70" r={radius} fill="none" stroke="#f43f5e" strokeWidth="18"
+                      strokeDasharray={`${belumArc} ${circumference}`}
+                      strokeDashoffset={-(sudahArc + prosesArc)}
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                    />
+                  </>
+                )}
+              </svg>
+              <div className="absolute inset-0 flex flex-col items-center justify-center">
+                <span className="text-2xl font-extrabold text-slate-900">{totals.total}</span>
+                <span className="text-[11px] font-semibold text-slate-500">Peserta</span>
+              </div>
+            </div>
+
+            <div className="w-full space-y-2 text-xs">
+              <div className="flex items-center justify-between p-2 rounded-lg bg-emerald-50">
+                <span className="flex items-center gap-2 font-bold text-emerald-900"><span className="w-2.5 h-2.5 rounded-sm bg-emerald-500" />Sudah Masuk Grup</span>
+                <span className="font-extrabold text-emerald-700">{totals.sudah} ({Math.round((totals.sudah / safeTotal) * 100)}%)</span>
+              </div>
+              <div className="flex items-center justify-between p-2 rounded-lg bg-amber-50">
+                <span className="flex items-center gap-2 font-bold text-amber-900"><span className="w-2.5 h-2.5 rounded-sm bg-amber-500" />Proses / Kosong</span>
+                <span className="font-extrabold text-amber-700">{totals.proses} ({Math.round((totals.proses / safeTotal) * 100)}%)</span>
+              </div>
+              <div className="flex items-center justify-between p-2 rounded-lg bg-rose-50">
+                <span className="flex items-center gap-2 font-bold text-rose-900"><span className="w-2.5 h-2.5 rounded-sm bg-rose-500" />Belum Masuk Grup</span>
+                <span className="font-extrabold text-rose-700">{totals.belum} ({Math.round((totals.belum / safeTotal) * 100)}%)</span>
+              </div>
+            </div>
+          </div>
+        </Card>
+
+        {/* Bar Chart Per Kelas */}
+        <Card title="Perbandingan Status Per Kelas" className="lg:col-span-3">
+          {loading ? (
+            <p className="text-sm text-slate-500">Memuat grafik...</p>
+          ) : filtered.length === 0 ? (
+            <p className="text-sm text-slate-500">Belum ada data kelas terplot.</p>
+          ) : (
+            <div className="space-y-4 py-1">
+              {filtered.map((item) => {
+                const rowTot = item.sudah + item.proses + item.belum || 1;
+                return (
+                  <div key={item.kelas} className="space-y-1.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-bold text-slate-800">{item.kelas} <span className="font-normal text-slate-500">({item.dosen})</span></span>
+                      <span className="font-bold text-slate-600">
+                        {item.sudah} / {item.sudah + item.proses + item.belum} Masuk
+                      </span>
+                    </div>
+                    <div className="h-4 w-full bg-slate-100 rounded-lg overflow-hidden flex">
+                      <motion.div
+                        initial={{ width: 0 }}
+                        animate={{ width: `${(item.sudah / rowTot) * 100}%` }}
+                        transition={{ duration: 0.45 }}
+                        className="bg-emerald-500 h-full"
+                        title={`Sudah: ${item.sudah}`}
+                      />
+                      <motion.div
+                        initial={{ width: 0 }}
+                        animate={{ width: `${(item.proses / rowTot) * 100}%` }}
+                        transition={{ duration: 0.45 }}
+                        className="bg-amber-400 h-full"
+                        title={`Proses: ${item.proses}`}
+                      />
+                      <motion.div
+                        initial={{ width: 0 }}
+                        animate={{ width: `${(item.belum / rowTot) * 100}%` }}
+                        transition={{ duration: 0.45 }}
+                        className="bg-rose-500 h-full"
+                        title={`Belum: ${item.belum}`}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </Card>
+      </div>
+
+      {/* Ringkasan Tabel Per Kelas */}
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-slate-100 bg-slate-50/70">
+          <h3 className="text-sm font-extrabold text-slate-900">Ringkasan Data Per Kelas</h3>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
+              <tr>
+                <th className="px-4 py-3">Kelas</th>
+                <th className="px-4 py-3">Dosen Wali</th>
+                <th className="px-4 py-3 text-center">Total</th>
+                <th className="px-4 py-3 text-center text-emerald-700">Sudah Masuk Grup</th>
+                <th className="px-4 py-3 text-center text-amber-700">Proses / Kosong</th>
+                <th className="px-4 py-3 text-center text-rose-700">Belum Masuk Grup</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {filtered.map((r) => {
+                const totalRow = r.sudah + r.proses + r.belum;
+                return (
+                  <tr key={r.kelas} className="hover:bg-slate-50">
+                    <td className="px-4 py-3 font-extrabold text-slate-900">{r.kelas}</td>
+                    <td className="px-4 py-3 text-slate-700">{r.dosen}</td>
+                    <td className="px-4 py-3 text-center font-bold">{totalRow}</td>
+                    <td className="px-4 py-3 text-center font-bold text-emerald-700">{r.sudah}</td>
+                    <td className="px-4 py-3 text-center font-bold text-amber-700">{r.proses}</td>
+                    <td className="px-4 py-3 text-center font-bold text-rose-700">{r.belum}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+            <tfoot className="bg-slate-100 font-extrabold text-slate-900 border-t border-slate-200">
+              <tr>
+                <td colSpan={2} className="px-4 py-3">TOTAL KESELURUHAN</td>
+                <td className="px-4 py-3 text-center">{totals.total}</td>
+                <td className="px-4 py-3 text-center text-emerald-700">{totals.sudah}</td>
+                <td className="px-4 py-3 text-center text-amber-700">{totals.proses}</td>
+                <td className="px-4 py-3 text-center text-rose-700">{totals.belum}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+        </>
+      )}
+
+      <MasterAndPlottingModal
+        key={`plotting-${plottingOpen}`}
+        open={plottingOpen}
+        initialMode="plotting"
+        peserta={peserta}
+        onClose={() => setPlottingOpen(false)}
+        onSuccess={loadData}
+      />
+    </PageTransition>
+  );
+}

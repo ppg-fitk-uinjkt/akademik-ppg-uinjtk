@@ -1,0 +1,468 @@
+import React, { useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import {
+  LogOut,
+  Menu,
+  X,
+  User,
+  ExternalLink,
+  Eye,
+  ArrowLeftCircle,
+  ShieldCheck,
+  Users,
+  Sliders,
+  History,
+  Settings,
+  LayoutDashboard,
+  GraduationCap,
+  BadgeCheck,
+  UsersRound,
+  FileCheck2,
+  BookOpenCheck,
+  Video,
+  Code2,
+  BarChart3,
+  FileSpreadsheet,
+  ClipboardCheck,
+  ChevronDown,
+  ChevronRight,
+  DatabaseBackup,
+} from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
+import { useConfig } from '../../context/ConfigContext';
+import { resolveIcon } from '../../utils/iconResolver';
+import Badge from '../ui/Badge';
+import Button from '../ui/Button';
+import { DATA_MODE } from '../../services/apiClient';
+
+export default function AppShell({ activeRoute, onNavigate, children }) {
+  const {
+    role,
+    user,
+    activePeserta,
+    isBypassMode,
+    devPreviewMode,
+    disableDevPreview,
+    exitBypassPreview,
+    logout,
+  } = useAuth();
+  const { bootstrap } = useConfig();
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [openGroups, setOpenGroups] = useState({
+    rpl: true,
+    'pra-ukin': true,
+    kelas: true,
+  });
+
+  const toggleGroup = (key) => {
+    setOpenGroups((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const visibleModuls = (bootstrap.moduls || []).filter(
+    (m) => m.moduleKey !== 'dashboard' && m.visibilitas !== 'Sembunyikan'
+  );
+
+  const isParticipantView = role === 'user' || isBypassMode;
+
+  const userPerms = Array.isArray(user?.permissions) ? user.permissions : [];
+
+  const staffMenuItems =
+    role === 'admin'
+      ? [
+          { type: 'section', label: 'Ringkasan & Analitik' },
+          { key: '/admin', label: 'Semua Proses', icon: LayoutDashboard },
+          { key: '/admin/peserta', label: 'Data Peserta', icon: Users },
+          { key: '/admin/progres-lapor-diri', label: 'Progres Lapor Diri', icon: FileSpreadsheet },
+          { key: '/admin/analisis-mahasiswa', label: 'Analisis Mahasiswa', icon: BarChart3 },
+          { type: 'section', label: 'Layanan Individu' },
+          { key: '/admin/lapor-diri', label: 'Lapor Diri', icon: FileCheck2 },
+          {
+            type: 'group',
+            id: 'rpl',
+            key: '/admin/rpl',
+            label: 'RPL',
+            icon: BookOpenCheck,
+            children: [
+              { key: '/admin/rpl/monitoring', label: 'Monitoring RPL', icon: BarChart3 },
+              { key: '/admin/rpl/plotting', label: 'Data & Plotting RPL', icon: UsersRound },
+              { key: '/admin/rpl/rubrik', label: 'Rubrik & Redaksi Nilai', icon: Sliders },
+              { key: '/admin/rpl/live', label: 'Live Penilaian RPL', icon: ClipboardCheck },
+            ],
+          },
+          {
+            type: 'group',
+            id: 'pra-ukin',
+            key: '/admin/pra-ukin',
+            label: 'Pra UKIN',
+            icon: Video,
+            children: [
+              { key: '/admin/pra-ukin/monitoring', label: 'Monitoring Pra UKIN', icon: BarChart3 },
+              { key: '/admin/pra-ukin/plotting', label: 'Data & Plotting Pra UKIN', icon: UsersRound },
+              { key: '/admin/pra-ukin/live', label: 'Live Verifikasi UKIN', icon: ClipboardCheck },
+            ],
+          },
+          { key: '/admin/verifikasi-lapor-diri', label: 'Hasil Verif Linieritas', icon: BadgeCheck },
+          {
+            type: 'group',
+            id: 'kelas',
+            key: '/admin/pembagian-kelas',
+            label: 'Pembagian Kelas',
+            icon: UsersRound,
+            children: [
+              { key: '/admin/pembagian-kelas/monitoring', label: 'Monitoring Kelas', icon: BarChart3 },
+              { key: '/admin/pembagian-kelas/plotting', label: 'Data & Plotting Kelas', icon: FileSpreadsheet },
+              { key: '/admin/pembagian-kelas/live', label: 'Live Konfirmasi Walas', icon: GraduationCap },
+            ],
+          },
+          { type: 'section', label: 'Sistem' },
+          { key: '/admin/moduls', label: 'Kelola Menu', icon: Sliders },
+          { key: '/admin/staff', label: 'Akun & Petugas', icon: ShieldCheck },
+          { key: '/admin/settings', label: 'Pengaturan & Tema', icon: Settings },
+          { key: '/admin/backup', label: 'Backup & Reset', icon: DatabaseBackup },
+          { key: '/admin/logs', label: 'Log Update', icon: History },
+        ]
+      : role === 'wali_kelas'
+      ? [
+          { type: 'section', label: 'Layanan Dosen / Penilai' },
+          { key: '/wali-kelas', label: 'Kelas Binaan', icon: GraduationCap },
+          ...(userPerms.includes('penilaian_rpl')
+            ? [{ key: '/wali-kelas/penilaian-rpl', label: 'Penilaian RPL', icon: BookOpenCheck }]
+            : []),
+          { key: '/wali-kelas/pra-ukin', label: 'Pra UKIN', icon: Video },
+          ...(userPerms.includes('verifikasi_lapor_diri')
+            ? [{ key: '/wali-kelas/linieritas', label: 'Verif Linieritas', icon: BadgeCheck }]
+            : []),
+          { key: '/wali-kelas/grup', label: 'Grup WA', icon: UsersRound },
+          { key: '/admin/logs', label: 'Log Kelas', icon: History },
+        ]
+      : role === 'verifikator'
+      ? [
+          { type: 'section', label: 'Layanan Verifikator / Penilai' },
+          ...(userPerms.includes('penilaian_rpl')
+            ? [{ key: '/verifikator/rpl', label: 'Penilaian RPL', icon: BookOpenCheck }]
+            : []),
+          ...(userPerms.includes('verifikasi_lapor_diri')
+            ? [{ key: '/verifikator', label: 'Verif Linieritas', icon: BadgeCheck }]
+            : []),
+          ...(userPerms.includes('verifikasi_pra_ukin')
+            ? [{ key: '/verifikator/pra-ukin', label: 'Verif Pra UKIN', icon: Video }]
+            : []),
+          ...(userPerms.includes('lihat_monitoring')
+            ? [{ key: '/verifikator/monitoring', label: 'Monitoring', icon: GraduationCap }]
+            : []),
+          { key: '/admin/logs', label: 'Log Update', icon: History },
+        ]
+      : [];
+
+  const handleNavClick = (route, mod = null) => {
+    setSidebarOpen(false);
+    if (mod?.tipe === 'tab' && mod?.targetUrl) {
+      window.open(mod.targetUrl, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    onNavigate(route, mod);
+  };
+
+  const SidebarContent = () => (
+    <div className="flex flex-col h-full py-4">
+      <div className="px-5 pb-3 border-b border-white/15">
+        <p className="text-[11px] font-bold uppercase tracking-widest text-blue-100/80">
+          {isBypassMode
+            ? 'Mode Bypass Peserta'
+            : isParticipantView
+              ? 'Menu Peserta'
+              : role === 'admin'
+                ? 'Portal Admin'
+                : role === 'verifikator'
+                  ? 'Portal Verifikator'
+                  : 'Portal Wali Kelas'}
+        </p>
+      </div>
+
+      <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-1">
+        {isParticipantView ? (
+          <>
+            <button
+              type="button"
+              onClick={() => handleNavClick('/dashboard')}
+              className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition ${
+                activeRoute === '/dashboard'
+                  ? 'bg-blue-900/80 text-white shadow-sm'
+                  : 'text-white/90 hover:bg-white/15'
+              }`}
+            >
+              <User className="w-4 h-4 shrink-0" />
+              <span className="truncate">Profil Saya (SSO)</span>
+            </button>
+
+            <div className="my-2 border-t border-white/15" />
+            <p className="px-3.5 py-1 text-[10px] font-bold uppercase tracking-widest text-blue-100/75">
+              Layanan Individu
+            </p>
+
+            {visibleModuls.map((mod) => {
+              const Icon = resolveIcon(mod.iconName);
+              const route = mod.tipe === 'internal' ? mod.targetUrl || `/${mod.moduleKey}` : `/embed/${mod.moduleKey}`;
+              const isActive = activeRoute === route;
+              const isClosed = mod.statusLayanan === 'Tutup';
+              return (
+                <button
+                  key={mod.moduleKey}
+                  type="button"
+                  onClick={() => handleNavClick(route, mod)}
+                  className={`w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition ${
+                    isActive ? 'bg-black/25 text-white shadow-sm ring-1 ring-white/20' : 'text-white/90 hover:bg-white/15'
+                  }`}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span className="truncate">{mod.namaMenu}</span>
+                  </span>
+                  <span className="flex items-center gap-1 shrink-0">
+                    {isClosed && (
+                      <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-md bg-red-500/90 text-white">
+                        Tutup
+                      </span>
+                    )}
+                    {mod.tipe === 'tab' && <ExternalLink className="w-3.5 h-3.5 opacity-80" />}
+                  </span>
+                </button>
+              );
+            })}
+          </>
+        ) : (
+          staffMenuItems.map((item, idx) => {
+            if (item.type === 'section') {
+              return (
+                <div key={`sec-${item.label}`} className={idx > 0 ? 'pt-2.5' : ''}>
+                  {idx > 0 && <div className="mb-2 border-t border-white/15" />}
+                  <p className="px-3.5 py-1 text-[10px] font-bold uppercase tracking-widest text-white/70">
+                    {item.label}
+                  </p>
+                </div>
+              );
+            }
+            if (item.type === 'group') {
+              const Icon = item.icon;
+              const groupActive = activeRoute.startsWith(item.key);
+              const isExpanded = Boolean(openGroups[item.id || item.key]);
+              return (
+                <div key={item.key} className="space-y-1">
+                  <button
+                    type="button"
+                    onClick={() => toggleGroup(item.id || item.key)}
+                    className={`w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition ${
+                      groupActive ? 'bg-black/20 text-white' : 'text-white/90 hover:bg-white/15'
+                    }`}
+                  >
+                    <span className="flex items-center gap-3 min-w-0">
+                      <Icon className="w-4 h-4 shrink-0" />
+                      <span className="truncate">{item.label}</span>
+                    </span>
+                    {isExpanded ? <ChevronDown className="w-4 h-4 shrink-0" /> : <ChevronRight className="w-4 h-4 shrink-0" />}
+                  </button>
+                  {isExpanded && (
+                    <div className="pl-4 space-y-1 border-l border-white/20 ml-5">
+                      {item.children.map((sub) => {
+                        const SubIcon = sub.icon;
+                        const subActive = activeRoute === sub.key;
+                        return (
+                          <button
+                            key={sub.key}
+                            type="button"
+                            onClick={() => handleNavClick(sub.key)}
+                            className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition ${
+                              subActive
+                                ? 'bg-black/25 text-white shadow-sm ring-1 ring-white/20'
+                                : 'text-white/85 hover:bg-white/15'
+                            }`}
+                          >
+                            <SubIcon className="w-3.5 h-3.5 shrink-0" />
+                            <span className="truncate">{sub.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            }
+            const Icon = item.icon;
+            const isActive = activeRoute === item.key;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => handleNavClick(item.key)}
+                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition ${
+                  isActive ? 'bg-black/25 text-white shadow-sm ring-1 ring-white/20' : 'text-white/90 hover:bg-white/15'
+                }`}
+              >
+                <Icon className="w-4 h-4 shrink-0" />
+                <span className="truncate">{item.label}</span>
+              </button>
+            );
+          })
+        )}
+      </nav>
+
+      <div className="px-4 pt-3 border-t border-white/15 text-[11px] text-blue-100/85 space-y-1">
+        <p className="font-semibold truncate">{bootstrap.settings?.namaBatch}</p>
+        <p className="opacity-75">
+          Mode: {DATA_MODE === 'mock' ? 'Preview Lokal' : 'Live GAS Cloud'}
+        </p>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--ppg-surface)' }}>
+      {/* Top Navbar */}
+      <header className="sticky top-0 z-30 ppg-header-grad text-white shadow-md">
+        <div className="px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(true)}
+              className="lg:hidden p-2 rounded-xl bg-white/15 hover:bg-white/25 transition"
+              aria-label="Buka menu"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+            {bootstrap.settings?.portalLogoUrl ? (
+              <img
+                src={bootstrap.settings.portalLogoUrl}
+                alt="Logo Portal"
+                className="w-9 h-9 rounded-xl object-contain bg-white p-0.5 shrink-0 shadow-sm"
+              />
+            ) : (
+              <div className="w-9 h-9 rounded-xl bg-white ppg-text-primary font-extrabold flex items-center justify-center shrink-0 shadow-sm text-sm">
+                PPG
+              </div>
+            )}
+            <div className="min-w-0">
+              <h1 className="text-sm sm:text-base font-extrabold truncate">
+                Portal PPG Terintegrasi — UIN Jakarta
+              </h1>
+              <p className="text-xs text-blue-100 truncate">
+                Halo, {user?.nama || 'Pengguna'}{' '}
+                {role !== 'user' &&
+                  `(${
+                    role === 'admin'
+                      ? 'Admin'
+                      : role === 'verifikator'
+                        ? `Verifikator: ${user?.scopeBidang || 'ALL'}`
+                        : `Wali Kelas ${user?.kelasBinaan}`
+                  })`}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {isBypassMode && (
+              <Button
+                variant="orange"
+                size="sm"
+                icon={ArrowLeftCircle}
+                onClick={() => {
+                  exitBypassPreview();
+                  onNavigate(role === 'admin' ? '/admin' : '/wali-kelas');
+                }}
+              >
+                <span className="hidden sm:inline">Keluar Bypass</span>
+              </Button>
+            )}
+            <button
+              type="button"
+              onClick={logout}
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white text-blue-800 hover:bg-blue-50 text-xs sm:text-sm font-bold shadow-sm transition"
+            >
+              <LogOut className="w-4 h-4" />
+              <span className="hidden sm:inline">Logout</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Mode Dev / Staging Preview Banner */}
+        {devPreviewMode && (
+          <div className="bg-slate-900 text-amber-300 px-4 sm:px-6 py-1.5 flex items-center justify-between gap-2 text-xs font-semibold border-t border-slate-700">
+            <span className="flex items-center gap-2">
+              <Code2 className="w-4 h-4 shrink-0" />
+              MODE DEV / STAGING AKTIF — Layanan berstatus &ldquo;Tutup&rdquo; tetap dapat dilihat &amp; diuji sebelum rilis ke peserta.
+            </span>
+            <button
+              type="button"
+              onClick={disableDevPreview}
+              className="underline text-white hover:text-amber-200 shrink-0"
+            >
+              Keluar Mode Dev
+            </button>
+          </div>
+        )}
+
+        {/* Bypass Indicator Bar */}
+        {isBypassMode && activePeserta && (
+          <div className="bg-amber-400 text-slate-950 px-4 sm:px-6 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs sm:text-sm font-semibold border-t border-amber-500">
+            <div className="flex items-center gap-2">
+              <Eye className="w-4 h-4 shrink-0" />
+              <span>
+                <strong>MODE BYPASS PREVIEW:</strong> Memantau proses peserta{' '}
+                <span className="underline">{activePeserta.nama}</span> ({activePeserta.noAkun}) • Kelas{' '}
+                {activePeserta.kelas}
+              </span>
+              <Badge tone={activePeserta.statusAktif === 'Aktif' ? 'success' : 'danger'}>
+                {activePeserta.statusAktif}
+              </Badge>
+            </div>
+            <span className="text-[11px] font-bold uppercase tracking-wide opacity-80">
+              Read-Only Inspection
+            </span>
+          </div>
+        )}
+      </header>
+
+      <div className="flex-1 flex min-h-0">
+        {/* Desktop Sidebar */}
+        <aside className="hidden lg:block w-64 shrink-0 ppg-sidebar-bg text-white shadow-inner">
+          <SidebarContent />
+        </aside>
+
+        {/* Mobile Drawer Sidebar */}
+        <AnimatePresence>
+          {sidebarOpen && (
+            <div className="fixed inset-0 z-40 lg:hidden flex">
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                onClick={() => setSidebarOpen(false)}
+                className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm"
+              />
+              <motion.aside
+                initial={{ x: -280 }}
+                animate={{ x: 0 }}
+                exit={{ x: -280 }}
+                transition={{ type: 'tween', duration: 0.2 }}
+                className="relative z-10 w-64 ppg-sidebar-bg text-white h-full shadow-2xl"
+              >
+                <button
+                  type="button"
+                  onClick={() => setSidebarOpen(false)}
+                  className="absolute top-3 right-3 p-1.5 rounded-xl bg-white/15 hover:bg-white/25"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+                <SidebarContent />
+              </motion.aside>
+            </div>
+          )}
+        </AnimatePresence>
+
+        {/* Main Content */}
+        <main className="flex-1 min-w-0 p-4 sm:p-6 overflow-y-auto">
+          <div className="max-w-shell mx-auto">{children}</div>
+        </main>
+      </div>
+    </div>
+  );
+}

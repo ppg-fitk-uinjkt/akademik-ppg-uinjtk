@@ -1,0 +1,505 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { CheckCircle2, Download, Eye, Upload } from 'lucide-react';
+import { callApi } from '../../services/apiClient';
+import { useToast } from '../../context/ToastContext';
+import {
+  downloadActivePlottingTemplateCsv,
+  downloadIntegratedRekapCsv,
+  downloadLaporDiriExportCsv,
+  downloadLaporDiriTemplateXlsx,
+  downloadLinieritasPlottingTemplateXlsx,
+  downloadMasterTemplateCsv,
+  downloadPraUkinTemplateCsv,
+  downloadRplTemplateCsv,
+  extractRowLinks,
+  mapRowsToLaporDiriImport,
+  mapRowsToLinieritasPlotting,
+  mapRowsToMasterPeserta,
+  mapRowsToPlottingWalas,
+  mapRowsToPraUkinImport,
+  mapRowsToRplImport,
+  parseDelimitedText,
+  parseExcelFile,
+} from '../../utils/excelTemplateUtils';
+import Modal from '../ui/Modal';
+import Button from '../ui/Button';
+import Badge from '../ui/Badge';
+import StatusBanner from '../ui/StatusBanner';
+import { Textarea } from '../ui/Input';
+import DrivePreviewModal from './DrivePreviewModal';
+
+const MODES = [
+  { id: 'master', label: '1. DB Peserta' },
+  { id: 'lapor_diri_io', label: '2. Lapor Diri' },
+  { id: 'plotting', label: '3. Kelas' },
+  { id: 'linieritas_io', label: '4. Linieritas' },
+  { id: 'rpl_io', label: '5. RPL' },
+  { id: 'ukin_io', label: '6. Pra UKIN' },
+  { id: 'rekap', label: '7. Ekspor' },
+];
+
+export default function MasterAndPlottingModal({
+  open,
+  onClose,
+  initialMode = 'master',
+  peserta = [],
+  staff = [],
+  verifikasiRecords = [],
+  onSuccess,
+}) {
+  const { showToast } = useToast();
+  const [mode, setMode] = useState(initialMode);
+  const [parsedRows, setParsedRows] = useState([]);
+  const [rawText, setRawText] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [linkPreview, setLinkPreview] = useState({ open: false, url: '', title: '' });
+
+  useEffect(() => {
+    if (open) {
+      setMode(initialMode);
+      setParsedRows([]);
+      setRawText('');
+    }
+  }, [open, initialMode]);
+
+  const activeCount = useMemo(
+    () => peserta.filter((p) => p.statusAktif === 'Aktif' && String(p.nonAktifPermanen || '').toLowerCase() !== 'ya').length,
+    [peserta]
+  );
+  const nonAktifCount = peserta.length - activeCount;
+
+  const sourceRows = useMemo(() => {
+    if (parsedRows.length > 0) return parsedRows;
+    if (!rawText.trim() || mode === 'rekap') return [];
+    return parseDelimitedText(rawText).rows;
+  }, [parsedRows, rawText, mode]);
+
+  const parsedPreview = useMemo(() => {
+    if (!sourceRows.length || mode === 'rekap') return [];
+    const enrich = (mapped) =>
+      mapped.map((item, idx) => ({
+        ...item,
+        __links: item.__links?.length ? item.__links : extractRowLinks(sourceRows[idx] || item),
+      }));
+    if (mode === 'master') return enrich(mapRowsToMasterPeserta(sourceRows));
+    if (mode === 'lapor_diri_io') return enrich(mapRowsToLaporDiriImport(sourceRows));
+    if (mode === 'linieritas_io') return enrich(mapRowsToLinieritasPlotting(sourceRows, staff));
+    if (mode === 'rpl_io') return enrich(mapRowsToRplImport(sourceRows, staff));
+    if (mode === 'ukin_io') return enrich(mapRowsToPraUkinImport(sourceRows, staff));
+    return enrich(mapRowsToPlottingWalas(sourceRows));
+  }, [sourceRows, mode, staff]);
+
+  const handleFileUpload = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const lower = file.name.toLowerCase();
+      if (lower.endsWith('.xlsx') || lower.endsWith('.xls')) {
+        const { rows } = await parseExcelFile(file);
+        setParsedRows(rows);
+        setRawText('');
+        showToast('info', `File Excel "${file.name}" terbaca (${rows.length} baris). Periksa pratinjau sebelum simpan.`);
+      } else {
+        const reader = new FileReader();
+        reader.onload = () => {
+          setParsedRows([]);
+          setRawText(String(reader.result || ''));
+          showToast('info', `File "${file.name}" terbaca. Periksa pratinjau sebelum menyimpan.`);
+        };
+        reader.readAsText(file);
+      }
+    } catch (err) {
+      showToast('error', err?.message || 'Gagal membaca file Excel.');
+    }
+  };
+
+  const handleImport = async () => {
+    if (!parsedPreview.length) {
+      showToast('error', 'Belum ada baris data valid yang terbaca. Pastikan header kolom sesuai template Excel.');
+      return;
+    }
+    setSaving(true);
+    try {
+      const cleanRows = parsedPreview.map(({ __links, ...rest }) => rest);
+      const action =
+        mode === 'master'
+          ? 'admin.importPesertaBatch'
+          : mode === 'lapor_diri_io'
+          ? 'admin.importLaporDiriBatch'
+          : mode === 'rpl_io'
+          ? 'admin.importRplBatch'
+          : mode === 'ukin_io'
+          ? 'admin.importPraUkinBatch'
+          : 'admin.importPlottingBatch';
+      const res = await callApi(action, { rows: cleanRows });
+      if (!res?.ok) throw new Error(res?.message || 'Gagal mengimpor data.');
+      showToast('success', 'Data Excel (.xlsx) berhasil diimpor & disinkronkan ke database.');
+      setParsedRows([]);
+      setRawText('');
+      onSuccess?.();
+      onClose?.();
+    } catch (err) {
+      showToast('error', err?.message || 'Gagal menyimpan import.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="Pusat Template Excel (.XLSX) & Plotting Per Modul"
+      subtitle="Format formal Excel (.xlsx) tanpa kolom NIM — setiap kebutuhan diplotting langsung per modulnya."
+      size="xl"
+      footer={
+        <>
+          <Button variant="outline" onClick={onClose}>Tutup</Button>
+          {mode !== 'rekap' && (
+            <Button
+              variant="primary"
+              icon={CheckCircle2}
+              loading={saving}
+              disabled={!parsedPreview.length}
+              onClick={handleImport}
+            >
+              Simpan {parsedPreview.length > 0 ? `(${parsedPreview.length} Baris)` : 'Import'}
+            </Button>
+          )}
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-1.5 p-1.5 bg-slate-100 rounded-xl">
+          {MODES.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => {
+                setMode(t.id);
+                setParsedRows([]);
+                setRawText('');
+              }}
+              className={`py-2 px-2 rounded-lg text-[11px] sm:text-xs font-bold transition truncate ${
+                mode === t.id ? 'bg-white ppg-text-primary shadow-sm' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+
+        {mode === 'master' ? (
+          <StatusBanner tone="info" title="Template Master Database Peserta (.XLSX)">
+            Digunakan saat database peserta awal diunggah. Mengacu pada <strong>Nomor Akun</strong> dan struktur Excel master tanpa kolom NIM.
+          </StatusBanner>
+        ) : mode === 'lapor_diri_io' ? (
+          <StatusBanner tone="info" title="Template Import Lapor Diri 66 Kolom A–BN (.XLSX)">
+            Header persis file Lapor Diri (<code>Time Stamp</code> s.d. <code>Status Lapor Diri</code>, termasuk 2 kolom <code>File Ijazah S1</code> di AZ &amp; BF). Tautan berkas bisa diuji langsung di pop-up sebelum impor.
+          </StatusBanner>
+        ) : mode === 'linieritas_io' ? (
+          <StatusBanner tone="info" title="Plotting Khusus Verifikator Linieritas (.XLSX — Peserta Aktif)">
+            Khusus memplot <strong>Verifikator Linieritas</strong> berdasarkan Nomor Akun, Mapel, &amp; Program Studi S1 peserta aktif.
+          </StatusBanner>
+        ) : mode === 'rpl_io' ? (
+          <StatusBanner tone="info" title="Export & Import RPL + Plotting Penilai RPL (.XLSX)">
+            Kolom: <code>Nomor Akun, Nama Lengkap, Kelas, 5 Link RPL, Penilai RPL</code>. Setiap tautan folder Drive dapat diuji lewat pop-up sebelum simpan.
+          </StatusBanner>
+        ) : mode === 'ukin_io' ? (
+          <StatusBanner tone="info" title="Export & Import Pra UKIN + Plotting Penilai UKIN (.XLSX)">
+            Kolom: <code>Nomor Akun, Nama Lengkap, Kelas, Link Video, Link Perangkat, Hasil Verifikasi Link 1 &amp; 2, Penilai Pra UKIN</code>.
+          </StatusBanner>
+        ) : mode === 'rekap' ? (
+          <StatusBanner tone="success" title="Ekspor Formal Excel (.XLSX) Lapor Diri & Rekap Terpadu">
+            Menghasilkan file Microsoft Excel (.xlsx) siap olah untuk seluruh hasil isian Lapor Diri dan rekap terpadu antar modul.
+          </StatusBanner>
+        ) : (
+          <StatusBanner tone="success" title="Template Pembagian Kelas & Wali Kelas (DPA) (.XLSX — Peserta Aktif)">
+            {`Terdapat ${activeCount} peserta Aktif (${nonAktifCount} Non-Aktif dikecualikan). Provinsi Tugas, Kabupaten/Kota Tugas, Nomor Pribadi & Darurat diambil otomatis dari Lapor Diri.`}
+          </StatusBanner>
+        )}
+
+        {/* Download & Upload Actions */}
+        <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-xl border border-slate-200 bg-slate-50">
+          <div className="flex flex-wrap gap-2">
+            {mode === 'master' ? (
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  icon={Download}
+                  onClick={async () => {
+                    await downloadMasterTemplateCsv(true);
+                    showToast('success', 'Template Excel Master (.xlsx) berhasil diunduh.');
+                  }}
+                >
+                  Unduh Template Excel (.xlsx +Contoh)
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  icon={Download}
+                  onClick={async () => {
+                    await downloadMasterTemplateCsv(false);
+                    showToast('success', 'Template Excel Header Kosong (.xlsx) diunduh.');
+                  }}
+                >
+                  Unduh Header Kosong (.xlsx)
+                </Button>
+              </>
+            ) : mode === 'lapor_diri_io' ? (
+              <Button
+                variant="primary"
+                size="sm"
+                icon={Download}
+                onClick={async () => {
+                  const total = await downloadLaporDiriTemplateXlsx(peserta);
+                  showToast('success', `Template Import Lapor Diri 66 Kolom (.xlsx) diunduh (${total} baris).`);
+                }}
+              >
+                Unduh Template Lapor Diri (.xlsx)
+              </Button>
+            ) : mode === 'linieritas_io' ? (
+              <Button
+                variant="primary"
+                size="sm"
+                icon={Download}
+                onClick={async () => {
+                  const total = await downloadLinieritasPlottingTemplateXlsx(peserta, verifikasiRecords);
+                  showToast('success', `Template Plotting Verif Linieritas (.xlsx) diunduh (${total} aktif).`);
+                }}
+              >
+                Unduh Template Verif Linieritas (.xlsx)
+              </Button>
+            ) : mode === 'rpl_io' ? (
+              <Button
+                variant="primary"
+                size="sm"
+                icon={Download}
+                onClick={async () => {
+                  const total = await downloadRplTemplateCsv(peserta);
+                  showToast('success', `Template Export/Import RPL (.xlsx) diunduh (${total} peserta).`);
+                }}
+              >
+                Unduh Export/Template RPL (.xlsx)
+              </Button>
+            ) : mode === 'ukin_io' ? (
+              <Button
+                variant="primary"
+                size="sm"
+                icon={Download}
+                onClick={async () => {
+                  const total = await downloadPraUkinTemplateCsv(peserta);
+                  showToast('success', `Template Export/Import Pra UKIN (.xlsx) diunduh (${total} peserta).`);
+                }}
+              >
+                Unduh Export/Template Pra UKIN (.xlsx)
+              </Button>
+            ) : mode === 'rekap' ? (
+              <>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  icon={Download}
+                  onClick={async () => {
+                    const total = await downloadLaporDiriExportCsv(peserta, verifikasiRecords);
+                    showToast('success', `Ekspor Hasil Lapor Diri (.xlsx) selesai (${total} peserta).`);
+                  }}
+                >
+                  Ekspor Hasil Lapor Diri (.xlsx)
+                </Button>
+                <Button
+                  variant="emerald"
+                  size="sm"
+                  icon={Download}
+                  onClick={async () => {
+                    const total = await downloadIntegratedRekapCsv(peserta, verifikasiRecords);
+                    showToast('success', `Ekspor Rekap Terpadu (.xlsx) selesai (${total} peserta).`);
+                  }}
+                >
+                  Ekspor Rekap Semua Modul (.xlsx)
+                </Button>
+              </>
+            ) : (
+              <Button
+                variant="emerald"
+                size="sm"
+                icon={Download}
+                onClick={async () => {
+                  const total = await downloadActivePlottingTemplateCsv(peserta);
+                  showToast('success', `Template Pembagian Kelas (.xlsx) diunduh (${total} peserta Aktif).`);
+                }}
+              >
+                Unduh Template Pembagian Kelas (.xlsx)
+              </Button>
+            )}
+          </div>
+
+          {mode !== 'rekap' && (
+            <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl ppg-btn-theme text-xs font-bold cursor-pointer transition shadow-sm">
+              <Upload className="w-3.5 h-3.5" />
+              Upload File Excel (.xlsx)
+              <input type="file" accept=".xlsx,.xls,.csv,.tsv" className="hidden" onChange={handleFileUpload} />
+            </label>
+          )}
+        </div>
+
+        {/* Paste Area */}
+        {mode !== 'rekap' && parsedRows.length === 0 && (
+          <div className="space-y-1.5">
+            <label className="text-xs font-bold text-slate-700">
+              Atau Copy-Paste Langsung Blok Tabel dari Microsoft Excel (termasuk baris Header):
+            </label>
+            <Textarea
+              rows={4}
+              value={rawText}
+              onChange={(e) => setRawText(e.target.value)}
+              placeholder="Tempel langsung sel dari Excel (.xlsx) atau unggah file .xlsx di tombol kanan atas..."
+              className="font-mono text-xs"
+            />
+          </div>
+        )}
+
+        {/* Live Preview */}
+        {parsedPreview.length > 0 && (
+          <div className="border border-slate-200 rounded-xl overflow-hidden">
+            <div className="bg-slate-50 px-3 py-2 border-b border-slate-200 flex items-center justify-between">
+              <span className="text-xs font-bold text-slate-700">Pratinjau Data Excel Terbaca</span>
+              <Badge tone="success">{parsedPreview.length} baris valid siap simpan</Badge>
+            </div>
+            <div className="max-h-56 overflow-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                  <tr>
+                    <th className="px-3 py-2">Nomor Akun</th>
+                    <th className="px-3 py-2">Nama Lengkap</th>
+                    {mode === 'master' && (
+                      <>
+                        <th className="px-3 py-2">Mapel</th>
+                        <th className="px-3 py-2">Tempat Tugas</th>
+                        <th className="px-3 py-2">Status</th>
+                      </>
+                    )}
+                    {mode === 'lapor_diri_io' && (
+                      <>
+                        <th className="px-3 py-2">Sekolah &amp; PT S1</th>
+                        <th className="px-3 py-2">Prodi S1 &amp; TMT</th>
+                        <th className="px-3 py-2">Status Lapor Diri</th>
+                      </>
+                    )}
+                    {mode === 'linieritas_io' && <th className="px-3 py-2">Verifikator Linieritas</th>}
+                    {mode === 'rpl_io' && (
+                      <>
+                        <th className="px-3 py-2">5 Link RPL</th>
+                        <th className="px-3 py-2">Penilai RPL</th>
+                      </>
+                    )}
+                    {mode === 'ukin_io' && (
+                      <>
+                        <th className="px-3 py-2">Verif 1 &amp; 2</th>
+                        <th className="px-3 py-2">Penilai Pra UKIN</th>
+                      </>
+                    )}
+                    {mode === 'plotting' && (
+                      <>
+                        <th className="px-3 py-2">Kelas</th>
+                        <th className="px-3 py-2">Wali Kelas (DPA)</th>
+                      </>
+                    )}
+                    <th className="px-3 py-2">Uji Link (Pop-up)</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {parsedPreview.slice(0, 15).map((row, idx) => (
+                    <tr key={`${row.noAkun}-${idx}`}>
+                      <td className="px-3 py-1.5 font-mono">{row.noAkun}</td>
+                      <td className="px-3 py-1.5 font-semibold">{row.nama || row.namaLengkap || '-'}</td>
+                      {mode === 'master' && (
+                        <>
+                          <td className="px-3 py-1.5">{row.mapel}</td>
+                          <td className="px-3 py-1.5">{row.instansi}</td>
+                          <td className="px-3 py-1.5">
+                            <Badge tone={String(row.nonAktifPermanen).toLowerCase() === 'ya' ? 'danger' : 'success'}>
+                              {String(row.nonAktifPermanen).toLowerCase() === 'ya' ? 'Non-Aktif' : 'Aktif'}
+                            </Badge>
+                          </td>
+                        </>
+                      )}
+                      {mode === 'lapor_diri_io' && (
+                        <>
+                          <td className="px-3 py-1.5">{row.satker_nama || '-'} / {row.s1Univ || '-'}</td>
+                          <td className="px-3 py-1.5">{row.s1Prodi || '-'} ({row.tmtMengajar || '-'})</td>
+                          <td className="px-3 py-1.5">
+                            <Badge tone="success">{row.statusLaporDiri || `Rev ${row.revisiStatus || 0}`}</Badge>
+                          </td>
+                        </>
+                      )}
+                      {mode === 'linieritas_io' && (
+                        <td className="px-3 py-1.5 font-mono">{row.verifikatorLinieritas || '-'}</td>
+                      )}
+                      {mode === 'rpl_io' && (
+                        <>
+                          <td className="px-3 py-1.5">
+                            <Badge tone="info">
+                              {[row.pedagogik, row.perangkat, row.profesional, row.administrasi, row.inovasi].filter(Boolean).length} / 5 Folder
+                            </Badge>
+                          </td>
+                          <td className="px-3 py-1.5 font-mono">{row.verifikatorRpl || '-'}</td>
+                        </>
+                      )}
+                      {mode === 'ukin_io' && (
+                        <>
+                          <td className="px-3 py-1.5">{row.verifVideo || '-'} / {row.verifPerangkat || '-'}</td>
+                          <td className="px-3 py-1.5 font-mono">{row.verifikatorUkin || '-'}</td>
+                        </>
+                      )}
+                      {mode === 'plotting' && (
+                        <>
+                          <td className="px-3 py-1.5 font-bold ppg-text-primary">{row.kelas || '-'}</td>
+                          <td className="px-3 py-1.5">{row.waliKelas || '-'}</td>
+                        </>
+                      )}
+                      <td className="px-3 py-1.5">
+                        {row.__links?.length > 0 ? (
+                          <div className="flex flex-wrap gap-1">
+                            {row.__links.map((lnk, lIdx) => (
+                              <Button
+                                key={lIdx}
+                                size="sm"
+                                variant="outline"
+                                icon={Eye}
+                                onClick={() =>
+                                  setLinkPreview({
+                                    open: true,
+                                    url: lnk.url,
+                                    title: `Uji Akses Link (${lnk.key}) — ${row.nama || row.noAkun}`,
+                                  })
+                                }
+                              >
+                                Cek {lnk.key}
+                              </Button>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="text-slate-400">-</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <DrivePreviewModal
+        open={linkPreview.open}
+        onClose={() => setLinkPreview({ open: false, url: '', title: '' })}
+        url={linkPreview.url}
+        title={linkPreview.title}
+      />
+    </Modal>
+  );
+}

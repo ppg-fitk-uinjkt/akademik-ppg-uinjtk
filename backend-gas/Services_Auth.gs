@@ -1,0 +1,362 @@
+/**
+ * ============================================================================
+ *  SERVICES AUTH & SSO — Login Peserta, Staf (Admin/Wali Kelas), & Bypass
+ * ============================================================================
+ */
+
+function hashPassword_(plain) {
+  const bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(plain || ''), Utilities.Charset.UTF_8);
+  return bytes.map(function(b) {
+    const v = (b < 0 ? b + 256 : b).toString(16);
+    return v.length === 1 ? '0' + v : v;
+  }).join('');
+}
+
+function createSessionToken_(claims) {
+  const secret = getProp_('TOKEN_SIGNING_SECRET', 'ppg-uinjkt-default-signing-key');
+  const payload = Object.assign({}, claims, {
+    iat: Date.now(),
+    exp: Date.now() + 8 * 60 * 60 * 1000, // 8 jam
+  });
+  const encoded = Utilities.base64EncodeWebSafe(JSON.stringify(payload));
+  const sigBytes = Utilities.computeHmacSha256Signature(encoded, secret);
+  const sig = Utilities.base64EncodeWebSafe(sigBytes);
+  return encoded + '.' + sig;
+}
+
+function verifySessionToken_(token) {
+  if (!token || token.indexOf('.') === -1) return null;
+  try {
+    const parts = token.split('.');
+    const encoded = parts[0];
+    const sig = parts[1];
+    const secret = getProp_('TOKEN_SIGNING_SECRET', 'ppg-uinjkt-default-signing-key');
+    const expectedSig = Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(encoded, secret));
+    if (sig !== expectedSig) return null;
+    const json = Utilities.newBlob(Utilities.base64DecodeWebSafe(encoded)).getDataAsString();
+    const data = JSON.parse(json);
+    if (!data.exp || Date.now() > data.exp) return null;
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+function handlePublicBootstrap_() {
+  const moduls = getModulConfigList_();
+  const settings = getSystemSettingsMap_();
+  const dashMod = moduls.find(function(m) { return m.moduleKey === 'dashboard'; });
+
+  return {
+    dashboardStatus: dashMod ? dashMod.statusLayanan.toLowerCase() : 'buka',
+    pesanTutup: dashMod ? dashMod.pesanTutup : 'Maaf, layanan sedang ditutup.',
+    settings: Object.assign({}, settings, {
+      namaBatch: settings['namaBatch'] || settings['Nama_Batch'] || 'PPG Daljab Batch 1 Tahun 2026',
+      portalLogoUrl: settings['portalLogoUrl'] || '',
+      templatePakta: settings['templatePakta'] || settings['Template_Pakta_Integritas'] || '',
+      contohFoto: settings['contohFoto'] || settings['Contoh_Pas_Foto'] || '',
+      pesanSambutan: settings['pesanSambutan'] || settings['Pesan_Sambutan'] || '',
+      globalClosedTitle: settings['globalClosedTitle'] || 'Portal PPG Sedang Ditutup Sementara',
+      globalClosedMessage: settings['globalClosedMessage'] || 'Layanan peserta sedang dipersiapkan oleh Tim LPTK.',
+      globalCountdownTarget: settings['globalCountdownTarget'] || '',
+      globalCountdownLabel: settings['globalCountdownLabel'] || 'Portal Dibuka Kembali Dalam',
+    }),
+    moduls: moduls,
+  };
+}
+
+function handleLoginPeserta_(payload) {
+  const username = cleanNoPeserta_(payload.username || '');
+  const password = String(payload.password || '').trim();
+  if (!username || !password) {
+    return { ok: false, message: 'Nomor Akun dan NIK wajib diisi.' };
+  }
+
+  const ss = getMasterSpreadsheet_();
+  const sheet = ss.getSheetByName(SHEETS.PESERTA);
+  if (!sheet) return { ok: false, message: 'Sheet Data_Peserta belum tersedia.' };
+
+  const rowIdx = findUniqueNoPesertaRow_(sheet, username);
+  if (rowIdx === -1) return { ok: false, message: 'Nomor Akun atau NIK salah!' };
+
+  const row = sheet.getRange(rowIdx, 1, 1, Math.max(sheet.getLastColumn(), 25)).getValues()[0];
+  const passSheet = cleanNoPeserta_(row[13]);
+  if (passSheet !== password) {
+    return { ok: false, message: 'Nomor Akun atau NIK salah!' };
+  }
+
+  const profile = mapPesertaRowToProfile_(row, ss.getSpreadsheetTimeZone());
+  const token = createSessionToken_({
+    role: 'user',
+    userId: profile.noAkun,
+    nama: profile.nama,
+    kelas: profile.kelas,
+  });
+
+  return {
+    ok: true,
+    data: {
+      token: token,
+      role: 'user',
+      user: profile,
+      bootstrap: handlePublicBootstrap_(),
+    },
+  };
+}
+
+function handleLoginStaff_(payload) {
+  const username = String(payload.username || '').trim();
+  const password = String(payload.password || '').trim();
+  if (!username || !password) {
+    return { ok: false, message: 'Username dan password staf wajib diisi.' };
+  }
+
+  const ss = getMasterSpreadsheet_();
+  const sheet = ss.getSheetByName(SHEETS.STAFF);
+  if (!sheet) return { ok: false, message: 'Sheet Users_Staff belum tersedia.' };
+
+  const rows = sheet.getDataRange().getValues();
+  const hashedInput = hashPassword_(password);
+
+  for (let i = 1; i < rows.length; i++) {
+    const r = rows[i];
+    if (String(r[1]).trim() === username) {
+      const storedPass = String(r[2]).trim();
+      const matched = storedPass === hashedInput || storedPass === password;
+      if (!matched) break;
+      if (String(r[6] || 'Aktif').toLowerCase() === 'non-aktif') {
+        return { ok: false, message: 'Akun staf Anda sedang dinonaktifkan.' };
+      }
+      const permsRaw = r[9] ? tryParseJsonSafe_(r[9]) : null;
+      const roleNormalized = String(r[4]).trim().toLowerCase(); // 'admin' | 'wali_kelas' | 'verifikator'
+      const defaultPerms = roleNormalized === 'verifikator'
+        ? ['verifikasi_lapor_diri']
+        : roleNormalized === 'wali_kelas'
+          ? ['lihat_monitoring', 'verifikasi_pra_ukin', 'kelola_grup_walas']
+          : ['ALL'];
+      const staff = {
+        staffId: String(r[0]),
+        username: String(r[1]),
+        nama: String(r[3]),
+        role: roleNormalized,
+        kelasBinaan: String(r[5] || ''),
+        statusAkun: String(r[6] || 'Aktif'),
+        scopeBidang: String(r[8] || 'ALL'),
+        permissions: Array.isArray(permsRaw) && permsRaw.length ? permsRaw : defaultPerms,
+      };
+      const token = createSessionToken_({
+        role: staff.role,
+        userId: staff.staffId,
+        nama: staff.nama,
+        kelasBinaan: staff.kelasBinaan,
+        scopeBidang: staff.scopeBidang,
+        permissions: staff.permissions,
+      });
+      return {
+        ok: true,
+        data: {
+          token: token,
+          role: staff.role,
+          user: staff,
+          bootstrap: handlePublicBootstrap_(),
+        },
+      };
+    }
+  }
+  return { ok: false, message: 'Username atau password staf salah!' };
+}
+
+function handleGetMe_(session) {
+  const ss = getMasterSpreadsheet_();
+  if (session.role === 'user') {
+    const sheet = ss.getSheetByName(SHEETS.PESERTA);
+    const rowIdx = findUniqueNoPesertaRow_(sheet, session.userId);
+    if (rowIdx === -1) return { ok: false, message: 'Peserta tidak ditemukan.' };
+    const row = sheet.getRange(rowIdx, 1, 1, Math.max(sheet.getLastColumn(), 25)).getValues()[0];
+    return {
+      ok: true,
+      data: {
+        role: 'user',
+        user: mapPesertaRowToProfile_(row, ss.getSpreadsheetTimeZone()),
+        bootstrap: handlePublicBootstrap_(),
+      },
+    };
+  }
+  const sSheet = ss.getSheetByName(SHEETS.STAFF);
+  if (sSheet && sSheet.getLastRow() >= 2) {
+    const sRows = sSheet.getRange(2, 1, sSheet.getLastRow() - 1, Math.max(sSheet.getLastColumn(), 10)).getValues();
+    for (let i = 0; i < sRows.length; i++) {
+      const r = sRows[i];
+      if (String(r[0]) === String(session.userId)) {
+        if (String(r[6] || 'Aktif').toLowerCase() === 'non-aktif') {
+          return { ok: false, message: 'Akun staf Anda sedang dinonaktifkan.' };
+        }
+        const permsRaw = r[9] ? tryParseJsonSafe_(r[9]) : null;
+        const roleNormalized = String(r[4]).trim().toLowerCase();
+        const defaultPerms = roleNormalized === 'verifikator'
+          ? ['verifikasi_lapor_diri']
+          : roleNormalized === 'wali_kelas'
+            ? ['lihat_monitoring', 'verifikasi_pra_ukin', 'kelola_grup_walas']
+            : ['ALL'];
+        return {
+          ok: true,
+          data: {
+            role: roleNormalized,
+            user: {
+              staffId: String(r[0]),
+              username: String(r[1]),
+              nama: String(r[3]),
+              role: roleNormalized,
+              kelasBinaan: String(r[5] || ''),
+              statusAkun: String(r[6] || 'Aktif'),
+              scopeBidang: String(r[8] || 'ALL'),
+              permissions: Array.isArray(permsRaw) && permsRaw.length ? permsRaw : defaultPerms,
+            },
+            bootstrap: handlePublicBootstrap_(),
+          },
+        };
+      }
+    }
+  }
+  return {
+    ok: true,
+    data: {
+      role: session.role,
+      user: {
+        staffId: session.userId,
+        nama: session.nama,
+        role: session.role,
+        kelasBinaan: session.kelasBinaan || '',
+        scopeBidang: session.scopeBidang || 'ALL',
+        permissions: session.permissions || [],
+      },
+      bootstrap: handlePublicBootstrap_(),
+    },
+  };
+}
+
+/**
+ * BYPASS INSPECT: Admin / Wali Kelas melihat proses peserta tertentu
+ * dalam mode Read-Only tanpa perlu NIK peserta. Tercatat di Log_Update.
+ */
+function handleBypassInspect_(session, payload) {
+  if (session.role !== 'admin' && session.role !== 'wali_kelas') {
+    return { ok: false, message: 'Hanya Admin atau Wali Kelas yang dapat menggunakan Bypass Preview.' };
+  }
+  const targetNoAkun = cleanNoPeserta_(payload.noAkun || '');
+  if (!targetNoAkun) return { ok: false, message: 'Nomor akun peserta wajib diisi.' };
+
+  const ss = getMasterSpreadsheet_();
+  const sheet = ss.getSheetByName(SHEETS.PESERTA);
+  const rowIdx = findUniqueNoPesertaRow_(sheet, targetNoAkun);
+  if (rowIdx === -1) return { ok: false, message: 'Peserta tidak ditemukan.' };
+
+  const row = sheet.getRange(rowIdx, 1, 1, Math.max(sheet.getLastColumn(), 25)).getValues()[0];
+  const profile = mapPesertaRowToProfile_(row, ss.getSpreadsheetTimeZone());
+
+  if (session.role === 'wali_kelas' && session.kelasBinaan !== 'ALL' && profile.kelas !== session.kelasBinaan) {
+    return { ok: false, message: 'Peserta tidak berada di kelas binaan Anda.' };
+  }
+
+  appendAuditLog_({
+    actorRole: session.role,
+    actorId: session.userId,
+    actorName: session.nama,
+    targetNoAkun: profile.noAkun,
+    targetNama: profile.nama,
+    targetSheet: SHEETS.PESERTA,
+    actionType: 'BYPASS_VIEW',
+    summary: 'Membuka Bypass Preview proses peserta ' + profile.nama,
+    catatan: 'Inspeksi proses peserta melalui Panel ' + session.role,
+  });
+
+  return {
+    ok: true,
+    data: {
+      peserta: profile,
+      laporDiri: getExistingLaporDataByAkun_(profile.noAkun),
+      rpl: getExistingRplByAkun_(profile.noAkun),
+      praUkin: getPraUkinByAkun_(profile.noAkun),
+    },
+  };
+}
+
+function mapPesertaRowToProfile_(row, tz) {
+  const tglRaw = row[18];
+  let ttlDate = '-';
+  if (tglRaw instanceof Date && !isNaN(tglRaw.getTime())) {
+    ttlDate = Utilities.formatDate(tglRaw, tz || 'Asia/Jakarta', 'dd MMMM yyyy');
+  } else if (tglRaw) {
+    ttlDate = String(tglRaw);
+  }
+  const statusAktifRaw = String(row[20] || 'Aktif').trim();
+  const statusAktif = statusAktifRaw.toLowerCase() === 'non-aktif' ? 'Non-Aktif' : 'Aktif';
+
+  return {
+    noAkun: cleanNoPeserta_(row[1]),
+    nim: String(row[2] || '-'),
+    nama: String(row[3] || '-'),
+    jk: String(row[5] || '-'),
+    instansi: String(row[6] || '-'),
+    mapel: String(row[7] || '-'),
+    email: String(row[10] || '-'),
+    telp: String(row[11] || '-'),
+    tempatLahir: String(row[17] || ''),
+    ttl: (row[17] ? row[17] + ', ' : '') + ttlDate,
+    kelas: String(row[19] || 'Belum Diplot'),
+    statusAktif: statusAktif,
+    catatanStatus: String(row[21] || ''),
+    linkBuktiStatus: String(row[22] || ''),
+    statusUpdatedAt: row[23] instanceof Date ? row[23].toISOString() : String(row[23] || ''),
+    statusUpdatedBy: String(row[24] || ''),
+    verifikatorLinieritas: String(row[29] || ''),
+    verifikatorUkin: String(row[30] || ''),
+    verifikatorRpl: String(row[31] || ''),
+  };
+}
+
+/** Cek izin fitur dinamis per staf yang diatur Admin */
+function hasPermission_(session, perm) {
+  if (!session) return false;
+  if (session.role === 'admin') return true;
+  const perms = Array.isArray(session.permissions) ? session.permissions : [];
+  if (perms.indexOf('ALL') !== -1 || perms.indexOf(perm) !== -1) return true;
+  if (session.role === 'verifikator' && perms.length === 0 && perm === 'verifikasi_lapor_diri') return true;
+  return false;
+}
+
+function tryParseJsonSafe_(val) {
+  try {
+    return JSON.parse(String(val));
+  } catch {
+    return null;
+  }
+}
+
+/** Validasi peserta aktif sebelum peserta dapat mengubah data modul */
+function assertPesertaAktif_(noAkun) {
+  const ss = getMasterSpreadsheet_();
+  const sheet = ss.getSheetByName(SHEETS.PESERTA);
+  const rowIdx = findUniqueNoPesertaRow_(sheet, noAkun);
+  if (rowIdx === -1) throw new Error('Data peserta tidak ditemukan.');
+  const statusRaw = String(sheet.getRange(rowIdx, 21).getValue() || 'Aktif').trim().toLowerCase();
+  if (statusRaw === 'non-aktif') {
+    const catatan = sheet.getRange(rowIdx, 22).getValue() || 'Silakan hubungi Admin PPG.';
+    throw new Error('Akun peserta berstatus Non-Aktif. Layanan dikunci. Catatan: ' + catatan);
+  }
+}
+
+/** Helper resolusi target No Akun (mendukung peserta langsung atau preview admin) */
+function resolveTargetNoAkun_(session, payload, isWrite) {
+  if (session.role === 'user') {
+    if (isWrite) assertPesertaAktif_(session.userId);
+    return session.userId;
+  }
+  if ((session.role === 'admin' || session.role === 'wali_kelas') && !isWrite && payload && payload.noAkun) {
+    return cleanNoPeserta_(payload.noAkun);
+  }
+  if (session.role === 'admin' && isWrite && payload && payload.noAkun) {
+    return cleanNoPeserta_(payload.noAkun);
+  }
+  throw new Error('Akses atau target nomor akun tidak valid.');
+}

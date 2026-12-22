@@ -1,0 +1,747 @@
+/**
+ * ============================================================================
+ *  SERVICES ADMIN & WALI KELAS — Monitoring, Status Aktif/Non-Aktif + Bukti,
+ *  Modul Config Dinamis, Staff Management, & Reset Revisi
+ * ============================================================================
+ */
+
+function getModulConfigList_() {
+  const ss = getMasterSpreadsheet_();
+  const sheet = ss.getSheetByName(SHEETS.MODUL_CONFIG);
+  if (!sheet || sheet.getLastRow() < 2) return [];
+  const cols = Math.max(sheet.getLastColumn(), 11);
+  const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, cols).getValues();
+  return rows.map(function(r) {
+    return {
+      moduleKey: String(r[0]),
+      namaMenu: String(r[1]),
+      iconName: String(r[2] || 'Link2'),
+      statusLayanan: String(r[3] || 'Buka'),
+      visibilitas: String(r[4] || 'Muncul'),
+      tipe: String(r[5] || 'internal'),
+      targetUrl: String(r[6] || ''),
+      pesanTutup: String(r[7] || 'Layanan sedang ditutup.'),
+      urutan: Number(r[8] || 0),
+      countdownTarget: String(r[10] || ''),
+    };
+  }).sort(function(a, b) { return a.urutan - b.urutan; });
+}
+
+function getSystemSettingsMap_() {
+  const ss = getMasterSpreadsheet_();
+  const sheet = ss.getSheetByName(SHEETS.SETTINGS);
+  if (!sheet || sheet.getLastRow() < 2) return {};
+  const rows = sheet.getDataRange().getValues();
+  const map = {};
+  for (let i = 1; i < rows.length; i++) {
+    if (rows[i][0]) map[String(rows[i][0]).trim()] = String(rows[i][1] || '');
+  }
+  return map;
+}
+
+function getPesertaAkunSetByKelas_(kelasBinaan) {
+  const ss = getMasterSpreadsheet_();
+  const sheet = ss.getSheetByName(SHEETS.PESERTA);
+  const set = {};
+  if (!sheet || sheet.getLastRow() < 2) return set;
+  const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, 21).getValues();
+  for (let i = 0; i < rows.length; i++) {
+    const akun = cleanNoPeserta_(rows[i][1]);
+    const kelas = String(rows[i][19] || '');
+    if (kelasBinaan === 'ALL' || kelas === kelasBinaan) set[akun] = true;
+  }
+  return set;
+}
+
+function handleGetMonitoring_(session) {
+  if (session.role !== 'admin' && session.role !== 'wali_kelas' && !hasPermission_(session, 'lihat_monitoring')) {
+    return { ok: false, message: 'Akses ditolak.' };
+  }
+  const ss = getMasterSpreadsheet_();
+  const tz = ss.getSpreadsheetTimeZone();
+  const pSheet = ss.getSheetByName(SHEETS.PESERTA);
+  if (!pSheet || pSheet.getLastRow() < 2) {
+    return { ok: true, data: { peserta: [], moduls: getModulConfigList_(), settings: getSystemSettingsMap_(), staff: [] } };
+  }
+
+  const laporIndex = {};
+  const lSheet = ss.getSheetByName(SHEETS.LAPOR_DIRI);
+  if (lSheet && lSheet.getLastRow() >= 2) {
+    const lRows = lSheet.getRange(2, 1, lSheet.getLastRow() - 1, Math.max(lSheet.getLastColumn(), 70)).getValues();
+    lRows.forEach(function(r) {
+      const s1UnivVal = String(r[47] || '');
+      const s1ProdiVal = String(r[48] || '');
+      laporIndex[normalizeNoPeserta_(r[1])] = {
+        filled: true,
+        revisiStatus: Number(r[COL_LAPOR_STATUS_REVISI] || 0),
+        namaLengkap: String(r[2] || ''),
+        namaIjazahS1: String(r[3] || ''),
+        tempatlahir: String(r[4] || ''),
+        tanggallahir: formatDateForInput_(r[5], tz),
+        npk: normalizeStoredDigits_(r[6], 13),
+        nuptk: normalizeStoredDigits_(r[7], 16),
+        nisn: normalizeStoredDigits_(r[8], 10),
+        disabilitas: String(r[9] || ''),
+        statusGuru: String(r[10] || ''),
+        nip: String(r[11] || ''),
+        statusKawin: String(r[12] || ''),
+        nikah: String(r[12] || ''),
+        emailPribadi: String(r[13] || ''),
+        namaAyah: String(r[14] || ''),
+        namaIbu: String(r[15] || ''),
+        whatsapp: cleanNoPeserta_(r[16]),
+        kontakDarurat: cleanNoPeserta_(r[17]),
+        hubDarurat: String(r[18] || ''),
+        dom_jalan: String(r[19] || ''),
+        dom_rt: normalizeStoredRtRw_(r[20]),
+        dom_rw: normalizeStoredRtRw_(r[21]),
+        dom_prov: String(r[22] || ''),
+        dom_prov_nama: String(r[23] || r[22] || ''),
+        dom_kab: String(r[24] || ''),
+        dom_kab_nama: String(r[25] || r[24] || ''),
+        dom_kec: String(r[26] || ''),
+        dom_kec_nama: String(r[27] || r[26] || ''),
+        dom_kel: String(r[28] || ''),
+        dom_kel_nama: String(r[29] || r[28] || ''),
+        dom_kodepos: String(r[30] || ''),
+        satker_nama: String(r[31] || ''),
+        JenjangMengajar: String(r[32] || ''),
+        sat_jalan: String(r[33] || ''),
+        sat_rt: normalizeStoredRtRw_(r[34]),
+        sat_rw: normalizeStoredRtRw_(r[35]),
+        sat_prov: String(r[36] || ''),
+        sat_prov_nama: String(r[37] || r[36] || ''),
+        sat_kab: String(r[38] || ''),
+        sat_kab_nama: String(r[39] || r[38] || ''),
+        sat_kec: String(r[40] || ''),
+        sat_kec_nama: String(r[41] || r[40] || ''),
+        sat_kel: String(r[42] || ''),
+        sat_kel_nama: String(r[43] || r[42] || ''),
+        sat_kodepos: String(r[44] || ''),
+        tmtMengajar: formatDateForInput_(r[45], tz),
+        honor: String(r[46] || ''),
+        s1Univ: s1UnivVal,
+        s1Prodi: s1ProdiVal,
+        s1Lulus: formatDateForInput_(r[49], tz),
+        s1NoIjazah: String(r[50] || ''),
+        riwayatS1File: String(r[51] || ''),
+        s2Univ: String(r[52] || ''),
+        s2Prodi: String(r[53] || ''),
+        s2Lulus: formatDateForInput_(r[54], tz),
+        s2NoIjazah: String(r[55] || ''),
+        riwayatS2File: String(r[56] || ''),
+        ijazahS1: String(r[57] || ''),
+        transkripS1: String(r[58] || ''),
+        izinSekolah: String(r[59] || ''),
+        skGuru: String(r[60] || ''),
+        paktaIntegritas: String(r[61] || ''),
+        pasFoto: String(r[62] || ''),
+        ktp: String(r[63] || ''),
+        ketSehat: String(r[64] || ''),
+        motivasi: String(r[65] || ''),
+        jenjangPendidikan: String(r[67] || '').trim() || (/\b(d4|d-iv|div)\b/i.test(s1ProdiVal) ? 'D4' : 'S1'),
+        jenisPt: String(r[68] || '').trim() || (/\b(uin|iain|stain|ptki|ptkin|iai|stai|stais|institut agama|sekolah tinggi agama)\b/i.test(s1UnivVal) ? 'PTKI' : 'Umum'),
+        statusLaporDiri: String(r[69] || ''),
+      };
+    });
+  }
+
+  const rplScoreMap = {};
+  const nSheet = ss.getSheetByName(SHEETS.NILAI_RPL);
+  if (nSheet && nSheet.getLastRow() >= 2) {
+    const nRows = nSheet.getRange(2, 1, nSheet.getLastRow() - 1, 6).getValues();
+    nRows.forEach(function(r) {
+      const key = normalizeNoPeserta_(r[0]);
+      if (!key) return;
+      rplScoreMap[key] = {
+        scores: tryParseJsonSafe_(r[1]) || {},
+        rataRata: Number(r[2] || 0),
+        catatanAkhir: String(r[3] || ''),
+        assessedBy: String(r[4] || ''),
+        assessedAt: r[5] instanceof Date ? r[5].toISOString() : String(r[5] || ''),
+      };
+    });
+  }
+
+  const rplIndex = {};
+  const rSheet = ss.getSheetByName(SHEETS.RPL);
+  if (rSheet && rSheet.getLastRow() >= 2) {
+    const rRows = rSheet.getRange(2, 1, rSheet.getLastRow() - 1, 11).getValues();
+    rRows.forEach(function(r) {
+      const key = normalizeNoPeserta_(r[1]);
+      rplIndex[key] = {
+        filled: true,
+        pedagogik: String(r[3] || ''),
+        perangkat: String(r[4] || ''),
+        profesional: String(r[5] || ''),
+        administrasi: String(r[6] || ''),
+        inovasi: String(r[7] || ''),
+        revisiStatus: Number(r[COL_RPL_STATUS_REVISI] || 0),
+        verifStatus: String(r[9] || 'Menunggu Verifikasi'),
+        catatanVerifikator: String(r[10] || ''),
+        assessment: rplScoreMap[key] || null,
+      };
+    });
+  }
+
+  const ukinIndex = {};
+  const uSheet = ss.getSheetByName(SHEETS.PRA_UKIN);
+  if (uSheet && uSheet.getLastRow() >= 2) {
+    const uRows = uSheet.getRange(2, 1, uSheet.getLastRow() - 1, 11).getValues();
+    uRows.forEach(function(r) {
+      ukinIndex[normalizeNoPeserta_(r[0])] = {
+        linkVideo: String(r[3] || ''),
+        linkPerangkat: String(r[4] || ''),
+        verifVideo: String(r[5] || 'Belum Dinilai'),
+        verifPerangkat: String(r[6] || 'Belum Dinilai'),
+        catatanVideo: String(r[7] || ''),
+        catatanPerangkat: String(r[8] || ''),
+      };
+    });
+  }
+
+  const pRows = pSheet.getRange(2, 1, pSheet.getLastRow() - 1, Math.max(pSheet.getLastColumn(), 32)).getValues();
+  const list = [];
+  for (let i = 0; i < pRows.length; i++) {
+    const profile = mapPesertaRowToProfile_(pRows[i], tz);
+    if (session.role === 'wali_kelas' && session.kelasBinaan !== 'ALL' && profile.kelas !== session.kelasBinaan) {
+      continue;
+    }
+    if (session.role === 'verifikator') {
+      const matchPlot = profile.verifikatorUkin === session.userId || profile.verifikatorLinieritas === session.userId || profile.verifikatorRpl === session.userId;
+      const matchKelas = session.kelasBinaan === 'ALL' || (session.kelasBinaan && profile.kelas === session.kelasBinaan);
+      if (!matchPlot && !matchKelas) continue;
+    }
+    const norm = normalizeNoPeserta_(profile.noAkun);
+    list.push(Object.assign({}, profile, {
+      laporDiri: laporIndex[norm] || { filled: false, revisiStatus: 0 },
+      rpl: rplIndex[norm] || { filled: false, revisiStatus: 0 },
+      praUkin: ukinIndex[norm] || { linkVideo: '', linkPerangkat: '', verifVideo: 'Belum Dinilai', verifPerangkat: 'Belum Dinilai', catatanVideo: '', catatanPerangkat: '' },
+    }));
+  }
+
+  let staff = [];
+  if (session.role === 'admin') {
+    const sSheet = ss.getSheetByName(SHEETS.STAFF);
+    if (sSheet && sSheet.getLastRow() >= 2) {
+      staff = sSheet.getRange(2, 1, sSheet.getLastRow() - 1, Math.max(sSheet.getLastColumn(), 10)).getValues().map(function(r) {
+        const parsedPerms = r[9] ? tryParseJsonSafe_(r[9]) : null;
+        return {
+          staffId: String(r[0]),
+          username: String(r[1]),
+          nama: String(r[3]),
+          role: String(r[4]),
+          kelasBinaan: String(r[5]),
+          statusAkun: String(r[6] || 'Aktif'),
+          scopeBidang: String(r[8] || 'ALL'),
+          permissions: Array.isArray(parsedPerms) ? parsedPerms : [],
+        };
+      });
+    }
+  }
+
+  return {
+    ok: true,
+    data: {
+      peserta: list,
+      moduls: getModulConfigList_(),
+      settings: getSystemSettingsMap_(),
+      staff: staff,
+    },
+  };
+}
+
+function handleUpdatePesertaStatus_(session, payload) {
+  if (session.role !== 'admin') {
+    return { ok: false, message: 'Perubahan status keaktifan peserta hanya dapat dilakukan oleh Admin.' };
+  }
+  const noAkun = cleanNoPeserta_(payload.noAkun || '');
+  const newStatus = payload.statusAktif === 'Non-Aktif' ? 'Non-Aktif' : 'Aktif';
+  const catatan = String(payload.catatan || '').trim();
+  const buktiFile = payload.buktiFile;
+
+  if (!noAkun || !catatan || !buktiFile || !buktiFile.data) {
+    return { ok: false, message: 'Status, catatan wajib diisi, dan file bukti wajib diunggah.' };
+  }
+
+  const ss = getMasterSpreadsheet_();
+  const sheet = ss.getSheetByName(SHEETS.PESERTA);
+  const rowIdx = findUniqueNoPesertaRow_(sheet, noAkun);
+  if (rowIdx === -1) return { ok: false, message: 'Peserta tidak ditemukan.' };
+
+  const prevRow = sheet.getRange(rowIdx, 1, 1, 25).getValues()[0];
+  const prevProfile = mapPesertaRowToProfile_(prevRow, ss.getSpreadsheetTimeZone());
+  if (session.role === 'wali_kelas' && session.kelasBinaan !== 'ALL' && prevProfile.kelas !== session.kelasBinaan) {
+    return { ok: false, message: 'Peserta tidak berada di kelas binaan Anda.' };
+  }
+
+  const folder = getOrCreateSubfolder_('Bukti_Status_Peserta');
+  const ext = String(buktiFile.fileName || 'pdf').split('.').pop().toLowerCase();
+  const stamp = Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyyyMMddHHmmss');
+  const fileName = noAkun + '_STATUS_' + newStatus + '_' + stamp + '.' + ext;
+  const blob = Utilities.newBlob(Utilities.base64Decode(buktiFile.data), buktiFile.mimeType || 'application/pdf', fileName);
+  const created = folder.createFile(blob);
+  created.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  const buktiUrl = created.getUrl();
+
+  sheet.getRange(rowIdx, 21, 1, 5).setValues([[
+    newStatus, safeSheetText_(catatan), buktiUrl, new Date(), session.nama
+  ]]);
+
+  appendAuditLog_({
+    actorRole: session.role,
+    actorId: session.userId,
+    actorName: session.nama,
+    targetNoAkun: noAkun,
+    targetNama: prevProfile.nama,
+    targetSheet: SHEETS.PESERTA,
+    actionType: 'STATUS_CHANGE',
+    summary: 'Ubah status peserta: ' + prevProfile.statusAktif + ' -> ' + newStatus,
+    beforeData: { statusAktif: prevProfile.statusAktif, catatanStatus: prevProfile.catatanStatus },
+    afterData: { statusAktif: newStatus, catatanStatus: catatan, linkBuktiStatus: buktiUrl },
+    catatan: catatan,
+    buktiUrl: buktiUrl,
+  });
+
+  return { ok: true, data: { statusAktif: newStatus, linkBuktiStatus: buktiUrl } };
+}
+
+function handleUpsertPeserta_(session, payload) {
+  if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin yang dapat mengelola master peserta.' };
+  const noAkun = cleanNoPeserta_(payload.noAkun || '');
+  if (!noAkun || !payload.nama) return { ok: false, message: 'No Akun dan Nama wajib diisi.' };
+
+  const ss = getMasterSpreadsheet_();
+  const sheet = ss.getSheetByName(SHEETS.PESERTA);
+  const rowIdx = findUniqueNoPesertaRow_(sheet, noAkun);
+
+  if (rowIdx !== -1) {
+    const prev = sheet.getRange(rowIdx, 1, 1, 25).getValues()[0];
+    sheet.getRange(rowIdx, 3, 1, 2).setValues([[safeSheetText_(payload.nim || prev[2]), safeSheetText_(payload.nama)]]);
+    sheet.getRange(rowIdx, 7, 1, 2).setValues([[safeSheetText_(payload.instansi || prev[6]), safeSheetText_(payload.mapel || prev[7])]]);
+    sheet.getRange(rowIdx, 11, 1, 2).setValues([[safeSheetText_(payload.email || prev[10]), "'" + cleanNoPeserta_(payload.telp || prev[11])]]);
+    sheet.getRange(rowIdx, 20).setValue(safeSheetText_(payload.kelas || prev[19]));
+
+    appendAuditLog_({
+      actorRole: session.role, actorId: session.userId, actorName: session.nama,
+      targetNoAkun: noAkun, targetNama: payload.nama, targetSheet: SHEETS.PESERTA,
+      actionType: 'UPDATE', summary: 'Memperbarui data master peserta',
+      beforeData: { nama: prev[3], kelas: prev[19], instansi: prev[6] },
+      afterData: { nama: payload.nama, kelas: payload.kelas, instansi: payload.instansi },
+    });
+  } else {
+    const nextNo = Math.max(sheet.getLastRow(), 1);
+    const row = new Array(25).fill('');
+    row[0] = nextNo;
+    row[1] = "'" + noAkun;
+    row[2] = "'" + cleanNoPeserta_(payload.nim || noAkun);
+    row[3] = safeSheetText_(payload.nama);
+    row[5] = payload.jk || 'Laki-laki';
+    row[6] = safeSheetText_(payload.instansi || '-');
+    row[7] = safeSheetText_(payload.mapel || '-');
+    row[10] = safeSheetText_(payload.email || '-');
+    row[11] = "'" + cleanNoPeserta_(payload.telp || '-');
+    row[13] = "'" + cleanNoPeserta_(payload.nik || noAkun);
+    row[17] = safeSheetText_(payload.tempatLahir || '-');
+    row[18] = payload.tanggalLahir || '';
+    row[19] = safeSheetText_(payload.kelas || 'PAI-A');
+    row[20] = 'Aktif';
+    sheet.appendRow(row);
+
+    appendAuditLog_({
+      actorRole: session.role, actorId: session.userId, actorName: session.nama,
+      targetNoAkun: noAkun, targetNama: payload.nama, targetSheet: SHEETS.PESERTA,
+      actionType: 'CREATE', summary: 'Menambahkan peserta baru ke master',
+      afterData: { noAkun: noAkun, nama: payload.nama, kelas: row[19] },
+    });
+  }
+  return { ok: true };
+}
+
+function handleUpsertModulConfig_(session, payload) {
+  if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin yang dapat mengubah konfigurasi modul.' };
+  const key = String(payload.moduleKey || '').trim().toLowerCase().replace(/[^a-z0-9-_]/g, '-');
+  if (!key || !payload.namaMenu) return { ok: false, message: 'Key dan Nama Menu wajib diisi.' };
+
+  const ss = getMasterSpreadsheet_();
+  const sheet = ensureSheet_(ss, SHEETS.MODUL_CONFIG, [
+    'Module_Key', 'Nama_Menu', 'Icon_Name', 'Status_Layanan', 'Visibilitas',
+    'Tipe', 'Target_Route_Or_URL', 'Pesan_Tutup', 'Urutan', 'Updated_At', 'Countdown_Target'
+  ]);
+  const rows = sheet.getDataRange().getValues();
+  let targetRow = -1;
+  let before = null;
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][0]).trim() === key) {
+      targetRow = i + 1;
+      before = { statusLayanan: rows[i][3], visibilitas: rows[i][4], namaMenu: rows[i][1] };
+      break;
+    }
+  }
+
+  const values = [
+    key,
+    safeSheetText_(payload.namaMenu),
+    payload.iconName || 'Link2',
+    payload.statusLayanan === 'Tutup' ? 'Tutup' : 'Buka',
+    payload.visibilitas === 'Sembunyikan' ? 'Sembunyikan' : 'Muncul',
+    payload.tipe || 'inline',
+    payload.targetUrl || '',
+    safeSheetText_(payload.pesanTutup || 'Layanan sedang ditutup.'),
+    Number(payload.urutan || 99),
+    new Date(),
+    safeSheetText_(payload.countdownTarget || ''),
+  ];
+
+  if (targetRow !== -1) {
+    sheet.getRange(targetRow, 1, 1, values.length).setValues([values]);
+  } else {
+    sheet.appendRow(values);
+  }
+
+  appendAuditLog_({
+    actorRole: session.role, actorId: session.userId, actorName: session.nama,
+    targetSheet: SHEETS.MODUL_CONFIG,
+    actionType: 'CONFIG_CHANGE',
+    summary: (targetRow === -1 ? 'Menambah modul baru: ' : 'Mengubah modul: ') + payload.namaMenu,
+    beforeData: before,
+    afterData: { moduleKey: key, statusLayanan: values[3], visibilitas: values[4] },
+  });
+
+  return { ok: true, data: getModulConfigList_() };
+}
+
+function handleDeleteModulConfig_(session, payload) {
+  if (session.role !== 'admin') return { ok: false, message: 'Akses ditolak.' };
+  const key = String(payload.moduleKey || '').trim();
+  if (['dashboard', 'lapor-diri', 'rpl', 'pra-ukin'].indexOf(key) !== -1) {
+    return { ok: false, message: 'Modul inti tidak dapat dihapus (gunakan Sembunyikan / Tutup).' };
+  }
+  const ss = getMasterSpreadsheet_();
+  const sheet = ss.getSheetByName(SHEETS.MODUL_CONFIG);
+  const rows = sheet.getDataRange().getValues();
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][0]).trim() === key) {
+      sheet.deleteRow(i + 1);
+      appendAuditLog_({
+        actorRole: session.role, actorId: session.userId, actorName: session.nama,
+        targetSheet: SHEETS.MODUL_CONFIG, actionType: 'DELETE',
+        summary: 'Menghapus menu tambahan: ' + key,
+      });
+      break;
+    }
+  }
+  return { ok: true, data: getModulConfigList_() };
+}
+
+function handleUpsertStaff_(session, payload) {
+  if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+  const ss = getMasterSpreadsheet_();
+  const sheet = ss.getSheetByName(SHEETS.STAFF);
+  const rows = sheet.getDataRange().getValues();
+  const username = String(payload.username || '').trim();
+  if (!username || !payload.nama) return { ok: false, message: 'Username dan nama wajib diisi.' };
+
+  let targetRow = -1;
+  if (payload.staffId) {
+    for (let i = 1; i < rows.length; i++) {
+      if (String(rows[i][0]) === String(payload.staffId)) {
+        targetRow = i + 1;
+        break;
+      }
+    }
+  }
+  if (targetRow === -1) {
+    for (let i = 1; i < rows.length; i++) {
+      if (String(rows[i][1]).trim().toLowerCase() === username.toLowerCase()) {
+        targetRow = i + 1;
+        break;
+      }
+    }
+  }
+  for (let i = 1; i < rows.length; i++) {
+    if ((i + 1) !== targetRow && String(rows[i][1]).trim().toLowerCase() === username.toLowerCase()) {
+      return { ok: false, message: 'Username "' + username + '" sudah dipakai oleh akun lain.' };
+    }
+  }
+
+  const roleVal = String(payload.role || 'wali_kelas').trim().toLowerCase();
+  if (targetRow !== -1 && String(rows[targetRow - 1][0]) === session.userId) {
+    if (roleVal !== 'admin' || payload.statusAkun === 'Non-Aktif') {
+      return { ok: false, message: 'Tidak dapat menonaktifkan atau mengubah peran akun Admin yang sedang aktif.' };
+    }
+  }
+  const scopeVal = safeSheetText_(payload.scopeBidang || 'ALL');
+  const permsJson = JSON.stringify(Array.isArray(payload.permissions) ? payload.permissions : []);
+
+  if (targetRow !== -1) {
+    const passHash = payload.password ? hashPassword_(payload.password) : rows[targetRow - 1][2];
+    sheet.getRange(targetRow, 2, 1, 9).setValues([[
+      username, passHash, safeSheetText_(payload.nama), roleVal,
+      safeSheetText_(payload.kelasBinaan || ''), payload.statusAkun || 'Aktif',
+      rows[targetRow - 1][7] || new Date(), scopeVal, permsJson
+    ]]);
+  } else {
+    const prefix = roleVal === 'admin' ? 'ADM-' : roleVal === 'verifikator' ? 'VER-' : 'WL-';
+    const id = prefix + Math.floor(Math.random() * 900 + 100);
+    sheet.appendRow([
+      id, username, hashPassword_(payload.password || '123456'),
+      safeSheetText_(payload.nama), roleVal,
+      safeSheetText_(payload.kelasBinaan || ''), payload.statusAkun || 'Aktif', new Date(),
+      scopeVal, permsJson
+    ]);
+  }
+
+  appendAuditLog_({
+    actorRole: session.role, actorId: session.userId, actorName: session.nama,
+    targetSheet: SHEETS.STAFF, actionType: 'STAFF_UPDATE',
+    summary: 'Memperbarui akun staf/admin: ' + payload.nama + ' (' + username + ' / ' + roleVal + ')',
+  });
+
+  return { ok: true };
+}
+
+function saveSettingImageIfOversized_(key, val) {
+  const s = String(val || '');
+  if (s.indexOf('data:image/') !== 0 || s.length <= 40000) return val;
+  const m = s.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,([\s\S]+)$/);
+  if (!m) return val;
+  const mime = m[1];
+  const ext = mime.indexOf('png') !== -1 ? 'png' : mime.indexOf('webp') !== -1 ? 'webp' : 'jpg';
+  const folder = getOrCreateSubfolder_('Portal_Assets');
+  const fileName = 'setting_' + String(key || 'asset').replace(/[^a-zA-Z0-9_-]/g, '') + '.' + ext;
+  const old = folder.getFilesByName(fileName);
+  while (old.hasNext()) old.next().setTrashed(true);
+  const blob = Utilities.newBlob(Utilities.base64Decode(m[2]), mime, fileName);
+  const created = folder.createFile(blob);
+  created.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  return 'https://lh3.googleusercontent.com/d/' + created.getId();
+}
+
+function handleUpdateSystemSettings_(session, payload) {
+  if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+  const ss = getMasterSpreadsheet_();
+  const sheet = ss.getSheetByName(SHEETS.SETTINGS);
+  const rows = sheet.getDataRange().getValues();
+  const entries = payload.settings || {};
+  const savedSummary = {};
+
+  Object.keys(entries).forEach(function(k) {
+    const cleanVal = saveSettingImageIfOversized_(k, entries[k]);
+    savedSummary[k] = cleanVal;
+    let found = -1;
+    for (let i = 1; i < rows.length; i++) {
+      if (String(rows[i][0]).trim() === k) { found = i + 1; break; }
+    }
+    if (found !== -1) {
+      sheet.getRange(found, 2, 1, 4).setValues([[safeSheetText_(cleanVal), rows[found - 1][2], new Date(), session.nama]]);
+    } else {
+      sheet.appendRow([k, safeSheetText_(cleanVal), '', new Date(), session.nama]);
+    }
+  });
+
+  appendAuditLog_({
+    actorRole: session.role, actorId: session.userId, actorName: session.nama,
+    targetSheet: SHEETS.SETTINGS, actionType: 'CONFIG_CHANGE',
+    summary: 'Memperbarui System Settings global',
+    afterData: savedSummary,
+  });
+
+  return { ok: true, data: getSystemSettingsMap_() };
+}
+
+function handleResetRevisi_(session, payload) {
+  if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+  const noAkun = cleanNoPeserta_(payload.noAkun || '');
+  const modul = payload.modul === 'rpl' ? 'rpl' : 'lapor-diri';
+  const catatan = String(payload.catatan || 'Reset kuota revisi oleh Admin').trim();
+
+  const ss = getMasterSpreadsheet_();
+  const sheetName = modul === 'rpl' ? SHEETS.RPL : SHEETS.LAPOR_DIRI;
+  const colIdx = modul === 'rpl' ? COL_RPL_STATUS_REVISI + 1 : COL_LAPOR_STATUS_REVISI + 1;
+  const sheet = ss.getSheetByName(sheetName);
+  if (!sheet) return { ok: false, message: 'Sheet belum ada.' };
+
+  const rowIdx = findUniqueNoPesertaRow_(sheet, noAkun);
+  if (rowIdx === -1) return { ok: false, message: 'Peserta belum memiliki data pada modul ini.' };
+
+  const beforeVal = sheet.getRange(rowIdx, colIdx).getValue();
+  sheet.getRange(rowIdx, colIdx).setValue(0);
+
+  appendAuditLog_({
+    actorRole: session.role, actorId: session.userId, actorName: session.nama,
+    targetNoAkun: noAkun, targetSheet: sheetName, actionType: 'RESET_REVISI',
+    summary: 'Reset kuota revisi ' + modul + ' menjadi 0',
+    beforeData: { revisiStatus: beforeVal },
+    afterData: { revisiStatus: 0 },
+    catatan: catatan,
+  });
+
+  return { ok: true };
+}
+
+function handlePlotVerifikator_(session, payload) {
+  if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+  const noAkun = cleanNoPeserta_(payload.noAkun || '');
+  const type = payload.type === 'ukin' ? 'ukin' : payload.type === 'rpl' ? 'rpl' : 'linieritas';
+  const staffId = String(payload.staffId || '').trim();
+  const ss = getMasterSpreadsheet_();
+  const pSheet = ss.getSheetByName(SHEETS.PESERTA);
+  const rowIdx = findUniqueNoPesertaRow_(pSheet, noAkun);
+  if (rowIdx === -1) return { ok: false, message: 'Peserta tidak ditemukan.' };
+  const col = type === 'ukin' ? 31 : type === 'rpl' ? 32 : 30;
+  pSheet.getRange(rowIdx, col).setValue(safeSheetText_(staffId));
+  appendAuditLog_({
+    actorRole: session.role, actorId: session.userId, actorName: session.nama,
+    targetNoAkun: noAkun, targetSheet: SHEETS.PESERTA, actionType: 'PLOTTING_VERIFIKATOR',
+    summary: 'Plotting ' + type + ' -> ' + (staffId || 'Auto'),
+    afterData: { type: type, staffId: staffId },
+  });
+  return { ok: true };
+}
+
+function handleVerifyRpl_(session, payload) {
+  if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+  const noAkun = cleanNoPeserta_(payload.noAkun || '');
+  const ss = getMasterSpreadsheet_();
+  const rSheet = ss.getSheetByName(SHEETS.RPL);
+  const rowIdx = findUniqueNoPesertaRow_(rSheet, noAkun);
+  if (rowIdx === -1) return { ok: false, message: 'Peserta belum mengisi RPL.' };
+  rSheet.getRange(rowIdx, 10, 1, 2).setValues([[
+    safeSheetText_(payload.verifStatus || 'Menunggu Verifikasi'),
+    safeSheetText_(payload.catatanVerifikator || '')
+  ]]);
+  appendAuditLog_({
+    actorRole: session.role, actorId: session.userId, actorName: session.nama,
+    targetNoAkun: noAkun, targetSheet: SHEETS.RPL, actionType: 'VERIFIKASI',
+    summary: 'Verifikasi RPL: ' + (payload.verifStatus || ''),
+    catatan: payload.catatanVerifikator || '',
+  });
+  return { ok: true };
+}
+
+function handleExportBackup_(session) {
+  if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+  const ss = getMasterSpreadsheet_();
+  const readSheet = function(name) {
+    const sh = ss.getSheetByName(name);
+    if (!sh || sh.getLastRow() < 1) return [];
+    return sh.getDataRange().getValues();
+  };
+  const sheetsSnapshot = {
+    pesertaRaw: readSheet(SHEETS.PESERTA),
+    staffRaw: readSheet(SHEETS.STAFF),
+    modulRaw: readSheet(SHEETS.MODUL_CONFIG),
+    settingsRaw: readSheet(SHEETS.SETTINGS),
+    laporDiriRaw: readSheet(SHEETS.LAPOR_DIRI),
+    rplRaw: readSheet(SHEETS.RPL),
+    nilaiRplRaw: readSheet(SHEETS.NILAI_RPL),
+    praUkinRaw: readSheet(SHEETS.PRA_UKIN),
+    verifikasiRaw: readSheet(SHEETS.VERIFIKASI_LAPOR_DIRI),
+    logUpdateRaw: readSheet(SHEETS.LOG_UPDATE),
+  };
+  const mon = handleGetMonitoring_(session, {});
+  const list = mon.ok ? mon.data.peserta : [];
+  const laporMap = {};
+  const rplMap = {};
+  const praMap = {};
+  list.forEach(function(p) {
+    if (p.laporDiri && p.laporDiri.filled) laporMap[p.noAkun] = p.laporDiri;
+    if (p.rpl && p.rpl.filled) rplMap[p.noAkun] = p.rpl;
+    if (p.praUkin && (p.praUkin.linkVideo || p.praUkin.linkPerangkat)) praMap[p.noAkun] = p.praUkin;
+  });
+  return {
+    ok: true,
+    data: {
+      counts: {
+        peserta: list.length,
+        laporDiri: Object.keys(laporMap).length,
+        verifikasi: Math.max(0, sheetsSnapshot.verifikasiRaw.length - 1),
+        rpl: Object.keys(rplMap).length,
+        praUkin: Object.keys(praMap).length,
+        staff: mon.ok ? mon.data.staff.length : 0,
+        logUpdate: Math.max(0, sheetsSnapshot.logUpdateRaw.length - 1),
+      },
+      snapshot: {
+        peserta: list,
+        laporDiri: laporMap,
+        rpl: rplMap,
+        praUkin: praMap,
+        staff: mon.ok ? mon.data.staff : [],
+        sheetsSnapshot: sheetsSnapshot,
+      },
+    },
+  };
+}
+
+function handleRestoreDatabase_(session, payload) {
+  if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+  const snap = payload && payload.snapshot ? payload.snapshot : null;
+  if (!snap || !snap.sheetsSnapshot) {
+    return { ok: false, message: 'File backup tidak berisi snapshot worksheet GAS.' };
+  }
+  const ss = getMasterSpreadsheet_();
+  const mapping = [
+    [SHEETS.PESERTA, snap.sheetsSnapshot.pesertaRaw],
+    [SHEETS.LAPOR_DIRI, snap.sheetsSnapshot.laporDiriRaw],
+    [SHEETS.RPL, snap.sheetsSnapshot.rplRaw],
+    [SHEETS.NILAI_RPL, snap.sheetsSnapshot.nilaiRplRaw],
+    [SHEETS.PRA_UKIN, snap.sheetsSnapshot.praUkinRaw],
+    [SHEETS.VERIFIKASI_LAPOR_DIRI, snap.sheetsSnapshot.verifikasiRaw],
+    [SHEETS.MODUL_CONFIG, snap.sheetsSnapshot.modulRaw],
+    [SHEETS.SETTINGS, snap.sheetsSnapshot.settingsRaw],
+  ];
+  mapping.forEach(function(pair) {
+    const sh = ss.getSheetByName(pair[0]);
+    const data = pair[1];
+    if (sh && Array.isArray(data) && data.length > 0 && Array.isArray(data[0]) && data[0].length > 0) {
+      sh.clearContents();
+      sh.getRange(1, 1, data.length, data[0].length).setValues(data);
+    }
+  });
+  appendAuditLog_({
+    actorRole: session.role, actorId: session.userId, actorName: session.nama,
+    targetSheet: 'System_Backup', actionType: 'RESTORE_DB',
+    summary: 'Restore worksheet master dari file backup JSON',
+  });
+  return { ok: true };
+}
+
+function handleResetDatabase_(session, payload) {
+  if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+  if (!payload || !payload.backupFileName) {
+    return { ok: false, message: 'Wajib mengunduh file backup sebelum menjalankan reset.' };
+  }
+  const ss = getMasterSpreadsheet_();
+  const clearRowsOnly = function(sheetName) {
+    const sh = ss.getSheetByName(sheetName);
+    if (sh && sh.getLastRow() > 1) {
+      sh.getRange(2, 1, sh.getLastRow() - 1, sh.getLastColumn()).clearContent();
+    }
+  };
+  const scope = String(payload.scope || '');
+  if (scope === 'lapor-diri') {
+    clearRowsOnly(SHEETS.LAPOR_DIRI);
+    clearRowsOnly(SHEETS.VERIFIKASI_LAPOR_DIRI);
+  } else if (scope === 'rpl') {
+    clearRowsOnly(SHEETS.RPL);
+    clearRowsOnly(SHEETS.NILAI_RPL);
+  } else if (scope === 'pra-ukin') {
+    clearRowsOnly(SHEETS.PRA_UKIN);
+  } else if (scope === 'peserta' || scope === 'all') {
+    clearRowsOnly(SHEETS.PESERTA);
+    clearRowsOnly(SHEETS.LAPOR_DIRI);
+    clearRowsOnly(SHEETS.VERIFIKASI_LAPOR_DIRI);
+    clearRowsOnly(SHEETS.RPL);
+    clearRowsOnly(SHEETS.NILAI_RPL);
+    clearRowsOnly(SHEETS.PRA_UKIN);
+  } else {
+    return { ok: false, message: 'Scope reset tidak dikenal.' };
+  }
+  appendAuditLog_({
+    actorRole: session.role, actorId: session.userId, actorName: session.nama,
+    targetSheet: 'System_Backup', actionType: 'RESET_DB',
+    summary: 'Reset database [' + scope + '] dengan backup: ' + payload.backupFileName,
+  });
+  return { ok: true };
+}

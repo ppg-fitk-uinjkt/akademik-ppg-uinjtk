@@ -1,0 +1,4 @@
+# Salin ke .dev.vars untuk pengujian lokal dengan `npx wrangler dev`
+# Di production, set via: `npx wrangler secret put GAS_WEBAPP_URL` dan `npx wrangler secret put GAS_API_SECRET`
+GAS_WEBAPP_URL="https://script.google.com/macros/s/REPLACE_WITH_YOUR_DEPLOYED_GAS_ID/exec"
+GAS_API_SECRET="GANTI_DENGAN_SECRET_ACAK_MIN_32_KARAKTER"
