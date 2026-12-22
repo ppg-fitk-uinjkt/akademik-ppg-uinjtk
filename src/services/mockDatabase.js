@@ -1456,6 +1456,31 @@ export async function mockCall(action, payload = {}, token = '') {
         if (merged.dom_kab_nama) p.kabupaten = merged.dom_kab_nama;
         if (merged.sat_prov_nama) p.provinsiTugas = merged.sat_prov_nama;
         if (merged.sat_kab_nama) p.kabupatenTugas = merged.sat_kab_nama;
+      } else {
+        db.peserta.push({
+          noAkun,
+          nik: noAkun,
+          nim: '-',
+          nama: merged.namaLengkap || `Peserta ${noAkun}`,
+          jk: 'Laki-laki',
+          instansi: merged.satker_nama || '-',
+          mapel: 'Pendidikan Agama Islam',
+          email: merged.emailPribadi || '',
+          telp: merged.whatsapp || '',
+          tempatLahir: String(merged.tempatlahir || '').toUpperCase(),
+          ttl: `${String(merged.tempatlahir || '-').toUpperCase()}, ${merged.tanggallahir || '-'}`,
+          kelas: '',
+          statusAktif: 'Aktif',
+          catatanStatus: 'Auto-registrasi dari Import Lapor Diri',
+          linkBuktiStatus: '',
+          statusUpdatedAt: new Date().toISOString(),
+          statusUpdatedBy: session.nama,
+          namaIjazah: String(merged.namaIjazahS1 || '').toUpperCase(),
+          provinsi: merged.dom_prov_nama || '',
+          kabupaten: merged.dom_kab_nama || '',
+          provinsiTugas: merged.sat_prov_nama || '',
+          kabupatenTugas: merged.sat_kab_nama || '',
+        });
       }
     });
     appendLog(db, {

@@ -482,6 +482,35 @@ function handleImportLaporDiriBatch_(session, payload) {
           if (rowData[16] && rowData[16] !== "'") pSheet.getRange(pIdx, 12).setValue(rowData[16]);
           if (rowData[4]) pSheet.getRange(pIdx, 18).setValue(rowData[4]);
           if (rowData[5]) pSheet.getRange(pIdx, 19).setValue(rowData[5]);
+        } else {
+          const nextNo = Math.max(pSheet.getLastRow(), 1);
+          pSheet.appendRow([
+            nextNo,
+            "'" + noAkun,
+            '-',
+            rowData[2] || ('Peserta ' + noAkun),
+            'PPG Daljab 2026',
+            'Laki-laki',
+            rowData[31] || '-',
+            'Pendidikan Agama Islam',
+            rowData[3] || '',
+            rowData[15] || '',
+            rowData[13] || '',
+            rowData[16] && rowData[16] !== "'" ? rowData[16] : '',
+            rowData[6] && rowData[6] !== "'" ? rowData[6] : '',
+            "'" + noAkun,
+            rowData[11] || '',
+            rowData[10] || '',
+            '',
+            rowData[4] || '',
+            rowData[5] || '',
+            '',
+            'Aktif',
+            'Auto-registrasi dari Import Lapor Diri',
+            '',
+            new Date(),
+            session.nama,
+          ]);
         }
       }
     });

@@ -53,6 +53,25 @@ function getPesertaAkunSetByKelas_(kelasBinaan) {
   return set;
 }
 
+function getStaffListForSession_(ss, session) {
+  if (!session || session.role !== 'admin') return [];
+  const sSheet = ss.getSheetByName(SHEETS.STAFF);
+  if (!sSheet || sSheet.getLastRow() < 2) return [];
+  return sSheet.getRange(2, 1, sSheet.getLastRow() - 1, Math.max(sSheet.getLastColumn(), 10)).getValues().map(function(r) {
+    const parsedPerms = r[9] ? tryParseJsonSafe_(r[9]) : null;
+    return {
+      staffId: String(r[0]),
+      username: String(r[1]),
+      nama: String(r[3]),
+      role: String(r[4]),
+      kelasBinaan: String(r[5]),
+      statusAkun: String(r[6] || 'Aktif'),
+      scopeBidang: String(r[8] || 'ALL'),
+      permissions: Array.isArray(parsedPerms) ? parsedPerms : [],
+    };
+  });
+}
+
 function handleGetMonitoring_(session) {
   if (session.role !== 'admin' && session.role !== 'wali_kelas' && !hasPermission_(session, 'lihat_monitoring')) {
     return { ok: false, message: 'Akses ditolak.' };
@@ -60,9 +79,6 @@ function handleGetMonitoring_(session) {
   const ss = getMasterSpreadsheet_();
   const tz = ss.getSpreadsheetTimeZone();
   const pSheet = ss.getSheetByName(SHEETS.PESERTA);
-  if (!pSheet || pSheet.getLastRow() < 2) {
-    return { ok: true, data: { peserta: [], moduls: getModulConfigList_(), settings: getSystemSettingsMap_(), staff: [] } };
-  }
 
   const laporIndex = {};
   const lSheet = ss.getSheetByName(SHEETS.LAPOR_DIRI);
@@ -200,45 +216,66 @@ function handleGetMonitoring_(session) {
     });
   }
 
-  const pRows = pSheet.getRange(2, 1, pSheet.getLastRow() - 1, Math.max(pSheet.getLastColumn(), 32)).getValues();
   const list = [];
-  for (let i = 0; i < pRows.length; i++) {
-    const profile = mapPesertaRowToProfile_(pRows[i], tz);
-    if (session.role === 'wali_kelas' && session.kelasBinaan !== 'ALL' && profile.kelas !== session.kelasBinaan) {
-      continue;
+  const seenAkun = {};
+  if (pSheet && pSheet.getLastRow() >= 2) {
+    const pRows = pSheet.getRange(2, 1, pSheet.getLastRow() - 1, Math.max(pSheet.getLastColumn(), 32)).getValues();
+    for (let i = 0; i < pRows.length; i++) {
+      const profile = mapPesertaRowToProfile_(pRows[i], tz);
+      if (!profile.noAkun) continue;
+      if (session.role === 'wali_kelas' && session.kelasBinaan !== 'ALL' && profile.kelas !== session.kelasBinaan) {
+        continue;
+      }
+      if (session.role === 'verifikator') {
+        const matchPlot = profile.verifikatorUkin === session.userId || profile.verifikatorLinieritas === session.userId || profile.verifikatorRpl === session.userId;
+        const matchKelas = session.kelasBinaan === 'ALL' || (session.kelasBinaan && profile.kelas === session.kelasBinaan);
+        if (!matchPlot && !matchKelas) continue;
+      }
+      const norm = normalizeNoPeserta_(profile.noAkun);
+      seenAkun[norm] = true;
+      list.push(Object.assign({}, profile, {
+        laporDiri: laporIndex[norm] || { filled: false, revisiStatus: 0 },
+        rpl: rplIndex[norm] || { filled: false, revisiStatus: 0 },
+        praUkin: ukinIndex[norm] || { linkVideo: '', linkPerangkat: '', verifVideo: 'Belum Dinilai', verifPerangkat: 'Belum Dinilai', catatanVideo: '', catatanPerangkat: '' },
+      }));
     }
-    if (session.role === 'verifikator') {
-      const matchPlot = profile.verifikatorUkin === session.userId || profile.verifikatorLinieritas === session.userId || profile.verifikatorRpl === session.userId;
-      const matchKelas = session.kelasBinaan === 'ALL' || (session.kelasBinaan && profile.kelas === session.kelasBinaan);
-      if (!matchPlot && !matchKelas) continue;
-    }
-    const norm = normalizeNoPeserta_(profile.noAkun);
-    list.push(Object.assign({}, profile, {
-      laporDiri: laporIndex[norm] || { filled: false, revisiStatus: 0 },
-      rpl: rplIndex[norm] || { filled: false, revisiStatus: 0 },
-      praUkin: ukinIndex[norm] || { linkVideo: '', linkPerangkat: '', verifVideo: 'Belum Dinilai', verifPerangkat: 'Belum Dinilai', catatanVideo: '', catatanPerangkat: '' },
-    }));
   }
 
-  let staff = [];
+  // Jika ada data Lapor Diri / RPL / Pra UKIN yang masuk sebelum master Data_Peserta diisi, tetap tampilkan untuk Admin
   if (session.role === 'admin') {
-    const sSheet = ss.getSheetByName(SHEETS.STAFF);
-    if (sSheet && sSheet.getLastRow() >= 2) {
-      staff = sSheet.getRange(2, 1, sSheet.getLastRow() - 1, Math.max(sSheet.getLastColumn(), 10)).getValues().map(function(r) {
-        const parsedPerms = r[9] ? tryParseJsonSafe_(r[9]) : null;
-        return {
-          staffId: String(r[0]),
-          username: String(r[1]),
-          nama: String(r[3]),
-          role: String(r[4]),
-          kelasBinaan: String(r[5]),
-          statusAkun: String(r[6] || 'Aktif'),
-          scopeBidang: String(r[8] || 'ALL'),
-          permissions: Array.isArray(parsedPerms) ? parsedPerms : [],
-        };
+    const orphanKeys = Object.keys(laporIndex).concat(Object.keys(rplIndex)).concat(Object.keys(ukinIndex));
+    orphanKeys.forEach(function(norm) {
+      if (!norm || seenAkun[norm]) return;
+      seenAkun[norm] = true;
+      const ld = laporIndex[norm];
+      list.push({
+        noAkun: norm,
+        nim: '-',
+        nama: (ld && ld.namaLengkap) ? ld.namaLengkap : ('Peserta ' + norm),
+        jk: '-',
+        instansi: (ld && ld.satker_nama) ? ld.satker_nama : '-',
+        mapel: 'Pendidikan Agama Islam',
+        email: (ld && ld.emailPribadi) ? ld.emailPribadi : '-',
+        telp: (ld && ld.whatsapp) ? ld.whatsapp : '-',
+        tempatLahir: (ld && ld.tempatlahir) ? ld.tempatlahir : '',
+        ttl: (ld && ld.tempatlahir) ? (ld.tempatlahir + ', ' + (ld.tanggallahir || '-')) : '-',
+        kelas: 'Belum Diplot',
+        statusAktif: 'Aktif',
+        catatanStatus: '',
+        linkBuktiStatus: '',
+        statusUpdatedAt: '',
+        statusUpdatedBy: '',
+        verifikatorLinieritas: '',
+        verifikatorUkin: '',
+        verifikatorRpl: '',
+        laporDiri: ld || { filled: false, revisiStatus: 0 },
+        rpl: rplIndex[norm] || { filled: false, revisiStatus: 0 },
+        praUkin: ukinIndex[norm] || { linkVideo: '', linkPerangkat: '', verifVideo: 'Belum Dinilai', verifPerangkat: 'Belum Dinilai', catatanVideo: '', catatanPerangkat: '' },
       });
-    }
+    });
   }
+
+  const staff = getStaffListForSession_(ss, session);
 
   return {
     ok: true,
