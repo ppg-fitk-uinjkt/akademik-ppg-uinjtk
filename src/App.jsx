@@ -85,7 +85,12 @@ function PortalRouter() {
       if (route === '/admin/peserta') return <PesertaManagementPage onNavigate={setRoute} />;
       if (route === '/admin/progres-lapor-diri') return <MonitoringProgresLaporDiriPage />;
       if (route === '/admin/analisis-mahasiswa') return <AnalisisMahasiswaPage />;
-      if (route === '/admin/lapor-diri') return <AdminLaporDiriPage onNavigate={setRoute} />;
+      if (route === '/admin/lapor-diri/monitoring' || route === '/admin/lapor-diri') {
+        return <AdminLaporDiriPage viewMode="monitoring" onNavigate={setRoute} />;
+      }
+      if (route === '/admin/lapor-diri/pengaturan') {
+        return <AdminLaporDiriPage viewMode="pengaturan" onNavigate={setRoute} />;
+      }
       if (route === '/admin/rpl/monitoring' || route === '/admin/rpl') {
         return <AdminRplPage viewMode="monitoring" />;
       }

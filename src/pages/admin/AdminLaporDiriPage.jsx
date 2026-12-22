@@ -1,14 +1,32 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, Clock, Download, Eye, FileCheck2, FileSpreadsheet, FileText, RotateCcw, Search, Users } from 'lucide-react';
+import {
+  CheckCircle2,
+  Clock,
+  Download,
+  ExternalLink,
+  Eye,
+  FileCheck2,
+  FileSpreadsheet,
+  FileText,
+  Link2,
+  RotateCcw,
+  Save,
+  Search,
+  Sliders,
+  UserX,
+  Users,
+} from 'lucide-react';
 import { callApi } from '../../services/apiClient';
 import { useMonitoringData } from '../../services/monitoringStore';
 import { useAuth } from '../../context/AuthContext';
+import { useConfig } from '../../context/ConfigContext';
 import { useToast } from '../../context/ToastContext';
 import { downloadLaporDiriExportCsv } from '../../utils/excelTemplateUtils';
 import Card from '../../components/ui/Card';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
 import Modal from '../../components/ui/Modal';
+import StatusBanner from '../../components/ui/StatusBanner';
 import PaginationBar from '../../components/ui/PaginationBar';
 import PageTransition from '../../components/ui/PageTransition';
 import { FormField, Input, Select } from '../../components/ui/Input';
@@ -16,35 +34,70 @@ import DrivePreviewModal from '../../components/shared/DrivePreviewModal';
 import MasterAndPlottingModal from '../../components/shared/MasterAndPlottingModal';
 import LaporDiriSummary from '../modules/lapor-diri/LaporDiriSummary';
 
-export default function AdminLaporDiriPage({ onNavigate }) {
+export default function AdminLaporDiriPage({ onNavigate, viewMode = 'monitoring' }) {
   const { enterBypassPreview } = useAuth();
+  const { bootstrap, updateSettingsLocal } = useConfig();
   const { showToast } = useToast();
+
+  const [tab, setTab] = useState(viewMode); // 'monitoring' | 'pengaturan'
+  useEffect(() => {
+    setTab(viewMode);
+  }, [viewMode]);
 
   const { peserta, loading, forceRefresh: loadData } = useMonitoringData();
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [page, setPage] = useState(1);
   const pageSize = 25;
-  const [preview, setPreview] = useState({ open: false, url: '', title: '' });
+  const [preview, setPreview] = useState({ open: false, url: '', title: '', mode: 'auto' });
   const [importOpen, setImportOpen] = useState(false);
   const [summaryTarget, setSummaryTarget] = useState(null);
   const [resetTarget, setResetTarget] = useState(null);
   const [resetCatatan, setResetCatatan] = useState('');
   const [saving, setSaving] = useState(false);
 
+  // Pengaturan Lapor Diri state
+  const [linkSettings, setLinkSettings] = useState({
+    templatePakta: '',
+    contohFoto: '',
+  });
+  const [savingSettings, setSavingSettings] = useState(false);
+
+  useEffect(() => {
+    if (bootstrap.settings) {
+      setLinkSettings({
+        templatePakta: bootstrap.settings.templatePakta || '',
+        contohFoto: bootstrap.settings.contohFoto || '',
+      });
+    }
+  }, [bootstrap.settings]);
+
+  const activePeserta = useMemo(
+    () => peserta.filter((p) => p.statusAktif !== 'Non-Aktif'),
+    [peserta]
+  );
+
   const stats = useMemo(() => {
-    const total = peserta.length;
-    const filled = peserta.filter((p) => p.laporDiri?.filled).length;
-    const maxed = peserta.filter((p) => (p.laporDiri?.revisiStatus || 0) >= 3).length;
-    return { total, filled, empty: total - filled, maxed };
-  }, [peserta]);
+    const totalAll = peserta.length;
+    const totalAktif = activePeserta.length;
+    const nonAktif = totalAll - totalAktif;
+    const filled = activePeserta.filter((p) => p.laporDiri?.filled).length;
+    const maxed = activePeserta.filter((p) => (p.laporDiri?.revisiStatus || 0) >= 3).length;
+    return { totalAll, totalAktif, nonAktif, filled, empty: totalAktif - filled, maxed };
+  }, [peserta, activePeserta]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return peserta.filter((p) => {
-      if (statusFilter === 'filled' && !p.laporDiri?.filled) return false;
-      if (statusFilter === 'empty' && p.laporDiri?.filled) return false;
-      if (statusFilter === 'maxed' && (p.laporDiri?.revisiStatus || 0) < 3) return false;
+      const isNonAktif = p.statusAktif === 'Non-Aktif';
+      if (statusFilter === 'non-aktif') {
+        if (!isNonAktif) return false;
+      } else {
+        if (isNonAktif) return false;
+        if (statusFilter === 'filled' && !p.laporDiri?.filled) return false;
+        if (statusFilter === 'empty' && p.laporDiri?.filled) return false;
+        if (statusFilter === 'maxed' && (p.laporDiri?.revisiStatus || 0) < 3) return false;
+      }
       if (q) {
         const hay = `${p.noAkun} ${p.nama} ${p.kelas} ${p.instansi} ${p.laporDiri?.s1Univ || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -84,61 +137,224 @@ export default function AdminLaporDiriPage({ onNavigate }) {
     }
   };
 
+  const handleSaveLaporLinks = async (e) => {
+    e.preventDefault();
+    setSavingSettings(true);
+    try {
+      const payloadSettings = {
+        ...(bootstrap.settings || {}),
+        templatePakta: linkSettings.templatePakta.trim(),
+        contohFoto: linkSettings.contohFoto.trim(),
+      };
+      const res = await callApi('admin.updateSettings', { settings: payloadSettings });
+      if (!res?.ok) throw new Error(res?.message || 'Gagal menyimpan pengaturan Lapor Diri.');
+      updateSettingsLocal({
+        templatePakta: payloadSettings.templatePakta,
+        contohFoto: payloadSettings.contohFoto,
+      });
+      showToast('success', 'Pengaturan link Lapor Diri disimpan & langsung aktif pada formulir peserta.');
+    } catch (err) {
+      showToast('error', err?.message || 'Gagal menyimpan pengaturan.');
+    } finally {
+      setSavingSettings(false);
+    }
+  };
+
   return (
     <PageTransition className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-extrabold text-slate-900">Monitoring Lapor Diri</h2>
+          <h2 className="text-xl font-extrabold text-slate-900">
+            {tab === 'pengaturan' ? 'Pengaturan Lapor Diri' : 'Monitoring Lapor Diri'}
+          </h2>
           <p className="text-xs sm:text-sm text-slate-500">
-            Pantau kelengkapan pengisian, kuota revisi, pratinjau rangkuman &amp; berkas Lapor Diri, serta ekspor penuh hasil isian form.
+            {tab === 'pengaturan'
+              ? 'Atur tautan Unduh Template Pakta Integritas dan Lihat Contoh Pas Foto yang tampil pada form Lapor Diri peserta.'
+              : 'Statistik & rekap Lapor Diri dihitung dari peserta Aktif. Peserta Non-Aktif datanya tetap tersimpan namun dikecualikan dari statistik Lapor Diri.'}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            icon={FileSpreadsheet}
-            onClick={() => setImportOpen(true)}
-          >
-            Template &amp; Import Lapor Diri (.xlsx)
-          </Button>
-          <Button
-            variant="emerald"
-            size="sm"
-            icon={Download}
-            onClick={async () => {
-              const count = await downloadLaporDiriExportCsv(peserta);
-              showToast('success', `Export hasil isian form Lapor Diri (.xlsx) selesai (${count} peserta).`);
-            }}
-          >
-            Export Hasil Lapor Diri (.xlsx)
-          </Button>
+        <div className="flex flex-wrap items-center gap-2 self-start">
+          <div className="inline-flex p-1 bg-slate-200/70 rounded-xl gap-1">
+            <button
+              type="button"
+              onClick={() => setTab('monitoring')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                tab === 'monitoring' ? 'bg-white ppg-text-primary shadow-sm' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Monitoring
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('pengaturan')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${
+                tab === 'pengaturan' ? 'bg-white ppg-text-primary shadow-sm' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Sliders className="w-3.5 h-3.5" />
+              Pengaturan Lapor Diri
+            </button>
+          </div>
+          {tab === 'monitoring' && (
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                icon={FileSpreadsheet}
+                onClick={() => setImportOpen(true)}
+              >
+                Template &amp; Import Lapor Diri (.xlsx)
+              </Button>
+              <Button
+                variant="emerald"
+                size="sm"
+                icon={Download}
+                onClick={async () => {
+                  const count = await downloadLaporDiriExportCsv(activePeserta);
+                  showToast('success', `Export rekap hasil Lapor Diri (.xlsx) selesai (${count} peserta aktif).`);
+                }}
+              >
+                Export Hasil Lapor Diri (.xlsx)
+              </Button>
+            </>
+          )}
         </div>
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+      {tab === 'pengaturan' ? (
+        <form onSubmit={handleSaveLaporLinks} className="space-y-4 max-w-3xl">
+          <StatusBanner tone="info" title="Tautan Referensi Formulir Lapor Diri (Bagian E: Upload Berkas)">
+            Link yang disimpan di sini otomatis tampil sebagai tombol <strong>Unduh Template</strong> dan{' '}
+            <strong>Lihat Contoh Pas Foto</strong> bagi seluruh peserta pada modul Lapor Diri.
+          </StatusBanner>
+
+          <Card title="Tautan Dokumen & Contoh Lapor Diri" icon={Link2} accent="emerald">
+            <div className="space-y-4">
+              <FormField
+                label="Link Template Pakta Integritas (Google Drive / Docs / PDF)"
+                hint="Muncul pada tombol 'Unduh Template' di kartu unggah Pakta Integritas."
+              >
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <Input
+                    value={linkSettings.templatePakta}
+                    onChange={(e) => setLinkSettings((p) => ({ ...p, templatePakta: e.target.value }))}
+                    placeholder="https://drive.google.com/file/d/.../view"
+                    className="flex-1"
+                  />
+                  <div className="flex gap-1.5 shrink-0">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      icon={Eye}
+                      disabled={!linkSettings.templatePakta.trim()}
+                      onClick={() =>
+                        setPreview({
+                          open: true,
+                          url: linkSettings.templatePakta.trim(),
+                          title: 'Pratinjau Template Pakta Integritas',
+                          mode: 'auto',
+                        })
+                      }
+                    >
+                      Uji Pop-up
+                    </Button>
+                    {linkSettings.templatePakta.trim() && (
+                      <a
+                        href={linkSettings.templatePakta.trim()}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50"
+                      >
+                        Buka <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    )}
+                  </div>
+                </div>
+              </FormField>
+
+              <FormField
+                label="Link Contoh Pas Foto 4x6 (Background Merah)"
+                hint="Muncul pada tombol 'Lihat Contoh Pas Foto' di kartu unggah Pas Foto 4x6."
+              >
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <Input
+                    value={linkSettings.contohFoto}
+                    onChange={(e) => setLinkSettings((p) => ({ ...p, contohFoto: e.target.value }))}
+                    placeholder="https://drive.google.com/file/d/.../view atau https://lh3.googleusercontent.com/d/..."
+                    className="flex-1"
+                  />
+                  <div className="flex gap-1.5 shrink-0">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      icon={Eye}
+                      disabled={!linkSettings.contohFoto.trim()}
+                      onClick={() =>
+                        setPreview({
+                          open: true,
+                          url: linkSettings.contohFoto.trim(),
+                          title: 'Contoh Pas Foto 4x6 Background Merah',
+                          mode: 'image',
+                        })
+                      }
+                    >
+                      Lihat Contoh
+                    </Button>
+                    {linkSettings.contohFoto.trim() && (
+                      <a
+                        href={linkSettings.contohFoto.trim()}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50"
+                      >
+                        Buka <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    )}
+                  </div>
+                </div>
+              </FormField>
+
+              <div className="pt-2 flex justify-end">
+                <Button type="submit" variant="primary" icon={Save} loading={savingSettings}>
+                  Simpan Pengaturan Lapor Diri
+                </Button>
+              </div>
+            </div>
+          </Card>
+        </form>
+      ) : (
+        <>
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
         <Card className="p-4">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center"><Users className="w-5 h-5" /></div>
-            <div><p className="text-xs font-semibold text-slate-500">Total Peserta</p><p className="text-xl font-extrabold text-slate-900">{stats.total}</p></div>
+            <div><p className="text-xs font-semibold text-slate-500">Total Keseluruhan</p><p className="text-xl font-extrabold text-slate-900">{stats.totalAll}</p></div>
           </div>
         </Card>
         <Card className="p-4">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center"><CheckCircle2 className="w-5 h-5" /></div>
-            <div><p className="text-xs font-semibold text-slate-500">Sudah Isi</p><p className="text-xl font-extrabold text-emerald-700">{stats.filled}</p></div>
+            <div><p className="text-xs font-semibold text-slate-500">Sudah Isi (Aktif)</p><p className="text-xl font-extrabold text-emerald-700">{stats.filled}</p></div>
           </div>
         </Card>
         <Card className="p-4">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center"><Clock className="w-5 h-5" /></div>
-            <div><p className="text-xs font-semibold text-slate-500">Belum Isi</p><p className="text-xl font-extrabold text-amber-700">{stats.empty}</p></div>
+            <div><p className="text-xs font-semibold text-slate-500">Belum Isi (Aktif)</p><p className="text-xl font-extrabold text-amber-700">{stats.empty}</p></div>
           </div>
         </Card>
         <Card className="p-4">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center"><FileCheck2 className="w-5 h-5" /></div>
-            <div><p className="text-xs font-semibold text-slate-500">Revisi Habis (3/3)</p><p className="text-xl font-extrabold text-rose-700">{stats.maxed}</p></div>
+            <div className="w-10 h-10 rounded-xl bg-orange-50 text-orange-600 flex items-center justify-center"><FileCheck2 className="w-5 h-5" /></div>
+            <div><p className="text-xs font-semibold text-slate-500">Revisi 3/3 (Aktif)</p><p className="text-xl font-extrabold text-orange-700">{stats.maxed}</p></div>
+          </div>
+        </Card>
+        <Card className="p-4 col-span-2 lg:col-span-1">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center"><UserX className="w-5 h-5" /></div>
+            <div><p className="text-xs font-semibold text-slate-500">Non-Aktif (Tersimpan)</p><p className="text-xl font-extrabold text-rose-700">{stats.nonAktif}</p></div>
           </div>
         </Card>
       </div>
@@ -155,10 +371,11 @@ export default function AdminLaporDiriPage({ onNavigate }) {
             />
           </div>
           <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-            <option value="all">Semua Status Lapor Diri</option>
-            <option value="filled">Sudah Isi</option>
-            <option value="empty">Belum Isi</option>
-            <option value="maxed">Revisi Habis (3/3)</option>
+            <option value="all">Peserta Aktif ({stats.totalAktif})</option>
+            <option value="filled">Aktif — Sudah Isi ({stats.filled})</option>
+            <option value="empty">Aktif — Belum Isi ({stats.empty})</option>
+            <option value="maxed">Aktif — Revisi Habis 3/3 ({stats.maxed})</option>
+            <option value="non-aktif">Arsip Non-Aktif ({stats.nonAktif} — Di Luar Statistik)</option>
           </Select>
         </div>
       </Card>
@@ -276,6 +493,8 @@ export default function AdminLaporDiriPage({ onNavigate }) {
           label="peserta Lapor Diri"
         />
       </div>
+        </>
+      )}
 
       <Modal
         open={Boolean(resetTarget)}

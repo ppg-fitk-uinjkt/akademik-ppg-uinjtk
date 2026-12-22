@@ -207,7 +207,13 @@ export default function AnalisisMahasiswaPage() {
       const rows = list.map((p, idx) => {
         const ld = p.laporDiri || {};
         const v = verMap.get(String(p.noAkun || '').trim()) || {};
-        const autoLin = v.autoLinearity?.status || ld.autoLinearityStatus || (ld.filled ? 'Menunggu Evaluasi' : 'Belum Mengisi');
+        const isNonAktif = p.statusAktif === 'Non-Aktif';
+        const autoLin = isNonAktif
+          ? 'Non-Aktif (Dikecualikan)'
+          : (v.autoLinearity?.status || ld.autoLinearityStatus || (ld.filled ? 'Menunggu Evaluasi' : 'Belum Mengisi'));
+        const statusLaporLabel = isNonAktif
+          ? 'Non-Aktif (Dikecualikan)'
+          : (ld.filled ? 'Sudah Lapor Diri' : 'Belum Lapor Diri');
         const bidStudi = p.mapel && p.mapel !== '-' ? p.mapel : '';
         const provTugas = ld.sat_prov_nama || p.provinsiTugas || ld.dom_prov_nama || p.provinsi || '';
         const kabTugas = ld.sat_kab_nama || p.kabupatenTugas || ld.dom_kab_nama || p.kabupaten || '';
@@ -236,7 +242,7 @@ export default function AnalisisMahasiswaPage() {
           'Jenis Kelamin': p.jk && p.jk !== '-' ? p.jk : '',
           Kelas: p.kelas && p.kelas !== 'Belum Diplot' ? p.kelas : 'Belum Diplot',
           'Wali Kelas': p.waliKelas || '',
-          'Status Lapor Diri': ld.filled ? 'Sudah Lapor Diri' : 'Belum Lapor Diri',
+          'Status Lapor Diri': statusLaporLabel,
           'Deteksi Linieritas': autoLin,
           'Verifikasi Linieritas': v.overallStatus || (ld.filled ? 'Belum Diverifikasi' : 'Belum Mengisi'),
           'Status RPL': rplInfo,

@@ -33,7 +33,6 @@ import { useConfig } from '../../context/ConfigContext';
 import { resolveIcon } from '../../utils/iconResolver';
 import Badge from '../ui/Badge';
 import Button from '../ui/Button';
-import { DATA_MODE } from '../../services/apiClient';
 
 export default function AppShell({ activeRoute, onNavigate, children }) {
   const {
@@ -49,6 +48,7 @@ export default function AppShell({ activeRoute, onNavigate, children }) {
   const { bootstrap } = useConfig();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [openGroups, setOpenGroups] = useState({
+    'lapor-diri': true,
     rpl: true,
     'pra-ukin': true,
     kelas: true,
@@ -75,7 +75,17 @@ export default function AppShell({ activeRoute, onNavigate, children }) {
           { key: '/admin/progres-lapor-diri', label: 'Progres Lapor Diri', icon: FileSpreadsheet },
           { key: '/admin/analisis-mahasiswa', label: 'Analisis Mahasiswa', icon: BarChart3 },
           { type: 'section', label: 'Layanan Individu' },
-          { key: '/admin/lapor-diri', label: 'Lapor Diri', icon: FileCheck2 },
+          {
+            type: 'group',
+            id: 'lapor-diri',
+            key: '/admin/lapor-diri',
+            label: 'Lapor Diri',
+            icon: FileCheck2,
+            children: [
+              { key: '/admin/lapor-diri/monitoring', label: 'Monitoring Lapor Diri', icon: BarChart3 },
+              { key: '/admin/lapor-diri/pengaturan', label: 'Pengaturan Lapor Diri', icon: Sliders },
+            ],
+          },
           {
             type: 'group',
             id: 'rpl',
@@ -308,9 +318,6 @@ export default function AppShell({ activeRoute, onNavigate, children }) {
 
       <div className="px-4 pt-3 border-t border-white/15 text-[11px] text-blue-100/85 space-y-1">
         <p className="font-semibold truncate">{bootstrap.settings?.namaBatch}</p>
-        <p className="opacity-75">
-          Mode: {DATA_MODE === 'mock' ? 'Preview Lokal' : 'Live GAS Cloud'}
-        </p>
       </div>
     </div>
   );

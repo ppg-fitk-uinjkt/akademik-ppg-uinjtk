@@ -52,13 +52,14 @@ export default function AdminOverviewPage({ onNavigate }) {
 
   const stats = useMemo(() => {
     const all = data.peserta || [];
+    const active = all.filter((p) => p.statusAktif !== 'Non-Aktif');
     return {
       total: all.length,
-      aktif: all.filter((p) => p.statusAktif === 'Aktif').length,
+      aktif: active.length,
       nonAktif: all.filter((p) => p.statusAktif === 'Non-Aktif').length,
-      laporDone: all.filter((p) => p.laporDiri?.filled).length,
-      rplDone: all.filter((p) => p.rpl?.filled).length,
-      ukinVerified: all.filter(
+      laporDone: active.filter((p) => p.laporDiri?.filled).length,
+      rplDone: active.filter((p) => p.rpl?.filled).length,
+      ukinVerified: active.filter(
         (p) => p.praUkin?.verifVideo === 'Sesuai' && p.praUkin?.verifPerangkat === 'Sesuai'
       ).length,
     };

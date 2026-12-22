@@ -87,7 +87,7 @@ export default function MonitoringProgresLaporDiriPage() {
     text: 'Menyelaraskan Database Utama (Peserta Aktif & Non-Aktif) dengan Data Lapor Diri Terkini secara otomatis...',
   });
 
-  const [statusPesertaFilter, setStatusPesertaFilter] = useState('all');
+  const [statusPesertaFilter, setStatusPesertaFilter] = useState('Aktif');
   const [activeTab, setActiveTab] = useState('done');
   const [searchList, setSearchList] = useState('');
   const [selectedId, setSelectedId] = useState(null);
@@ -190,7 +190,7 @@ export default function MonitoringProgresLaporDiriPage() {
       });
 
       const curParsed = list
-        .filter((p) => p.laporDiri?.filled)
+        .filter((p) => p.laporDiri?.filled && p.statusAktif !== 'Non-Aktif')
         .map((p) => {
           const verInfo = verMap.get(normalizeAccount(p.noAkun));
           const bn = resolveBnLabel(p, verInfo) || 'Sudah Mengisi';
@@ -222,7 +222,7 @@ export default function MonitoringProgresLaporDiriPage() {
       setBnFilter('__ALL__');
       setNotice({
         tone: 'success',
-        text: `Sinkron otomatis selesai: ${dbParsed.length} peserta pada Database Utama (${aktifCount} Aktif, ${nonAktifCount} Non-Aktif) · ${curParsed.length} peserta sudah mengirim Lapor Diri terkini.`,
+        text: `Sinkron otomatis selesai: ${dbParsed.length} total peserta (${aktifCount} Aktif, ${nonAktifCount} Non-Aktif dikecualikan dari statistik/rekap Lapor Diri) · ${curParsed.length} peserta Aktif sudah mengirim Lapor Diri terkini.`,
       });
     } catch (err) {
       setNotice({ tone: 'danger', text: `Gagal menyinkronkan data portal: ${err?.message}` });
@@ -405,18 +405,20 @@ export default function MonitoringProgresLaporDiriPage() {
         </div>
       </div>
 
-      {/* Filter Status Kepesertaan (Semua / Aktif / Non-Aktif) */}
+      {/* Filter Status Kepesertaan (Statistik Lapor Diri Khusus Aktif vs Arsip Non-Aktif) */}
       <div className="flex flex-wrap items-center justify-between gap-3 bg-white rounded-2xl border border-slate-200 px-4 py-3 shadow-sm">
         <div className="flex items-center gap-2 text-xs text-slate-600">
           <Database className="w-4 h-4 text-teal-600" />
-          <span className="font-bold text-slate-800">Cakupan Database Utama:</span>
-          <span>Menampilkan peserta Aktif maupun Non-Aktif satu atap</span>
+          <span className="font-bold text-slate-800">Akumulasi Total Peserta: {databaseRows.length.toLocaleString('id-ID')}</span>
+          <span>
+            • Aktif (masuk statistik &amp; rekap Lapor Diri): <strong>{databaseRows.filter((r) => r.statusAktif === 'Aktif').length.toLocaleString('id-ID')}</strong> • Non-Aktif (dikecualikan):{' '}
+            <strong className="text-rose-700">{databaseRows.filter((r) => r.statusAktif === 'Non-Aktif').length.toLocaleString('id-ID')}</strong>
+          </span>
         </div>
         <div className="inline-flex rounded-xl bg-slate-100 p-1">
           {[
-            { id: 'all', label: `Semua (${databaseRows.length})` },
-            { id: 'Aktif', label: `Aktif (${databaseRows.filter((r) => r.statusAktif === 'Aktif').length})` },
-            { id: 'Non-Aktif', label: `Non-Aktif (${databaseRows.filter((r) => r.statusAktif === 'Non-Aktif').length})` },
+            { id: 'Aktif', label: `Statistik Lapor Diri (Aktif: ${databaseRows.filter((r) => r.statusAktif === 'Aktif').length})` },
+            { id: 'Non-Aktif', label: `Arsip Non-Aktif (${databaseRows.filter((r) => r.statusAktif === 'Non-Aktif').length})` },
           ].map((opt) => (
             <button
               key={opt.id}
@@ -440,12 +442,24 @@ export default function MonitoringProgresLaporDiriPage() {
 
       {analytics && (
         <>
-          {/* 4 KPI */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+          {/* 5 KPI */}
+          <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
             <Card className="p-4">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center"><Users className="w-5 h-5" /></div>
-                <div><p className="text-xs font-semibold text-slate-500">Total Mahasiswa</p><p className="text-2xl font-extrabold text-slate-900">{analytics.total.toLocaleString('id-ID')}</p></div>
+                <div>
+                  <p className="text-xs font-semibold text-slate-500">Total Keseluruhan</p>
+                  <p className="text-2xl font-extrabold text-slate-900">{databaseRows.length.toLocaleString('id-ID')}</p>
+                </div>
+              </div>
+            </Card>
+            <Card className="p-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center"><Users className="w-5 h-5" /></div>
+                <div>
+                  <p className="text-xs font-semibold text-slate-500">Non-Aktif (Di Luar Rekap)</p>
+                  <p className="text-2xl font-extrabold text-rose-700">{databaseRows.filter((r) => r.statusAktif === 'Non-Aktif').length.toLocaleString('id-ID')}</p>
+                </div>
               </div>
             </Card>
             <Card className="p-4">
@@ -466,7 +480,7 @@ export default function MonitoringProgresLaporDiriPage() {
                 </div>
               </div>
             </Card>
-            <Card className="p-4">
+            <Card className="p-4 col-span-2 lg:col-span-1">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center"><FileSpreadsheet className="w-5 h-5" /></div>
                 <div>
