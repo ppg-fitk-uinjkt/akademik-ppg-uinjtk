@@ -42,6 +42,7 @@ import LoadingBanner from '../../components/ui/LoadingBanner';
 import { FormField, Input, Select, Textarea } from '../../components/ui/Input';
 import DrivePreviewModal from '../../components/shared/DrivePreviewModal';
 import MasterAndPlottingModal from '../../components/shared/MasterAndPlottingModal';
+import ModuleStatusControlCard from '../../components/shared/ModuleStatusControlCard';
 
 export default function AdminRplPage({ viewMode = 'monitoring' }) {
   const { bootstrap, updateSettingsLocal } = useConfig();
@@ -1106,11 +1107,14 @@ export default function AdminRplPage({ viewMode = 'monitoring' }) {
       )}
 
       {tab === 'pengaturan' && (
-        <form onSubmit={handleSaveRplSettings} className="space-y-4 max-w-3xl">
-          <StatusBanner tone="info" title="Prasyarat Penyelesaian Lapor Diri untuk Akses RPL">
-            Jika aturan ini diaktifkan, peserta yang belum mengirim formulir <strong>Lapor Diri</strong> tidak dapat
-            membuka atau mengisi menu <strong>RPL</strong> dan akan melihat redaksi pengumuman di bawah ini.
-          </StatusBanner>
+        <div className="space-y-5 max-w-3xl">
+          <ModuleStatusControlCard moduleKey="rpl" />
+
+          <form onSubmit={handleSaveRplSettings} className="space-y-4">
+            <StatusBanner tone="info" title="Prasyarat Penyelesaian Lapor Diri untuk Akses RPL">
+              Jika aturan ini diaktifkan, peserta yang belum mengirim formulir <strong>Lapor Diri</strong> tidak dapat
+              membuka atau mengisi menu <strong>RPL</strong> dan akan melihat redaksi pengumuman di bawah ini.
+            </StatusBanner>
 
           <Card title="Aturan Akses Modul RPL Peserta" icon={Lock} accent="cyan">
             <div className="space-y-4">
@@ -1161,7 +1165,8 @@ export default function AdminRplPage({ viewMode = 'monitoring' }) {
               </div>
             </div>
           </Card>
-        </form>
+          </form>
+        </div>
       )}
 
       <Modal

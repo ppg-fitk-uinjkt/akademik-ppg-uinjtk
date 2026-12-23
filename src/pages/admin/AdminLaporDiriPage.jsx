@@ -37,6 +37,7 @@ import LoadingBanner from '../../components/ui/LoadingBanner';
 import { FormField, Input, Select } from '../../components/ui/Input';
 import DrivePreviewModal, { prefetchPreviewUrl } from '../../components/shared/DrivePreviewModal';
 import MasterAndPlottingModal from '../../components/shared/MasterAndPlottingModal';
+import ModuleStatusControlCard from '../../components/shared/ModuleStatusControlCard';
 import LaporDiriSummary from '../modules/lapor-diri/LaporDiriSummary';
 
 export default function AdminLaporDiriPage({ onNavigate, viewMode = 'monitoring' }) {
@@ -356,11 +357,14 @@ export default function AdminLaporDiriPage({ onNavigate, viewMode = 'monitoring'
       )}
 
       {tab === 'pengaturan' ? (
-        <form onSubmit={handleSaveLaporLinks} className="space-y-4 max-w-3xl">
-          <StatusBanner tone="info" title="Tautan Referensi Formulir Lapor Diri (Bagian E: Upload Berkas)">
-            Link yang disimpan di sini otomatis tampil sebagai tombol <strong>Unduh Template</strong> dan{' '}
-            <strong>Lihat Contoh Pas Foto</strong> bagi seluruh peserta pada modul Lapor Diri.
-          </StatusBanner>
+        <div className="space-y-5 max-w-3xl">
+          <ModuleStatusControlCard moduleKey="lapor-diri" />
+
+          <form onSubmit={handleSaveLaporLinks} className="space-y-4">
+            <StatusBanner tone="info" title="Tautan Referensi Formulir Lapor Diri (Bagian E: Upload Berkas)">
+              Link yang disimpan di sini otomatis tampil sebagai tombol <strong>Unduh Template</strong> dan{' '}
+              <strong>Lihat Contoh Pas Foto</strong> bagi seluruh peserta pada modul Lapor Diri.
+            </StatusBanner>
 
           <Card title="Tautan Dokumen & Contoh Lapor Diri" icon={Link2} accent="emerald">
             <div className="space-y-4">
@@ -457,7 +461,8 @@ export default function AdminLaporDiriPage({ onNavigate, viewMode = 'monitoring'
               </div>
             </div>
           </Card>
-        </form>
+          </form>
+        </div>
       ) : tab === 'sementara' ? (
         <div className="space-y-4">
           <StatusBanner tone="info" title="Laporan Sementara Deteksi Sistem Lapor Diri (Hanya-Baca & Filter)">

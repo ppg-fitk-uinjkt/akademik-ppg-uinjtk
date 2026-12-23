@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { callApi } from '../../services/apiClient';
 import { useAuth } from '../../context/AuthContext';
+import { useConfig } from '../../context/ConfigContext';
 import { useMonitoringData } from '../../services/monitoringStore';
 import { useToast } from '../../context/ToastContext';
 import { downloadDistribusiExportXlsx } from '../../utils/excelTemplateUtils';
@@ -32,6 +33,7 @@ import { FormField, Input, Select, Textarea } from '../../components/ui/Input';
 import DrivePreviewModal, { prefetchPreviewUrl } from '../../components/shared/DrivePreviewModal';
 import MasterAndPlottingModal from '../../components/shared/MasterAndPlottingModal';
 import AdminLiveParticipantFrame from '../../components/shared/AdminLiveParticipantFrame';
+import ModuleStatusControlCard from '../../components/shared/ModuleStatusControlCard';
 import DistribusiSerdikPage from '../modules/distribusi/DistribusiSerdikPage';
 
 function formatIndonesianDateInput(isoDate) {
@@ -48,9 +50,11 @@ function formatIndonesianDateInput(isoDate) {
 
 export default function AdminDistribusiSerdikPage({ forcedTab }) {
   const { role } = useAuth();
+  const { getModul, updateModulsLocal } = useConfig();
   const isAdmin = role === 'admin';
   const { peserta, staff, forceRefresh } = useMonitoringData();
   const { showToast } = useToast();
+  const modDist = getModul('distribusi-serdik');
 
   const defaultTab = forcedTab || (isAdmin ? 'monitoring' : 'isi');
   const [tab, setTab] = useState(defaultTab);
@@ -109,13 +113,27 @@ export default function AdminDistribusiSerdikPage({ forcedTab }) {
     loadData(rows.length > 0);
   }, [loadData]);
 
+  useEffect(() => {
+    if (!modDist) return;
+    setConfig((prev) => ({
+      ...prev,
+      formOpen: modDist.statusLayanan !== 'Tutup',
+      ...(modDist.pesanTutup ? { closedMessage: modDist.pesanTutup } : {}),
+    }));
+  }, [modDist?.statusLayanan, modDist?.pesanTutup]);
+
   const handleSaveConfig = async () => {
     setSavingConfig(true);
     try {
       const res = await callApi('distribusi.saveConfig', config);
       if (!res?.ok) throw new Error(res?.message || 'Gagal menyimpan pengaturan distribusi.');
-      if (res.data) setConfig(res.data);
-      showToast('success', 'Pengaturan Distribusi Serdik disimpan.');
+      if (res.data) {
+        setConfig(res.data);
+        if (Array.isArray(res.data.moduls)) {
+          updateModulsLocal(res.data.moduls);
+        }
+      }
+      showToast('success', 'Pengaturan Distribusi Serdik disimpan & tersinkronisasi dengan Kelola Menu.');
     } catch (err) {
       showToast('error', err?.message || 'Gagal menyimpan.');
     } finally {
@@ -278,7 +296,18 @@ export default function AdminDistribusiSerdikPage({ forcedTab }) {
           <DistribusiSerdikPage onBack={() => setTab('monitoring')} />
         </AdminLiveParticipantFrame>
       ) : tab === 'pengaturan' && isAdmin ? (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div className="space-y-5">
+          <ModuleStatusControlCard
+            moduleKey="distribusi-serdik"
+            onSaved={(m) =>
+              setConfig((p) => ({
+                ...p,
+                formOpen: m.statusLayanan !== 'Tutup',
+                ...(m.pesanTutup ? { closedMessage: m.pesanTutup } : {}),
+              }))
+            }
+          />
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           <Card className="lg:col-span-7" title="Status Portal & Durasi Tanggal Distribusi">
             <div className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -394,6 +423,7 @@ export default function AdminDistribusiSerdikPage({ forcedTab }) {
               </div>
             </div>
           </Card>
+          </div>
         </div>
       ) : (
         /* TAB ISI DISTRIBUSI SERDIK & MONITORING DISTRIBUSI */

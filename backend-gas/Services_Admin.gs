@@ -633,6 +633,16 @@ function handleUpsertModulConfig_(session, payload) {
     sheet.appendRow(values);
   }
 
+  // Sinkronkan status Distribusi Serdik dengan Pengaturan Distribusi Serdik
+  if (key === 'distribusi-serdik') {
+    const distOpenVal = values[3] === 'Tutup' ? 'TUTUP' : 'BUKA';
+    const settingsPatch = { Serdik_Dist_Form_Open: distOpenVal };
+    if (payload.pesanTutup !== undefined && String(payload.pesanTutup).trim()) {
+      settingsPatch.Serdik_Dist_Closed_Msg = String(payload.pesanTutup).trim();
+    }
+    handleUpdateSystemSettings_(session, { settings: settingsPatch });
+  }
+
   appendAuditLog_({
     actorRole: session.role, actorId: session.userId, actorName: session.nama,
     targetSheet: SHEETS.MODUL_CONFIG,

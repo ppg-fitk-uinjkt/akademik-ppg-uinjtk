@@ -1312,6 +1312,15 @@ export async function mockCall(action, payload = {}, token = '') {
         urutan: Number(payload.urutan || db.moduls.length + 1),
       });
     }
+    if (payload.moduleKey === 'distribusi-serdik') {
+      db.settings = {
+        ...db.settings,
+        Serdik_Dist_Form_Open: payload.statusLayanan === 'Tutup' ? 'TUTUP' : 'BUKA',
+        ...(payload.pesanTutup !== undefined && String(payload.pesanTutup).trim()
+          ? { Serdik_Dist_Closed_Msg: String(payload.pesanTutup).trim() }
+          : {}),
+      };
+    }
     appendLog(db, {
       actorRole: session.role, actorId: session.userId, actorName: session.nama,
       targetSheet: 'Modul_Config', actionType: 'CONFIG_CHANGE',
@@ -2693,23 +2702,33 @@ export async function mockCall(action, payload = {}, token = '') {
 
   if (action === 'distribusi.saveConfig') {
     if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+    const isClosed = payload.formOpen === false || String(payload.formOpen).toUpperCase() === 'TUTUP';
+    const closedMsg = String(payload.closedMessage || '');
     db.settings = {
       ...db.settings,
-      Serdik_Dist_Form_Open: payload.formOpen === false || String(payload.formOpen).toUpperCase() === 'TUTUP' ? 'TUTUP' : 'BUKA',
+      Serdik_Dist_Form_Open: isClosed ? 'TUTUP' : 'BUKA',
       Serdik_Dist_Pickup_Open: payload.pickupOpen === false || String(payload.pickupOpen).toUpperCase() === 'TUTUP' ? 'TUTUP' : 'BUKA',
       Serdik_Dist_Delivery_Open: payload.deliveryOpen === false || String(payload.deliveryOpen).toUpperCase() === 'TUTUP' ? 'TUTUP' : 'BUKA',
-      Serdik_Dist_Closed_Msg: String(payload.closedMessage || ''),
+      Serdik_Dist_Closed_Msg: closedMsg,
       Serdik_Dist_Start_Date: String(payload.startDate || ''),
       Serdik_Dist_End_Date: String(payload.endDate || ''),
       Serdik_Dist_Pickup_Options_JSON: JSON.stringify((payload.pickupOptions || []).map((x) => String(x || '').trim()).filter(Boolean)),
     };
+    const modIdx = db.moduls.findIndex((m) => m.moduleKey === 'distribusi-serdik');
+    if (modIdx !== -1) {
+      db.moduls[modIdx] = {
+        ...db.moduls[modIdx],
+        statusLayanan: isClosed ? 'Tutup' : 'Buka',
+        ...(closedMsg.trim() ? { pesanTutup: closedMsg.trim() } : {}),
+      };
+    }
     appendLog(db, {
       actorRole: session.role, actorId: session.userId, actorName: session.nama,
       targetSheet: 'System_Settings', actionType: 'UPDATE_DISTRIBUSI_CONFIG',
       summary: 'Memperbarui Pengaturan Distribusi Sertifikat Pendidik',
     });
     writeDb(db);
-    return { ok: true, data: getMockDistConfig() };
+    return { ok: true, data: { ...getMockDistConfig(), moduls: [...db.moduls].sort((a, b) => a.urutan - b.urutan) } };
   }
 
   if (action === 'distribusi.getMhs') {

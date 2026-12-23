@@ -432,18 +432,44 @@ function handleSaveDistribusiConfig_(session, payload) {
   const pickupList = Array.isArray(c.pickupOptions)
     ? c.pickupOptions.map(function(x) { return String(x || '').trim(); }).filter(Boolean)
     : [];
+  const formOpenStr = c.formOpen === false || String(c.formOpen).toUpperCase() === 'TUTUP' ? 'TUTUP' : 'BUKA';
+  const closedMsgStr = String(c.closedMessage || '');
 
-  return handleUpdateSystemSettings_(session, {
+  handleUpdateSystemSettings_(session, {
     settings: {
-      Serdik_Dist_Form_Open: c.formOpen === false || String(c.formOpen).toUpperCase() === 'TUTUP' ? 'TUTUP' : 'BUKA',
+      Serdik_Dist_Form_Open: formOpenStr,
       Serdik_Dist_Pickup_Open: c.pickupOpen === false || String(c.pickupOpen).toUpperCase() === 'TUTUP' ? 'TUTUP' : 'BUKA',
       Serdik_Dist_Delivery_Open: c.deliveryOpen === false || String(c.deliveryOpen).toUpperCase() === 'TUTUP' ? 'TUTUP' : 'BUKA',
-      Serdik_Dist_Closed_Msg: String(c.closedMessage || ''),
+      Serdik_Dist_Closed_Msg: closedMsgStr,
       Serdik_Dist_Start_Date: String(c.startDate || ''),
       Serdik_Dist_End_Date: String(c.endDate || ''),
       Serdik_Dist_Pickup_Options_JSON: JSON.stringify(pickupList),
     },
   });
+
+  // Sinkronkan dua arah ke Modul_Config ('distribusi-serdik') agar Kelola Menu ikut berubah
+  const ss = getMasterSpreadsheet_();
+  const mSheet = ss.getSheetByName(SHEETS.MODUL_CONFIG);
+  if (mSheet && mSheet.getLastRow() >= 2) {
+    const mRows = mSheet.getDataRange().getValues();
+    for (let i = 1; i < mRows.length; i++) {
+      if (String(mRows[i][0]).trim() === 'distribusi-serdik') {
+        mSheet.getRange(i + 1, 4).setValue(formOpenStr === 'TUTUP' ? 'Tutup' : 'Buka');
+        if (closedMsgStr.trim()) {
+          mSheet.getRange(i + 1, 8).setValue(safeSheetText_(closedMsgStr));
+        }
+        mSheet.getRange(i + 1, 10).setValue(new Date());
+        break;
+      }
+    }
+  }
+
+  return {
+    ok: true,
+    data: Object.assign({}, getDistribusiConfigFromSettings_(), {
+      moduls: getModulConfigList_(),
+    }),
+  };
 }
 
 function handleGetDistribusiMhs_(session, payload) {
