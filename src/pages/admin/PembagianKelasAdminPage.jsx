@@ -23,6 +23,7 @@ import PageTransition from '../../components/ui/PageTransition';
 import LoadingBanner from '../../components/ui/LoadingBanner';
 import { Input, Select } from '../../components/ui/Input';
 import MasterAndPlottingModal from '../../components/shared/MasterAndPlottingModal';
+import ModuleStatusControlCard from '../../components/shared/ModuleStatusControlCard';
 import PembagianKelasDosenPage from '../wali-kelas/PembagianKelasDosenPage';
 
 export default function PembagianKelasAdminPage({ viewMode = 'monitoring' }) {
@@ -137,6 +138,8 @@ export default function PembagianKelasAdminPage({ viewMode = 'monitoring' }) {
               ? 'Monitoring Pembagian Kelas'
               : tab === 'plotting'
               ? 'Data & Plotting Kelas (Peserta Aktif)'
+              : tab === 'pengaturan'
+              ? 'Pengaturan Pembagian Kelas'
               : 'Live Konfirmasi oleh Wali Kelas'}
           </h2>
           <p className="text-xs sm:text-sm text-slate-500">
@@ -144,15 +147,18 @@ export default function PembagianKelasAdminPage({ viewMode = 'monitoring' }) {
               ? 'Analitik keikutsertaan grup kelas peserta aktif secara keseluruhan.'
               : tab === 'plotting'
               ? 'Wilayah tugas & nomor kontak disinkronkan dari Lapor Diri; ekspor/impor plotting Wali Kelas khusus peserta Aktif.'
+              : tab === 'pengaturan'
+              ? 'Kontrol buka/tutup modul Pembagian Kelas & Wali Kelas yang tersinkronisasi dengan Kelola Menu.'
               : 'Pantauan live konfirmasi status masuk Grup WA mahasiswa oleh masing-masing Wali Kelas.'}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex p-1 bg-slate-200/70 rounded-xl gap-1">
+          <div className="inline-flex flex-wrap p-1 bg-slate-200/70 rounded-xl gap-1">
             {[
               { id: 'monitoring', label: 'Monitoring Kelas' },
               { id: 'plotting', label: 'Data & Plotting' },
               { id: 'live', label: 'Live Konfirmasi Walas' },
+              { id: 'pengaturan', label: 'Pengaturan Kelas' },
             ].map((item) => (
               <button
                 key={item.id}
@@ -166,17 +172,19 @@ export default function PembagianKelasAdminPage({ viewMode = 'monitoring' }) {
               </button>
             ))}
           </div>
-          <Button
-            variant="primary"
-            size="sm"
-            icon={Download}
-            onClick={async () => {
-              const total = await downloadActivePlottingExportXlsx(peserta);
-              showToast('success', `Export Pembagian Kelas (.xlsx) diunduh (${total} peserta aktif).`);
-            }}
-          >
-            Export Kelas (.xlsx)
-          </Button>
+          {tab !== 'pengaturan' && (
+            <Button
+              variant="primary"
+              size="sm"
+              icon={Download}
+              onClick={async () => {
+                const total = await downloadActivePlottingExportXlsx(peserta);
+                showToast('success', `Export Pembagian Kelas (.xlsx) diunduh (${total} peserta aktif).`);
+              }}
+            >
+              Export Kelas (.xlsx)
+            </Button>
+          )}
           {tab === 'plotting' && (
             <Button variant="emerald" size="sm" icon={FileSpreadsheet} onClick={() => setPlottingOpen(true)}>
               Export / Import Plotting Kelas
@@ -185,14 +193,21 @@ export default function PembagianKelasAdminPage({ viewMode = 'monitoring' }) {
         </div>
       </div>
 
-      {loading && tab !== 'live' && peserta.length === 0 && resume.length === 0 && (
+      {loading && tab !== 'live' && tab !== 'pengaturan' && peserta.length === 0 && resume.length === 0 && (
         <LoadingBanner
           title="Mengambil data Pembagian Kelas awal..."
           subtitle="Menghitung rekap keikutsertaan grup kelas peserta aktif."
         />
       )}
 
-      {tab === 'live' ? (
+      {tab === 'pengaturan' ? (
+        <div className="space-y-5 max-w-3xl">
+          <ModuleStatusControlCard
+            moduleKey="pembagian-kelas"
+            title="Status Aktif & Tampilan Pembagian Kelas (Laman Peserta)"
+          />
+        </div>
+      ) : tab === 'live' ? (
         <PembagianKelasDosenPage readOnly={true} />
       ) : tab === 'plotting' ? (
         <div className="space-y-4">

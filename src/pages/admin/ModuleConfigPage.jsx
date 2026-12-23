@@ -101,11 +101,14 @@ const INTERNAL_URL_GROUPS = [
       { value: '/admin/pembagian-kelas/plotting', label: 'Pembagian Kelas — Plotting (/admin/pembagian-kelas/plotting)' },
       { value: '/admin/pembagian-kelas/live', label: 'Pembagian Kelas — Live Walas (/admin/pembagian-kelas/live)' },
       { value: '/admin/pembagian-kelas/live-peserta', label: 'Pembagian Kelas — Live Peserta (/admin/pembagian-kelas/live-peserta)' },
+      { value: '/admin/pembagian-kelas/pengaturan', label: 'Pembagian Kelas — Pengaturan (/admin/pembagian-kelas/pengaturan)' },
       { value: '/admin/kelas-induksi/monitoring', label: 'Kelas Induksi — Monitoring (/admin/kelas-induksi/monitoring)' },
       { value: '/admin/kelas-induksi/plotting', label: 'Kelas Induksi — Plotting (/admin/kelas-induksi/plotting)' },
       { value: '/admin/kelas-induksi/live', label: 'Kelas Induksi — Live Peserta (/admin/kelas-induksi/live)' },
+      { value: '/admin/kelas-induksi/pengaturan', label: 'Kelas Induksi — Pengaturan (/admin/kelas-induksi/pengaturan)' },
       { value: '/admin/sertifikat-pendidik/data', label: 'Sertifikat Pendidik — Data (/admin/sertifikat-pendidik/data)' },
       { value: '/admin/sertifikat-pendidik/live', label: 'Sertifikat Pendidik — Live Peserta (/admin/sertifikat-pendidik/live)' },
+      { value: '/admin/sertifikat-pendidik/pengaturan', label: 'Sertifikat Pendidik — Pengaturan (/admin/sertifikat-pendidik/pengaturan)' },
       { value: '/admin/distribusi-serdik/konfirmasi', label: 'Distribusi Serdik — Konfirmasi (/admin/distribusi-serdik/konfirmasi)' },
       { value: '/admin/distribusi-serdik/pengaturan', label: 'Distribusi Serdik — Pengaturan (/admin/distribusi-serdik/pengaturan)' },
       { value: '/admin/distribusi-serdik/isi', label: 'Distribusi Serdik — Isi Status (/admin/distribusi-serdik/isi)' },
@@ -285,7 +288,13 @@ export default function ModuleConfigPage() {
                       Sinkron 2 arah dengan Pengaturan Distribusi Serdik (Buka/Tutup Konfirmasi Distribusi peserta).
                     </span>
                   )}
-                  {(mod.moduleKey === 'lapor-diri' || mod.moduleKey === 'rpl' || mod.moduleKey === 'pra-ukin' || mod.moduleKey === 'verifikasi-lapor-diri') && (
+                  {(mod.moduleKey === 'lapor-diri' ||
+                    mod.moduleKey === 'rpl' ||
+                    mod.moduleKey === 'pra-ukin' ||
+                    mod.moduleKey === 'verifikasi-lapor-diri' ||
+                    mod.moduleKey === 'pembagian-kelas' ||
+                    mod.moduleKey === 'kelas-induksi' ||
+                    mod.moduleKey === 'sertifikat-pendidik') && (
                     <span className="block text-blue-700 font-semibold">
                       Sinkron 2 arah dengan sub-menu Pengaturan {mod.namaMenu}.
                     </span>

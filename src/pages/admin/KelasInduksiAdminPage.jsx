@@ -26,6 +26,7 @@ import PaginationBar from '../../components/ui/PaginationBar';
 import { FormField, Input, Select } from '../../components/ui/Input';
 import MasterAndPlottingModal from '../../components/shared/MasterAndPlottingModal';
 import AdminLiveParticipantFrame from '../../components/shared/AdminLiveParticipantFrame';
+import ModuleStatusControlCard from '../../components/shared/ModuleStatusControlCard';
 import KelasInduksiPage from '../modules/kelas-induksi/KelasInduksiPage';
 
 export default function KelasInduksiAdminPage({ forcedTab }) {
@@ -159,6 +160,8 @@ export default function KelasInduksiAdminPage({ forcedTab }) {
               ? 'Monitoring Kelas Induksi'
               : tab === 'plotting'
               ? 'Data & Plotting Kelas Induksi (Peserta Aktif)'
+              : tab === 'pengaturan'
+              ? 'Pengaturan Kelas Induksi'
               : 'Live Kelas Induksi Peserta'}
           </h2>
           <p className="text-xs sm:text-sm text-slate-500">
@@ -166,16 +169,19 @@ export default function KelasInduksiAdminPage({ forcedTab }) {
               ? 'Pantauan data peserta Kelas Induksi yang sudah diplot beserta filter kelas, bidang studi, dan wilayah.'
               : tab === 'plotting'
               ? 'Atur plotting Kelas Induksi, Dosen Pengampu, & Link Grup WhatsApp khusus peserta Aktif.'
+              : tab === 'pengaturan'
+              ? 'Kontrol buka/tutup modul Kelas Induksi yang tersinkronisasi dengan Kelola Menu.'
               : 'Pratinjau langsung halaman Kelas Induksi sebagaimana dilihat peserta.'}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex p-1 bg-slate-200/70 rounded-xl gap-1">
+          <div className="inline-flex flex-wrap p-1 bg-slate-200/70 rounded-xl gap-1">
             {[
               { id: 'monitoring', label: 'Monitoring Kelas Induksi' },
               { id: 'plotting', label: 'Data & Plotting Kelas Induksi' },
               { id: 'live', label: 'Live Kelas Induksi' },
+              { id: 'pengaturan', label: 'Pengaturan Kelas Induksi' },
             ].map((item) => (
               <button
                 key={item.id}
@@ -189,7 +195,7 @@ export default function KelasInduksiAdminPage({ forcedTab }) {
               </button>
             ))}
           </div>
-          {tab !== 'live' && (
+          {tab !== 'live' && tab !== 'pengaturan' && (
             <Button
               variant="primary"
               size="sm"
@@ -210,14 +216,21 @@ export default function KelasInduksiAdminPage({ forcedTab }) {
         </div>
       </div>
 
-      {loading && tab !== 'live' && rows.length === 0 && resume.length === 0 && (
+      {loading && tab !== 'live' && tab !== 'pengaturan' && rows.length === 0 && resume.length === 0 && (
         <LoadingBanner
           title="Mengambil data Kelas Induksi awal..."
           subtitle="Memuat plotting dosen pengampu, kelas induksi, dan daftar peserta aktif."
         />
       )}
 
-      {tab === 'live' ? (
+      {tab === 'pengaturan' ? (
+        <div className="space-y-5 max-w-3xl">
+          <ModuleStatusControlCard
+            moduleKey="kelas-induksi"
+            title="Status Aktif & Tampilan Kelas Induksi (Laman Peserta)"
+          />
+        </div>
+      ) : tab === 'live' ? (
         <AdminLiveParticipantFrame title="Live Kelas Induksi Peserta">
           <KelasInduksiPage onBack={() => setTab('monitoring')} />
         </AdminLiveParticipantFrame>

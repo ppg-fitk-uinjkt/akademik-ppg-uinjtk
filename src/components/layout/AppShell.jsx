@@ -231,6 +231,7 @@ export default function AppShell({ activeRoute, isNavigating = false, onNavigate
               { key: '/admin/pembagian-kelas/plotting', label: 'Data & Plotting Kelas', icon: FileSpreadsheet },
               { key: '/admin/pembagian-kelas/live', label: 'Live Konfirmasi Walas', icon: GraduationCap },
               { key: '/admin/pembagian-kelas/live-peserta', label: 'Live Kelas Peserta', icon: Eye },
+              { key: '/admin/pembagian-kelas/pengaturan', label: 'Pengaturan Pembagian Kelas', icon: Settings },
             ],
           },
           {
@@ -243,6 +244,7 @@ export default function AppShell({ activeRoute, isNavigating = false, onNavigate
               { key: '/admin/kelas-induksi/monitoring', label: 'Monitoring Kelas Induksi', icon: BarChart3 },
               { key: '/admin/kelas-induksi/plotting', label: 'Data & Plotting Kelas Induksi', icon: FileSpreadsheet },
               { key: '/admin/kelas-induksi/live', label: 'Live Kelas Induksi Peserta', icon: Eye },
+              { key: '/admin/kelas-induksi/pengaturan', label: 'Pengaturan Kelas Induksi', icon: Settings },
             ],
           },
           {
@@ -254,6 +256,7 @@ export default function AppShell({ activeRoute, isNavigating = false, onNavigate
             children: [
               { key: '/admin/sertifikat-pendidik/data', label: 'Data & Import Serdik', icon: FileSpreadsheet },
               { key: '/admin/sertifikat-pendidik/live', label: 'Live Sertifikat Peserta', icon: Eye },
+              { key: '/admin/sertifikat-pendidik/pengaturan', label: 'Pengaturan Serdik', icon: Settings },
             ],
           },
           {
@@ -264,7 +267,7 @@ export default function AppShell({ activeRoute, isNavigating = false, onNavigate
             icon: PackageCheck,
             children: [
               { key: '/admin/distribusi-serdik/konfirmasi', label: 'Konfirmasi Distribusi', icon: Eye },
-              { key: '/admin/distribusi-serdik/pengaturan', label: 'Pengaturan Distribusi', icon: Sliders },
+              { key: '/admin/distribusi-serdik/pengaturan', label: 'Pengaturan Distribusi Serdik', icon: Sliders },
               { key: '/admin/distribusi-serdik/isi', label: 'Isi Distribusi Serdik', icon: ClipboardCheck },
               { key: '/admin/distribusi-serdik/monitoring', label: 'Monitoring Distribusi', icon: BarChart3 },
             ],

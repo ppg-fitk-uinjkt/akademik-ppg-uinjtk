@@ -15,6 +15,7 @@ import { FormField, Input } from '../../components/ui/Input';
 import DrivePreviewModal, { prefetchPreviewUrl } from '../../components/shared/DrivePreviewModal';
 import MasterAndPlottingModal from '../../components/shared/MasterAndPlottingModal';
 import AdminLiveParticipantFrame from '../../components/shared/AdminLiveParticipantFrame';
+import ModuleStatusControlCard from '../../components/shared/ModuleStatusControlCard';
 import SertifikatPendidikPage from '../modules/serdik/SertifikatPendidikPage';
 
 export default function AdminSerdikPage({ forcedTab }) {
@@ -101,18 +102,25 @@ export default function AdminSerdikPage({ forcedTab }) {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-extrabold text-slate-900">
-            {tab === 'live' ? 'Live Sertifikat Pendidik Peserta' : 'Manajemen Sertifikat Pendidik'}
+            {tab === 'live'
+              ? 'Live Sertifikat Pendidik Peserta'
+              : tab === 'pengaturan'
+              ? 'Pengaturan Sertifikat Pendidik'
+              : 'Manajemen Sertifikat Pendidik'}
           </h2>
           <p className="text-xs sm:text-sm text-slate-500">
-            Kelola NIM dan tautan Sertifikat Pendidik per Nomor Akun melalui input langsung atau Template Excel (.xlsx).
+            {tab === 'pengaturan'
+              ? 'Kontrol buka/tutup modul Sertifikat Pendidik pada laman peserta yang tersinkronisasi dengan Kelola Menu.'
+              : 'Kelola NIM dan tautan Sertifikat Pendidik per Nomor Akun melalui input langsung atau Template Excel (.xlsx).'}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex p-1 bg-slate-200/70 rounded-xl gap-1">
+          <div className="inline-flex flex-wrap p-1 bg-slate-200/70 rounded-xl gap-1">
             {[
               { id: 'data', label: 'Data & Import Serdik' },
               { id: 'live', label: 'Live Sertifikat Peserta' },
+              { id: 'pengaturan', label: 'Pengaturan Serdik' },
             ].map((item) => (
               <button
                 key={item.id}
@@ -147,7 +155,14 @@ export default function AdminSerdikPage({ forcedTab }) {
         </div>
       </div>
 
-      {tab === 'live' ? (
+      {tab === 'pengaturan' ? (
+        <div className="space-y-5 max-w-3xl">
+          <ModuleStatusControlCard
+            moduleKey="sertifikat-pendidik"
+            title="Status Aktif & Tampilan Sertifikat Pendidik (Laman Peserta)"
+          />
+        </div>
+      ) : tab === 'live' ? (
         <AdminLiveParticipantFrame title="Live Sertifikat Pendidik Peserta">
           <SertifikatPendidikPage onBack={() => setTab('data')} />
         </AdminLiveParticipantFrame>

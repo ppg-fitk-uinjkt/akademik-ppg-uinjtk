@@ -212,6 +212,9 @@ function PortalRouter() {
           </AdminLiveParticipantFrame>
         );
       }
+      if (route === '/admin/pembagian-kelas/pengaturan') {
+        return <PembagianKelasAdminPage viewMode="pengaturan" />;
+      }
       if (route === '/admin/kelas-induksi/monitoring' || route === '/admin/kelas-induksi') {
         return <KelasInduksiAdminPage forcedTab="monitoring" />;
       }
@@ -221,11 +224,17 @@ function PortalRouter() {
       if (route === '/admin/kelas-induksi/live') {
         return <KelasInduksiAdminPage forcedTab="live" />;
       }
+      if (route === '/admin/kelas-induksi/pengaturan') {
+        return <KelasInduksiAdminPage forcedTab="pengaturan" />;
+      }
       if (route === '/admin/sertifikat-pendidik/data' || route === '/admin/sertifikat-pendidik') {
         return <AdminSerdikPage forcedTab="data" />;
       }
       if (route === '/admin/sertifikat-pendidik/live') {
         return <AdminSerdikPage forcedTab="live" />;
+      }
+      if (route === '/admin/sertifikat-pendidik/pengaturan') {
+        return <AdminSerdikPage forcedTab="pengaturan" />;
       }
       if (route === '/admin/distribusi-serdik/konfirmasi' || route === '/admin/distribusi-serdik') {
         return <AdminDistribusiSerdikPage forcedTab="konfirmasi" />;
