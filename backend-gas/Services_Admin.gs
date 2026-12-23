@@ -836,6 +836,9 @@ function handleExportBackup_(session) {
     nilaiRplRaw: readSheet(SHEETS.NILAI_RPL),
     praUkinRaw: readSheet(SHEETS.PRA_UKIN),
     verifikasiRaw: readSheet(SHEETS.VERIFIKASI_LAPOR_DIRI),
+    induksiRaw: readSheet(SHEETS.KELAS_INDUKSI),
+    serdikRaw: readSheet(SHEETS.SERTIFIKAT_PENDIDIK),
+    distribusiRaw: readSheet(SHEETS.DISTRIBUSI_SERDIK),
     logUpdateRaw: readSheet(SHEETS.LOG_UPDATE),
   };
   const mon = handleGetMonitoring_(session, {});
@@ -886,6 +889,9 @@ function handleRestoreDatabase_(session, payload) {
     [SHEETS.NILAI_RPL, snap.sheetsSnapshot.nilaiRplRaw],
     [SHEETS.PRA_UKIN, snap.sheetsSnapshot.praUkinRaw],
     [SHEETS.VERIFIKASI_LAPOR_DIRI, snap.sheetsSnapshot.verifikasiRaw],
+    [SHEETS.KELAS_INDUKSI, snap.sheetsSnapshot.induksiRaw],
+    [SHEETS.SERTIFIKAT_PENDIDIK, snap.sheetsSnapshot.serdikRaw],
+    [SHEETS.DISTRIBUSI_SERDIK, snap.sheetsSnapshot.distribusiRaw],
     [SHEETS.MODUL_CONFIG, snap.sheetsSnapshot.modulRaw],
     [SHEETS.SETTINGS, snap.sheetsSnapshot.settingsRaw],
   ];
@@ -933,6 +939,9 @@ function handleResetDatabase_(session, payload) {
     clearRowsOnly(SHEETS.RPL);
     clearRowsOnly(SHEETS.NILAI_RPL);
     clearRowsOnly(SHEETS.PRA_UKIN);
+    clearRowsOnly(SHEETS.KELAS_INDUKSI);
+    clearRowsOnly(SHEETS.SERTIFIKAT_PENDIDIK);
+    clearRowsOnly(SHEETS.DISTRIBUSI_SERDIK);
   } else {
     return { ok: false, message: 'Scope reset tidak dikenal.' };
   }
@@ -1053,6 +1062,24 @@ function getCanonicalDatabaseSchemas_() {
       headers: getPeriodsMasterHeaders_(),
       aliases: {},
       textIdHeaders: ['Period_ID'],
+    },
+    {
+      name: SHEETS.KELAS_INDUKSI,
+      headers: getKelasInduksiHeaders_(),
+      aliases: { nopeserta: 'noakun', nomorakun: 'noakun' },
+      textIdHeaders: ['No_Akun', 'NIM', 'WA_Dosen'],
+    },
+    {
+      name: SHEETS.SERTIFIKAT_PENDIDIK,
+      headers: getSerdikHeaders_(),
+      aliases: { nopeserta: 'noakun', nomorakun: 'noakun' },
+      textIdHeaders: ['No_Akun', 'NIM'],
+    },
+    {
+      name: SHEETS.DISTRIBUSI_SERDIK,
+      headers: getDistribusiSerdikHeaders_(),
+      aliases: { nopeserta: 'noakun', nomorakun: 'noakun' },
+      textIdHeaders: ['No_Akun', 'NIM', 'Nomor_Telepon', 'RT', 'RW', 'Kode_Pos', 'Nomor_Resi'],
     },
   ];
 }
@@ -1231,6 +1258,9 @@ function runDatabaseSchemaMigration_(preserveDefaultModulsAndSettings) {
       ['rpl', 'Akses RPL', 'BookOpenCheck', 'Buka', 'Muncul', 'internal', '/rpl', 'Portal RPL belum dibuka atau sedang ditutup.', 3, new Date(), ''],
       ['pra-ukin', 'Pra UKIN', 'Video', 'Buka', 'Muncul', 'internal', '/pra-ukin', 'Pra UKIN belum dibuka.', 4, new Date(), ''],
       ['pembagian-kelas', 'Pembagian Kelas & Walas', 'UsersRound', 'Buka', 'Muncul', 'internal', '/pembagian-kelas', 'Pengumuman pembagian kelas sedang ditutup sementara.', 5, new Date(), ''],
+      ['kelas-induksi', 'Kelas Induksi', 'BookMarked', 'Buka', 'Muncul', 'internal', '/kelas-induksi', 'Informasi Kelas Induksi belum dibuka.', 6, new Date(), ''],
+      ['sertifikat-pendidik', 'Sertifikat Pendidik', 'Award', 'Buka', 'Muncul', 'internal', '/sertifikat-pendidik', 'Layanan Sertifikat Pendidik belum dibuka.', 7, new Date(), ''],
+      ['distribusi-serdik', 'Distribusi Serdik', 'PackageCheck', 'Buka', 'Muncul', 'internal', '/distribusi-serdik', 'Konfirmasi distribusi Sertifikat Pendidik sedang ditutup.', 8, new Date(), ''],
     ];
     if (modSheet) {
       const existingModKeys = {};

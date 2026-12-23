@@ -132,12 +132,14 @@ function handleLoginStaff_(payload) {
         return { ok: false, message: 'Akun staf Anda sedang dinonaktifkan.' };
       }
       const permsRaw = r[9] ? tryParseJsonSafe_(r[9]) : null;
-      const roleNormalized = String(r[4]).trim().toLowerCase(); // 'admin' | 'wali_kelas' | 'verifikator'
+      const roleNormalized = String(r[4]).trim().toLowerCase(); // 'admin' | 'wali_kelas' | 'verifikator' | 'petugas'
       const defaultPerms = roleNormalized === 'verifikator'
         ? ['verifikasi_lapor_diri']
         : roleNormalized === 'wali_kelas'
           ? ['lihat_monitoring', 'verifikasi_pra_ukin', 'kelola_grup_walas']
-          : ['ALL'];
+          : roleNormalized === 'petugas'
+            ? ['isi_distribusi_serdik']
+            : ['ALL'];
       const staff = {
         staffId: String(r[0]),
         username: String(r[1]),

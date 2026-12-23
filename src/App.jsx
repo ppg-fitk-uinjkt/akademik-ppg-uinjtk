@@ -12,6 +12,10 @@ import RplPage from './pages/modules/rpl/RplPage';
 import PraUkinPage from './pages/modules/pra-ukin/PraUkinPage';
 import HasilVerifikasiPage from './pages/modules/verifikasi/HasilVerifikasiPage';
 import PembagianKelasPage from './pages/modules/kelas/PembagianKelasPage';
+import KelasInduksiPage from './pages/modules/kelas-induksi/KelasInduksiPage';
+import SertifikatPendidikPage from './pages/modules/serdik/SertifikatPendidikPage';
+import DistribusiSerdikPage from './pages/modules/distribusi/DistribusiSerdikPage';
+import AdminLiveParticipantFrame from './components/shared/AdminLiveParticipantFrame';
 import AdminOverviewPage from './pages/admin/AdminOverviewPage';
 import PesertaManagementPage from './pages/admin/PesertaManagementPage';
 import MonitoringProgresLaporDiriPage from './pages/admin/MonitoringProgresLaporDiriPage';
@@ -21,6 +25,9 @@ import AdminRplPage from './pages/admin/AdminRplPage';
 import AdminPraUkinPage from './pages/admin/AdminPraUkinPage';
 import VerifikasiLaporDiriAdminPage from './pages/admin/VerifikasiLaporDiriAdminPage';
 import PembagianKelasAdminPage from './pages/admin/PembagianKelasAdminPage';
+import KelasInduksiAdminPage from './pages/admin/KelasInduksiAdminPage';
+import AdminSerdikPage from './pages/admin/AdminSerdikPage';
+import AdminDistribusiSerdikPage from './pages/admin/AdminDistribusiSerdikPage';
 import ModuleConfigPage from './pages/admin/ModuleConfigPage';
 import StaffManagementPage from './pages/admin/StaffManagementPage';
 import SystemSettingsPage from './pages/admin/SystemSettingsPage';
@@ -48,7 +55,10 @@ function PortalRouter() {
       if (perms.includes('penilaian_rpl')) setRoute('/verifikator/rpl');
       else if (perms.includes('verifikasi_lapor_diri')) setRoute('/verifikator');
       else if (perms.includes('verifikasi_pra_ukin')) setRoute('/verifikator/pra-ukin');
+      else if (perms.includes('isi_distribusi_serdik')) setRoute('/petugas/distribusi/isi');
       else setRoute('/verifikator/monitoring');
+    } else if (role === 'petugas') {
+      setRoute('/petugas/distribusi/isi');
     }
   }, [isAuthenticated, role, user, isBypassMode]);
 
@@ -75,6 +85,9 @@ function PortalRouter() {
       if (route === '/pra-ukin') return <PraUkinPage onBack={goHome} />;
       if (route === '/verifikasi-lapor-diri') return <HasilVerifikasiPage onNavigate={setRoute} />;
       if (route === '/pembagian-kelas') return <PembagianKelasPage onNavigate={setRoute} />;
+      if (route === '/kelas-induksi') return <KelasInduksiPage onBack={goHome} />;
+      if (route === '/sertifikat-pendidik') return <SertifikatPendidikPage onBack={goHome} />;
+      if (route === '/distribusi-serdik') return <DistribusiSerdikPage onBack={goHome} />;
       if (route.startsWith('/embed/')) {
         return <EmbeddedModuleView moduleKey={route.replace('/embed/', '')} onBack={goHome} />;
       }
@@ -95,6 +108,13 @@ function PortalRouter() {
       if (route === '/admin/lapor-diri/pengaturan') {
         return <AdminLaporDiriPage viewMode="pengaturan" onNavigate={setRoute} />;
       }
+      if (route === '/admin/lapor-diri/live') {
+        return (
+          <AdminLiveParticipantFrame title="Live Form Lapor Diri Peserta">
+            <LaporDiriPage onBack={() => setRoute('/admin/lapor-diri/monitoring')} />
+          </AdminLiveParticipantFrame>
+        );
+      }
       if (route === '/admin/rpl/monitoring' || route === '/admin/rpl') {
         return <AdminRplPage viewMode="monitoring" />;
       }
@@ -110,6 +130,13 @@ function PortalRouter() {
       if (route === '/admin/rpl/live' || route === '/admin/penilaian-rpl') {
         return <PenilaianRplPage />;
       }
+      if (route === '/admin/rpl/live-form') {
+        return (
+          <AdminLiveParticipantFrame title="Live Form RPL Peserta">
+            <RplPage onBack={() => setRoute('/admin/rpl/monitoring')} onNavigate={setRoute} />
+          </AdminLiveParticipantFrame>
+        );
+      }
       if (route === '/admin/pra-ukin/monitoring' || route === '/admin/pra-ukin') {
         return <AdminPraUkinPage viewMode="monitoring" />;
       }
@@ -119,7 +146,23 @@ function PortalRouter() {
       if (route === '/admin/pra-ukin/live') {
         return <AdminPraUkinPage viewMode="live" />;
       }
-      if (route === '/admin/verifikasi-lapor-diri') return <VerifikasiLaporDiriAdminPage />;
+      if (route === '/admin/pra-ukin/live-form') {
+        return (
+          <AdminLiveParticipantFrame title="Live Form Pra UKIN Peserta">
+            <PraUkinPage onBack={() => setRoute('/admin/pra-ukin/monitoring')} />
+          </AdminLiveParticipantFrame>
+        );
+      }
+      if (route === '/admin/verifikasi-lapor-diri' || route === '/admin/verifikasi-lapor-diri/data') {
+        return <VerifikasiLaporDiriAdminPage />;
+      }
+      if (route === '/admin/verifikasi-lapor-diri/live') {
+        return (
+          <AdminLiveParticipantFrame title="Live Verifikasi Linieritas Peserta">
+            <HasilVerifikasiPage onNavigate={setRoute} />
+          </AdminLiveParticipantFrame>
+        );
+      }
       if (route === '/admin/pembagian-kelas/monitoring' || route === '/admin/pembagian-kelas') {
         return <PembagianKelasAdminPage viewMode="monitoring" />;
       }
@@ -128,6 +171,40 @@ function PortalRouter() {
       }
       if (route === '/admin/pembagian-kelas/live') {
         return <PembagianKelasAdminPage viewMode="live" />;
+      }
+      if (route === '/admin/pembagian-kelas/live-peserta') {
+        return (
+          <AdminLiveParticipantFrame title="Live Pembagian Kelas Peserta">
+            <PembagianKelasPage onNavigate={setRoute} />
+          </AdminLiveParticipantFrame>
+        );
+      }
+      if (route === '/admin/kelas-induksi/monitoring' || route === '/admin/kelas-induksi') {
+        return <KelasInduksiAdminPage forcedTab="monitoring" />;
+      }
+      if (route === '/admin/kelas-induksi/plotting') {
+        return <KelasInduksiAdminPage forcedTab="plotting" />;
+      }
+      if (route === '/admin/kelas-induksi/live') {
+        return <KelasInduksiAdminPage forcedTab="live" />;
+      }
+      if (route === '/admin/sertifikat-pendidik/data' || route === '/admin/sertifikat-pendidik') {
+        return <AdminSerdikPage forcedTab="data" />;
+      }
+      if (route === '/admin/sertifikat-pendidik/live') {
+        return <AdminSerdikPage forcedTab="live" />;
+      }
+      if (route === '/admin/distribusi-serdik/konfirmasi' || route === '/admin/distribusi-serdik') {
+        return <AdminDistribusiSerdikPage forcedTab="konfirmasi" />;
+      }
+      if (route === '/admin/distribusi-serdik/pengaturan') {
+        return <AdminDistribusiSerdikPage forcedTab="pengaturan" />;
+      }
+      if (route === '/admin/distribusi-serdik/isi') {
+        return <AdminDistribusiSerdikPage forcedTab="isi" />;
+      }
+      if (route === '/admin/distribusi-serdik/monitoring') {
+        return <AdminDistribusiSerdikPage forcedTab="monitoring" />;
       }
       if (route === '/admin/moduls') return <ModuleConfigPage />;
       if (route === '/admin/staff') return <StaffManagementPage />;
@@ -146,12 +223,18 @@ function PortalRouter() {
       if (route === '/wali-kelas/linieritas' && perms.includes('verifikasi_lapor_diri')) {
         return <VerifikasiLaporDiriAdminPage />;
       }
+      if (route === '/admin/distribusi-serdik/isi' && perms.includes('isi_distribusi_serdik')) {
+        return <AdminDistribusiSerdikPage forcedTab="isi" />;
+      }
+      if (route === '/admin/distribusi-serdik/monitoring' && perms.includes('isi_distribusi_serdik')) {
+        return <AdminDistribusiSerdikPage forcedTab="monitoring" />;
+      }
       if (route === '/wali-kelas/grup') return <PembagianKelasDosenPage />;
       if (route === '/admin/logs') return <AuditLogPage />;
       return <WaliKelasDashboardPage onNavigate={setRoute} />;
     }
 
-    if (role === 'verifikator') {
+    if (role === 'verifikator' || role === 'petugas') {
       const perms = Array.isArray(user?.permissions) ? user.permissions : [];
       if (route === '/verifikator/rpl' && perms.includes('penilaian_rpl')) {
         return <PenilaianRplPage />;
@@ -159,10 +242,17 @@ function PortalRouter() {
       if (route === '/verifikator/pra-ukin' && perms.includes('verifikasi_pra_ukin')) {
         return <AdminPraUkinPage />;
       }
+      if (route === '/petugas/distribusi/isi' && perms.includes('isi_distribusi_serdik')) {
+        return <AdminDistribusiSerdikPage forcedTab="isi" />;
+      }
+      if (route === '/petugas/distribusi/monitoring' && perms.includes('isi_distribusi_serdik')) {
+        return <AdminDistribusiSerdikPage forcedTab="monitoring" />;
+      }
       if (route === '/verifikator/monitoring' && perms.includes('lihat_monitoring')) {
         return <WaliKelasDashboardPage onNavigate={setRoute} />;
       }
       if (route === '/admin/logs') return <AuditLogPage />;
+      if (perms.includes('isi_distribusi_serdik')) return <AdminDistribusiSerdikPage forcedTab="isi" />;
       if (perms.includes('penilaian_rpl')) return <PenilaianRplPage />;
       if (perms.includes('verifikasi_lapor_diri')) return <VerifikasiLaporDiriAdminPage />;
       if (perms.includes('verifikasi_pra_ukin')) return <AdminPraUkinPage />;

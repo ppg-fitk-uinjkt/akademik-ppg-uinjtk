@@ -550,8 +550,12 @@ function handleImportLaporDiriBatch_(session, payload) {
       ];
 
       if (existingPos !== undefined) {
-        lMatrix[existingPos] = rowData;
-        updated++;
+        if (existingPos < lMatrix.length) {
+          lMatrix[existingPos] = rowData;
+          updated++;
+        } else {
+          newLRows[existingPos - lMatrix.length] = rowData;
+        }
       } else {
         lMap[norm] = lMatrix.length + newLRows.length;
         newLRows.push(rowData);
@@ -563,7 +567,7 @@ function handleImportLaporDiriBatch_(session, payload) {
         const verRec = verifMapGas[noAkun];
         const officialVerif = verRec && verRec.linearity ? verRec.linearity.status : '';
         if (pPos !== undefined) {
-          const pRow = pMatrix[pPos];
+          const pRow = pPos < pMatrix.length ? pMatrix[pPos] : newPRows[pPos - pMatrix.length];
           if (rowData[31]) pRow[6] = rowData[31];
           if (rowData[3]) pRow[8] = rowData[3];
           if (rowData[13]) pRow[10] = rowData[13];

@@ -363,13 +363,13 @@ function handleImportRplBatch_(session, payload) {
 
       const rPos = rMap[norm];
       if (rPos !== undefined) {
-        const target = rMatrix[rPos];
+        const target = rPos < rMatrix.length ? rMatrix[rPos] : newRRows[rPos - rMatrix.length];
         if (item.pedagogik) target[3] = safeSheetText_(item.pedagogik);
         if (item.perangkat) target[4] = safeSheetText_(item.perangkat);
         if (item.profesional) target[5] = safeSheetText_(item.profesional);
         if (item.administrasi) target[6] = safeSheetText_(item.administrasi);
         if (item.inovasi) target[7] = safeSheetText_(item.inovasi);
-        updatedExisting++;
+        if (rPos < rMatrix.length) updatedExisting++;
       } else {
         rMap[norm] = rMatrix.length + newRRows.length;
         newRRows.push([

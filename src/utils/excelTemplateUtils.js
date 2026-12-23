@@ -278,9 +278,80 @@ export async function downloadMasterTemplateCsv(includeExample = true) {
     MASTER_COLUMNS_35,
     rows
   );
+  return rows.length;
 }
 
-export async function downloadActivePlottingTemplateCsv(pesertaList = []) {
+export async function downloadMasterExportXlsx(pesertaList = []) {
+  const rows = (pesertaList || []).map((p, idx) => [
+    String(idx + 1),
+    p.noAkun || '',
+    p.nama || '',
+    p.kategoriPeserta || '',
+    p.jk || '',
+    p.instansi || '',
+    p.mapel || '',
+    p.namaIjazah || '',
+    p.namaIbu || '',
+    p.email || '',
+    p.telp || '',
+    p.npkNuptk || '',
+    p.nik || '',
+    p.nip || '',
+    p.statusPegawai || '',
+    p.golongan || '',
+    p.tempatLahir || '',
+    p.tanggalLahir || '',
+    p.provinsi || '',
+    p.kabupaten || '',
+    p.kecamatan || '',
+    p.kelurahan || '',
+    p.jalan || '',
+    p.rt || '',
+    p.rw || '',
+    p.kodePos || '',
+    p.alamatTempatTugas || '',
+    p.provinsiTugas || '',
+    p.kabupatenTugas || '',
+    p.jenjang || '',
+    p.gelombang || '',
+    p.sumberDana || '',
+    p.statusGuru || '',
+    p.nonAktifPermanen || (p.statusAktif === 'Non-Aktif' ? 'Ya' : 'Tidak'),
+  ]);
+  const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  await triggerXlsxDownload(
+    `Export_Database_Peserta_${stamp}.xlsx`,
+    'Database_Peserta',
+    MASTER_COLUMNS_35,
+    rows
+  );
+  return rows.length;
+}
+
+export async function downloadActivePlottingTemplateCsv(pesertaList = [], templateOnly = true) {
+  if (templateOnly) {
+    const sampleRows = [
+      [
+        '91000090199001',
+        'CONTOH PESERTA, S.Pd.I',
+        'DKI JAKARTA',
+        '081234567890',
+        '081298765432',
+        'KOTA ADM. JAKARTA SELATAN',
+        'PAI-A',
+        'Dr. H. Ahmad Fauzi, M.Ag.',
+        '081311223344',
+        'https://chat.whatsapp.com/contoh-grup-kelas',
+      ],
+    ];
+    await triggerXlsxDownload(
+      'Template_Import_Pembagian_Kelas.xlsx',
+      'Pembagian_Kelas',
+      PLOTTING_COLUMNS,
+      sampleRows
+    );
+    return sampleRows.length;
+  }
   const activeOnly = pesertaList.filter(
     (p) => p.statusAktif === 'Aktif' && String(p.nonAktifPermanen || '').toLowerCase() !== 'ya'
   );
@@ -303,8 +374,9 @@ export async function downloadActivePlottingTemplateCsv(pesertaList = []) {
       p.linkGrupWa || '',
     ];
   });
+  const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
   await triggerXlsxDownload(
-    'Template_Pembagian_Kelas_Peserta_Aktif.xlsx',
+    `Export_Pembagian_Kelas_Peserta_Aktif_${stamp}.xlsx`,
     'Pembagian_Kelas',
     PLOTTING_COLUMNS,
     rows
@@ -312,7 +384,31 @@ export async function downloadActivePlottingTemplateCsv(pesertaList = []) {
   return activeOnly.length;
 }
 
-export async function downloadLinieritasPlottingTemplateXlsx(pesertaList = [], verifikasiRecords = []) {
+export async function downloadActivePlottingExportXlsx(pesertaList = []) {
+  return downloadActivePlottingTemplateCsv(pesertaList, false);
+}
+
+export async function downloadLinieritasPlottingTemplateXlsx(pesertaList = [], verifikasiRecords = [], templateOnly = true) {
+  if (templateOnly) {
+    const sampleRows = [
+      [
+        '91000090199001',
+        'CONTOH PESERTA, S.Pd.I',
+        'Pendidikan Agama Islam',
+        'UIN SYARIF HIDAYATULLAH JAKARTA',
+        'Pendidikan Agama Islam',
+        'LINIER',
+        'VER-01',
+      ],
+    ];
+    await triggerXlsxDownload(
+      'Template_Import_Plotting_Verif_Linieritas.xlsx',
+      'Plot_Verif_Linieritas',
+      LINIERITAS_PLOTTING_COLUMNS,
+      sampleRows
+    );
+    return sampleRows.length;
+  }
   const activeOnly = pesertaList.filter(
     (p) => p.statusAktif === 'Aktif' && String(p.nonAktifPermanen || '').toLowerCase() !== 'ya'
   );
@@ -332,8 +428,9 @@ export async function downloadLinieritasPlottingTemplateXlsx(pesertaList = [], v
       p.verifikatorLinieritas || '',
     ];
   });
+  const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
   await triggerXlsxDownload(
-    'Template_Plotting_Verifikator_Linieritas.xlsx',
+    `Export_Plotting_Verifikator_Linieritas_${stamp}.xlsx`,
     'Plot_Verif_Linieritas',
     LINIERITAS_PLOTTING_COLUMNS,
     rows
@@ -341,7 +438,33 @@ export async function downloadLinieritasPlottingTemplateXlsx(pesertaList = [], v
   return activeOnly.length;
 }
 
-export async function downloadRplTemplateCsv(pesertaList = []) {
+export async function downloadLinieritasPlottingExportXlsx(pesertaList = [], verifikasiRecords = []) {
+  return downloadLinieritasPlottingTemplateXlsx(pesertaList, verifikasiRecords, false);
+}
+
+export async function downloadRplTemplateCsv(pesertaList = [], templateOnly = true) {
+  if (templateOnly) {
+    const sampleRows = [
+      [
+        '91000090199001',
+        'CONTOH PESERTA, S.Pd.I',
+        'PAI-A',
+        'https://drive.google.com/drive/folders/contoh-pedagogik',
+        'https://drive.google.com/drive/folders/contoh-perangkat',
+        'https://drive.google.com/drive/folders/contoh-profesional',
+        'https://drive.google.com/drive/folders/contoh-administrasi',
+        'https://drive.google.com/drive/folders/contoh-inovasi',
+        'WL-01',
+      ],
+    ];
+    await triggerXlsxDownload(
+      'Template_Import_RPL.xlsx',
+      'Data_RPL',
+      RPL_TEMPLATE_COLUMNS,
+      sampleRows
+    );
+    return sampleRows.length;
+  }
   const rows = (pesertaList || []).map((p) => {
     const rpl = p.rpl || {};
     return [
@@ -356,8 +479,9 @@ export async function downloadRplTemplateCsv(pesertaList = []) {
       p.verifikatorRpl || '',
     ];
   });
+  const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
   await triggerXlsxDownload(
-    'Template_Export_Import_RPL.xlsx',
+    `Export_Data_RPL_Lengkap_${stamp}.xlsx`,
     'Data_RPL',
     RPL_TEMPLATE_COLUMNS,
     rows
@@ -365,7 +489,32 @@ export async function downloadRplTemplateCsv(pesertaList = []) {
   return rows.length;
 }
 
-export async function downloadPraUkinTemplateCsv(pesertaList = []) {
+export async function downloadRplExportXlsx(pesertaList = []) {
+  return downloadRplTemplateCsv(pesertaList, false);
+}
+
+export async function downloadPraUkinTemplateCsv(pesertaList = [], templateOnly = true) {
+  if (templateOnly) {
+    const sampleRows = [
+      [
+        '91000090199001',
+        'CONTOH PESERTA, S.Pd.I',
+        'PAI-A',
+        'https://drive.google.com/file/d/contoh-video-ukin/view',
+        'https://drive.google.com/file/d/contoh-perangkat-ukin/view',
+        'Belum Dinilai',
+        'Belum Dinilai',
+        'WL-01',
+      ],
+    ];
+    await triggerXlsxDownload(
+      'Template_Import_Pra_UKIN.xlsx',
+      'Data_Pra_UKIN',
+      PRA_UKIN_TEMPLATE_COLUMNS,
+      sampleRows
+    );
+    return sampleRows.length;
+  }
   const rows = (pesertaList || []).map((p) => {
     const ukin = p.praUkin || {};
     return [
@@ -379,13 +528,18 @@ export async function downloadPraUkinTemplateCsv(pesertaList = []) {
       p.verifikatorUkin || '',
     ];
   });
+  const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
   await triggerXlsxDownload(
-    'Template_Export_Import_Pra_UKIN.xlsx',
+    `Export_Data_Pra_UKIN_Lengkap_${stamp}.xlsx`,
     'Data_Pra_UKIN',
     PRA_UKIN_TEMPLATE_COLUMNS,
     rows
   );
   return rows.length;
+}
+
+export async function downloadPraUkinExportXlsx(pesertaList = []) {
+  return downloadPraUkinTemplateCsv(pesertaList, false);
 }
 
 export async function downloadLaporDiriExportCsv(pesertaList = [], verifikasiRecords = []) {
@@ -535,84 +689,9 @@ export async function downloadLaporDiriExportCsv(pesertaList = [], verifikasiRec
   return rows.length;
 }
 
-export async function downloadLaporDiriTemplateXlsx(pesertaList = []) {
-  const rows = (pesertaList || []).map((p) => {
-    const ld = p.laporDiri || {};
-    const statusText = ld.filled
-      ? (ld.statusLaporDiri || String(ld.revisiStatus ?? 0))
-      : '';
-    return [
-      ld.timestamp || '',
-      p.noAkun || '',
-      ld.namaLengkap || p.nama || '',
-      ld.namaIjazahS1 || p.namaIjazah || '',
-      ld.tempatlahir || p.tempatLahir || '',
-      ld.tanggallahir || '',
-      ld.npk || '',
-      ld.nuptk || '',
-      ld.nisn || '',
-      ld.disabilitas || '',
-      ld.statusGuru || p.statusGuru || '',
-      ld.nip || '',
-      ld.statusKawin || ld.nikah || '',
-      ld.emailPribadi || p.email || '',
-      ld.namaAyah || '',
-      ld.namaIbu || p.namaIbu || '',
-      ld.whatsapp || p.telp || '',
-      ld.kontakDarurat || '',
-      ld.hubDarurat || '',
-      ld.dom_jalan || p.jalan || '',
-      ld.dom_rt || p.rt || '',
-      ld.dom_rw || p.rw || '',
-      ld.dom_prov || '',
-      ld.dom_prov_nama || p.provinsi || '',
-      ld.dom_kab || '',
-      ld.dom_kab_nama || p.kabupaten || '',
-      ld.dom_kec || '',
-      ld.dom_kec_nama || p.kecamatan || '',
-      ld.dom_kel || '',
-      ld.dom_kel_nama || p.kelurahan || '',
-      ld.dom_kodepos || p.kodePos || '',
-      ld.satker_nama || p.instansi || '',
-      ld.JenjangMengajar || p.jenjang || '',
-      ld.sat_jalan || p.alamatTempatTugas || '',
-      ld.sat_rt || '',
-      ld.sat_rw || '',
-      ld.sat_prov || '',
-      ld.sat_prov_nama || p.provinsiTugas || '',
-      ld.sat_kab || '',
-      ld.sat_kab_nama || p.kabupatenTugas || '',
-      ld.sat_kec || '',
-      ld.sat_kec_nama || '',
-      ld.sat_kel || '',
-      ld.sat_kel_nama || '',
-      ld.sat_kodepos || '',
-      ld.tmtMengajar || '',
-      ld.honor || '',
-      ld.s1Univ || '',
-      ld.s1Prodi || '',
-      ld.s1Lulus || '',
-      ld.s1NoIjazah || '',
-      ld.riwayatS1File || '',
-      ld.s2Univ || '',
-      ld.s2Prodi || '',
-      ld.s2Lulus || '',
-      ld.s2NoIjazah || '',
-      ld.riwayatS2File || '',
-      ld.ijazahS1 || '',
-      ld.transkripS1 || '',
-      ld.izinSekolah || '',
-      ld.skGuru || '',
-      ld.paktaIntegritas || '',
-      ld.pasFoto || '',
-      ld.ktp || '',
-      ld.ketSehat || '',
-      statusText,
-    ];
-  });
-
-  if (!rows.length) {
-    rows.push([
+export async function downloadLaporDiriTemplateXlsx() {
+  const rows = [
+    [
       '2026-06-01 09:00:00',
       '91000090199001',
       'CONTOH PESERTA, S.Pd.I',
@@ -679,11 +758,11 @@ export async function downloadLaporDiriTemplateXlsx(pesertaList = []) {
       'https://drive.google.com/file/d/contoh-ktp/view',
       'https://drive.google.com/file/d/contoh-sehat/view',
       '0',
-    ]);
-  }
+    ],
+  ];
 
   await triggerXlsxDownload(
-    'Template_Import_Lapor_Diri.xlsx',
+    'Template_Import_Lapor_Diri_66_Kolom.xlsx',
     'Lapor_Diri',
     LAPOR_DIRI_IMPORT_COLUMNS_66,
     rows
@@ -1214,5 +1293,241 @@ export function mapRowsToLaporDiriImport(parsedRows) {
         revisiStatus: parseLaporRevisiStatus(statusRaw),
       };
     })
+    .filter((x) => x.noAkun);
+}
+
+// ==================== HELPER AMAN BACA KOLOM TEMPLATE BARU ====================
+function pickFirstCell(r, aliases = []) {
+  for (let i = 0; i < aliases.length; i++) {
+    const val = r[aliases[i]];
+    if (val !== undefined && val !== '') return String(val).trim();
+  }
+  return '';
+}
+
+function cleanAkunImport(raw) {
+  return String(raw || '').trim().replace(/^'/, '');
+}
+
+// ==================== KELAS INDUKSI TEMPLATE & EKSPOR (.XLSX) ====================
+export const INDUKSI_HEADERS = [
+  'No',
+  'Nomor Akun',
+  'Nama Lengkap',
+  'Bidang Studi PPG',
+  'Kelas Reguler',
+  'Kelas Induksi',
+  'Dosen / Pengampu Induksi',
+  'WA Dosen Induksi',
+  'Link Grup Kelas Induksi',
+  'Status Grup Induksi',
+];
+
+export async function downloadInduksiTemplateXlsx(rowsData = [], templateOnly = true) {
+  if (templateOnly) {
+    const sampleRows = [
+      [
+        '1',
+        '91000090199001',
+        'CONTOH PESERTA, S.Pd.I',
+        'Pendidikan Agama Islam',
+        'PAI-A',
+        'INDUKSI-A',
+        'Dr. H. Ahmad Fauzi, M.Ag.',
+        '081311223344',
+        'https://chat.whatsapp.com/contoh-induksi',
+        'BELUM MASUK GRUP',
+      ],
+    ];
+    await triggerXlsxDownload(
+      'Template_Import_Kelas_Induksi.xlsx',
+      'Plotting_Kelas_Induksi',
+      INDUKSI_HEADERS,
+      sampleRows
+    );
+    return sampleRows.length;
+  }
+  const active = (rowsData || []).filter((p) => p.statusAktif !== 'Non-Aktif');
+  const dataRows = active.map((p, idx) => [
+    String(idx + 1),
+    p.noAkun || '',
+    p.nama || '',
+    p.mapel || '',
+    p.kelasReguler || p.kelas || '',
+    p.kelasInduksi && p.kelasInduksi !== 'BELUM DIPLOT' ? p.kelasInduksi : 'INDUKSI-A',
+    p.dosenInduksi && p.dosenInduksi !== 'Belum Diplot' ? p.dosenInduksi : '',
+    p.waDosen || '',
+    p.linkGrup || '',
+    p.statusGrup || 'BELUM MASUK GRUP',
+  ]);
+  const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  await triggerXlsxDownload(
+    `Export_Plotting_Kelas_Induksi_${stamp}.xlsx`,
+    'Plotting_Kelas_Induksi',
+    INDUKSI_HEADERS,
+    dataRows
+  );
+  return dataRows.length;
+}
+
+export async function downloadInduksiExportXlsx(rowsData = []) {
+  return downloadInduksiTemplateXlsx(rowsData, false);
+}
+
+export function mapRowsToInduksiImport(rows) {
+  return rows
+    .map((r) => ({
+      __links: extractRowLinks(r),
+      noAkun: cleanAkunImport(pickFirstCell(r, ['nomor akun', 'no akun', 'no_akun'])),
+      nama: pickFirstCell(r, ['nama lengkap', 'nama']),
+      kelasInduksi: pickFirstCell(r, ['kelas induksi', 'kelas']),
+      dosenInduksi: pickFirstCell(r, ['dosen / pengampu induksi', 'dosen induksi', 'wali kelas']),
+      waDosen: cleanAkunImport(pickFirstCell(r, ['wa dosen induksi', 'wa dosen', 'nomor wali kelas'])),
+      linkGrup: pickFirstCell(r, ['link grup kelas induksi', 'link grup kelas', 'link grup']),
+      statusGrup: pickFirstCell(r, ['status grup induksi', 'status grup']),
+    }))
+    .filter((x) => x.noAkun);
+}
+
+// ==================== SERTIFIKAT PENDIDIK TEMPLATE & EKSPOR (.XLSX) ====================
+export const SERDIK_HEADERS = [
+  'Nomor Akun',
+  'NIM',
+  'Link Sertifikat',
+];
+
+export const SERDIK_EXPORT_HEADERS = [
+  'Nomor Akun',
+  'NIM',
+  'Nama Lengkap',
+  'Bidang Studi',
+  'Kelas',
+  'Link Sertifikat',
+];
+
+export async function downloadSerdikTemplateXlsx() {
+  const sampleRows = [
+    ['91000090199001', '2126010001', 'https://drive.google.com/file/d/contoh/view'],
+  ];
+  await triggerXlsxDownload(
+    'Template_Import_Sertifikat_Pendidik.xlsx',
+    'Sertifikat_Pendidik',
+    SERDIK_HEADERS,
+    sampleRows
+  );
+  return sampleRows.length;
+}
+
+export async function downloadSerdikExportXlsx(serdikRows = []) {
+  const dataRows = (serdikRows || []).map((r) => [
+    r.noAkun || '',
+    r.nim || '',
+    r.nama || '',
+    r.bidang || r.mapel || '',
+    r.kelas || '',
+    r.linkSertifikat || '',
+  ]);
+  const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  await triggerXlsxDownload(
+    `Export_Sertifikat_Pendidik_${stamp}.xlsx`,
+    'Sertifikat_Pendidik',
+    SERDIK_EXPORT_HEADERS,
+    dataRows
+  );
+  return dataRows.length;
+}
+
+export function mapRowsToSerdikImport(rows) {
+  return rows
+    .map((r) => ({
+      __links: extractRowLinks(r),
+      noAkun: cleanAkunImport(pickFirstCell(r, ['nomor akun', 'no akun', 'no_akun'])),
+      nim: cleanAkunImport(pickFirstCell(r, ['nim'])),
+      linkSertifikat: pickFirstCell(r, ['link sertifikat', 'link serdik', 'url sertifikat']),
+    }))
+    .filter((x) => x.noAkun);
+}
+
+// ==================== DISTRIBUSI SERDIK TEMPLATE & EKSPOR (.XLSX) ====================
+export const DISTRIBUSI_HEADERS = [
+  'Nomor Akun',
+  'NIM',
+  'Nama Lengkap',
+  'Bidang Studi',
+  'Metode (DIAMBIL/DIKIRIM)',
+  'Jadwal / Alamat',
+  'Nomor Telepon',
+  'Tanggal Distribusi',
+  'Status Distribusi',
+  'Nomor Resi (Pos)',
+  'Konfirmasi Penerimaan',
+  'Jenis Kendala',
+];
+
+export async function downloadDistribusiTemplateXlsx(distRows = [], templateOnly = true) {
+  if (templateOnly) {
+    const sampleRows = [
+      [
+        '91000090199001',
+        '2126010001',
+        'CONTOH PESERTA, S.Pd.I',
+        'Pendidikan Agama Islam',
+        'DIKIRIM',
+        'Jl. Ir. H. Juanda No. 95',
+        '081234567890',
+        'Senin, 10 Agustus 2026',
+        'Dikirim dengan nomor resi P260810001',
+        'P260810001',
+        '',
+        '',
+      ],
+    ];
+    await triggerXlsxDownload(
+      'Template_Import_Status_Distribusi_Serdik.xlsx',
+      'Status_Distribusi_Serdik',
+      DISTRIBUSI_HEADERS,
+      sampleRows
+    );
+    return sampleRows.length;
+  }
+  const dataRows = (distRows || []).map((r) => [
+    r.noAkun || '',
+    r.nim || '',
+    r.nama || '',
+    r.bidangStudi || r.mapel || '',
+    r.metode || '',
+    r.metode === 'DIKIRIM' ? (r.addressText || '') : (r.jadwalAmbil || ''),
+    r.phoneNumber || '',
+    r.tanggalDistribusi || '',
+    r.statusDistribusi || '',
+    r.nomorResi || '',
+    r.konfirmasiStatus || '',
+    r.konfirmasiKendala || '',
+  ]);
+  const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  await triggerXlsxDownload(
+    `Export_Status_Distribusi_Serdik_${stamp}.xlsx`,
+    'Status_Distribusi_Serdik',
+    DISTRIBUSI_HEADERS,
+    dataRows
+  );
+  return dataRows.length;
+}
+
+export async function downloadDistribusiExportXlsx(distRows = []) {
+  return downloadDistribusiTemplateXlsx(distRows, false);
+}
+
+export function mapRowsToDistribusiImport(rows) {
+  return rows
+    .map((r) => ({
+      __links: extractRowLinks(r),
+      noAkun: cleanAkunImport(pickFirstCell(r, ['nomor akun', 'no akun', 'no_akun'])),
+      nama: pickFirstCell(r, ['nama lengkap', 'nama']),
+      metode: pickFirstCell(r, ['metode (diambil/dikirim)', 'metode']),
+      tanggalDistribusi: pickFirstCell(r, ['tanggal distribusi', 'hari/tanggal distribusi']),
+      statusDistribusi: pickFirstCell(r, ['status distribusi']),
+      nomorResi: cleanAkunImport(pickFirstCell(r, ['nomor resi (pos)', 'nomor resi', 'resi'])),
+    }))
     .filter((x) => x.noAkun);
 }

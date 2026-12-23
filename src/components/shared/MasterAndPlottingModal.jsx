@@ -4,22 +4,36 @@ import { callApi } from '../../services/apiClient';
 import { invalidateMonitoringCache } from '../../services/monitoringStore';
 import { useToast } from '../../context/ToastContext';
 import {
+  downloadActivePlottingExportXlsx,
   downloadActivePlottingTemplateCsv,
+  downloadDistribusiExportXlsx,
+  downloadDistribusiTemplateXlsx,
+  downloadInduksiExportXlsx,
+  downloadInduksiTemplateXlsx,
   downloadIntegratedRekapCsv,
   downloadLaporDiriExportCsv,
   downloadLaporDiriTemplateXlsx,
+  downloadLinieritasPlottingExportXlsx,
   downloadLinieritasPlottingTemplateXlsx,
+  downloadMasterExportXlsx,
   downloadMasterTemplateCsv,
+  downloadPraUkinExportXlsx,
   downloadPraUkinTemplateCsv,
+  downloadRplExportXlsx,
   downloadRplTemplateCsv,
+  downloadSerdikExportXlsx,
+  downloadSerdikTemplateXlsx,
   downloadStatusPesertaTemplateXlsx,
   extractRowLinks,
+  mapRowsToDistribusiImport,
+  mapRowsToInduksiImport,
   mapRowsToLaporDiriImport,
   mapRowsToLinieritasPlotting,
   mapRowsToMasterPeserta,
   mapRowsToPlottingWalas,
   mapRowsToPraUkinImport,
   mapRowsToRplImport,
+  mapRowsToSerdikImport,
   mapRowsToStatusPesertaImport,
   parseDelimitedText,
   parseExcelFile,
@@ -35,11 +49,14 @@ const MODES = [
   { id: 'master', label: '1. DB Peserta' },
   { id: 'lapor_diri_io', label: '2. Lapor Diri' },
   { id: 'plotting', label: '3. Kelas' },
-  { id: 'linieritas_io', label: '4. Linieritas' },
-  { id: 'rpl_io', label: '5. RPL' },
-  { id: 'ukin_io', label: '6. Pra UKIN' },
-  { id: 'status_io', label: '7. Status SSO' },
-  { id: 'rekap', label: '8. Ekspor' },
+  { id: 'induksi_io', label: '4. Induksi' },
+  { id: 'linieritas_io', label: '5. Linieritas' },
+  { id: 'rpl_io', label: '6. RPL' },
+  { id: 'ukin_io', label: '7. Pra UKIN' },
+  { id: 'serdik_io', label: '8. Serdik' },
+  { id: 'distribusi_io', label: '9. Distribusi' },
+  { id: 'status_io', label: '10. Status SSO' },
+  { id: 'rekap', label: '11. Ekspor' },
 ];
 
 const readLocalEvidenceFile = (file) =>
@@ -75,6 +92,9 @@ export default function MasterAndPlottingModal({
   peserta = [],
   staff = [],
   verifikasiRecords = [],
+  induksiRows = [],
+  serdikRows = [],
+  distribusiRows = [],
   onSuccess,
 }) {
   const { showToast } = useToast();
@@ -126,41 +146,43 @@ export default function MasterAndPlottingModal({
 
   const parsedPreview = useMemo(() => {
     if (!sourceRows.length || mode === 'rekap') return [];
+    const seenInFile = new Set();
     const enrich = (mapped) =>
-      mapped.map((item, idx) => ({
-        ...item,
-        __links: item.__links?.length ? item.__links : extractRowLinks(sourceRows[idx] || item),
-      }));
-    if (mode === 'master') {
-      const seenInFile = new Set();
-      return enrich(mapRowsToMasterPeserta(sourceRows)).map((row) => {
-        const k = normAkunKey(row.noAkun);
+      mapped.map((item, idx) => {
+        const k = normAkunKey(item.noAkun);
         let __dupStatus = 'BARU';
-        if (existingAkunSet.has(k)) {
+        if (mode === 'master' && existingAkunSet.has(k)) {
           __dupStatus = 'SUDAH_ADA';
-        } else if (seenInFile.has(k)) {
+        } else if (k && seenInFile.has(k)) {
           __dupStatus = 'GANDA_FILE';
         } else if (k) {
           seenInFile.add(k);
         }
-        return { ...row, __dupStatus };
+        return {
+          ...item,
+          __dupStatus,
+          __links: item.__links?.length ? item.__links : extractRowLinks(sourceRows[idx] || item),
+        };
       });
-    }
+    if (mode === 'master') return enrich(mapRowsToMasterPeserta(sourceRows));
     if (mode === 'lapor_diri_io') return enrich(mapRowsToLaporDiriImport(sourceRows));
+    if (mode === 'induksi_io') return enrich(mapRowsToInduksiImport(sourceRows));
     if (mode === 'linieritas_io') return enrich(mapRowsToLinieritasPlotting(sourceRows, staff));
     if (mode === 'rpl_io') return enrich(mapRowsToRplImport(sourceRows, staff));
     if (mode === 'ukin_io') return enrich(mapRowsToPraUkinImport(sourceRows, staff));
+    if (mode === 'serdik_io') return enrich(mapRowsToSerdikImport(sourceRows));
+    if (mode === 'distribusi_io') return enrich(mapRowsToDistribusiImport(sourceRows));
     if (mode === 'status_io') return enrich(mapRowsToStatusPesertaImport(sourceRows, peserta));
     return enrich(mapRowsToPlottingWalas(sourceRows));
   }, [sourceRows, mode, staff, peserta, existingAkunSet]);
 
   const masterNewRowsCount = useMemo(
-    () => (mode === 'master' ? parsedPreview.filter((r) => r.__dupStatus === 'BARU').length : parsedPreview.length),
+    () => parsedPreview.filter((r) => (mode === 'master' ? r.__dupStatus === 'BARU' : r.__dupStatus !== 'GANDA_FILE')).length,
     [mode, parsedPreview]
   );
   const masterSkippedCount = useMemo(
-    () => (mode === 'master' ? parsedPreview.length - masterNewRowsCount : 0),
-    [mode, parsedPreview, masterNewRowsCount]
+    () => parsedPreview.length - masterNewRowsCount,
+    [parsedPreview, masterNewRowsCount]
   );
 
   const handleFileUpload = async (e) => {
@@ -196,7 +218,7 @@ export default function MasterAndPlottingModal({
     setSaving(true);
     try {
       let cleanRows = parsedPreview
-        .filter((r) => (mode === 'master' ? r.__dupStatus === 'BARU' : true))
+        .filter((r) => (mode === 'master' ? r.__dupStatus === 'BARU' : r.__dupStatus !== 'GANDA_FILE'))
         .map(({ __links, __dupStatus, ...rest }) => rest);
 
       if (mode === 'master' && !cleanRows.length) {
@@ -279,10 +301,16 @@ export default function MasterAndPlottingModal({
           ? 'admin.importPesertaBatch'
           : mode === 'lapor_diri_io'
           ? 'admin.importLaporDiriBatch'
+          : mode === 'induksi_io'
+          ? 'induksi.importBatch'
           : mode === 'rpl_io'
           ? 'admin.importRplBatch'
           : mode === 'ukin_io'
           ? 'admin.importPraUkinBatch'
+          : mode === 'serdik_io'
+          ? 'serdik.importBatch'
+          : mode === 'distribusi_io'
+          ? 'distribusi.importStatusBatch'
           : mode === 'status_io'
           ? 'admin.importStatusPesertaBatch'
           : 'admin.importPlottingBatch';
@@ -376,7 +404,7 @@ export default function MasterAndPlottingModal({
       }
     >
       <div className="space-y-4">
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-1.5 p-1.5 bg-slate-100 rounded-xl">
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-1.5 p-1.5 bg-slate-100 rounded-xl">
           {MODES.map((t) => (
             <button
               key={t.id}
@@ -404,6 +432,18 @@ export default function MasterAndPlottingModal({
         ) : mode === 'lapor_diri_io' ? (
           <StatusBanner tone="info" title="Template Import Lapor Diri 66 Kolom A–BN (.XLSX)">
             Header persis file Lapor Diri (<code>Time Stamp</code> s.d. <code>Status Lapor Diri</code>, termasuk 2 kolom <code>File Ijazah S1</code> di AZ &amp; BF). Tautan berkas bisa diuji langsung di pop-up sebelum impor.
+          </StatusBanner>
+        ) : mode === 'induksi_io' ? (
+          <StatusBanner tone="success" title="Template Plotting Kelas Induksi (.XLSX — Peserta Aktif)">
+            Khusus memplot <code>Kelas Induksi</code>, <code>Dosen / Pengampu Induksi</code>, <code>WA Dosen Induksi</code>, dan <code>Link Grup Kelas Induksi</code> untuk peserta aktif.
+          </StatusBanner>
+        ) : mode === 'serdik_io' ? (
+          <StatusBanner tone="info" title="Template Import & Export Sertifikat Pendidik (.XLSX)">
+            Format wajib 3 kolom: <code>Nomor Akun</code>, <code>NIM</code>, dan <code>Link Sertifikat</code>. Link dapat diuji langsung melalui pop-up pratinjau sebelum disimpan.
+          </StatusBanner>
+        ) : mode === 'distribusi_io' ? (
+          <StatusBanner tone="info" title="Template Status Distribusi Sertifikat Pendidik (.XLSX)">
+            Untuk ekspor monitoring distribusi maupun impor massal status pengambilan / pengiriman (<code>Tanggal Distribusi</code>, <code>Status Distribusi</code>, <code>Nomor Resi (Pos)</code>).
           </StatusBanner>
         ) : mode === 'linieritas_io' ? (
           <StatusBanner tone="info" title="Plotting Khusus Verifikator Linieritas (.XLSX — Peserta Aktif)">
@@ -442,94 +482,224 @@ export default function MasterAndPlottingModal({
                   icon={Download}
                   onClick={async () => {
                     await downloadMasterTemplateCsv(true);
-                    showToast('success', 'Template Excel Master (.xlsx) berhasil diunduh.');
+                    showToast('success', 'Template Import Master Kosong + 1 Baris Contoh (.xlsx) diunduh.');
                   }}
                 >
-                  Unduh Template Excel (.xlsx +Contoh)
+                  Unduh Template Import (1 Contoh)
                 </Button>
+                <Button
+                  variant="emerald"
+                  size="sm"
+                  icon={Download}
+                  onClick={async () => {
+                    const total = await downloadMasterExportXlsx(peserta);
+                    showToast('success', `Ekspor Master Peserta Lengkap (.xlsx) selesai (${total} peserta, kunci Nomor Akun).`);
+                  }}
+                >
+                  Ekspor Data Lengkap (.xlsx)
+                </Button>
+              </>
+            ) : mode === 'lapor_diri_io' ? (
+              <>
                 <Button
                   variant="outline"
                   size="sm"
                   icon={Download}
                   onClick={async () => {
-                    await downloadMasterTemplateCsv(false);
-                    showToast('success', 'Template Excel Header Kosong (.xlsx) diunduh.');
+                    await downloadLaporDiriTemplateXlsx();
+                    showToast('success', 'Template Import Lapor Diri 66 Kolom (1 Baris Contoh) diunduh.');
                   }}
                 >
-                  Unduh Header Kosong (.xlsx)
+                  Unduh Template Import (1 Contoh)
+                </Button>
+                <Button
+                  variant="emerald"
+                  size="sm"
+                  icon={Download}
+                  onClick={async () => {
+                    const total = await downloadLaporDiriExportCsv(peserta, verifikasiRecords);
+                    showToast('success', `Ekspor Lapor Diri Lengkap (.xlsx) selesai (${total} peserta).`);
+                  }}
+                >
+                  Ekspor Lapor Diri Lengkap (.xlsx)
                 </Button>
               </>
-            ) : mode === 'lapor_diri_io' ? (
-              <Button
-                variant="primary"
-                size="sm"
-                icon={Download}
-                onClick={async () => {
-                  const total = await downloadLaporDiriTemplateXlsx(peserta);
-                  showToast('success', `Template Import Lapor Diri 66 Kolom (.xlsx) diunduh (${total} baris).`);
-                }}
-              >
-                Unduh Template Lapor Diri (.xlsx)
-              </Button>
+            ) : mode === 'induksi_io' ? (
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  icon={Download}
+                  onClick={async () => {
+                    await downloadInduksiTemplateXlsx();
+                    showToast('success', 'Template Import Kelas Induksi (1 Baris Contoh) diunduh.');
+                  }}
+                >
+                  Unduh Template Import (1 Contoh)
+                </Button>
+                <Button
+                  variant="emerald"
+                  size="sm"
+                  icon={Download}
+                  onClick={async () => {
+                    const source = induksiRows.length ? induksiRows : peserta;
+                    const total = await downloadInduksiExportXlsx(source);
+                    showToast('success', `Ekspor Kelas Induksi Lengkap (.xlsx) selesai (${total} aktif).`);
+                  }}
+                >
+                  Ekspor Kelas Induksi Lengkap (.xlsx)
+                </Button>
+              </>
+            ) : mode === 'serdik_io' ? (
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  icon={Download}
+                  onClick={async () => {
+                    await downloadSerdikTemplateXlsx();
+                    showToast('success', 'Template Import Serdik 3 Kolom (1 Baris Contoh) diunduh.');
+                  }}
+                >
+                  Unduh Template Import (1 Contoh)
+                </Button>
+                <Button
+                  variant="emerald"
+                  size="sm"
+                  icon={Download}
+                  onClick={async () => {
+                    const source = serdikRows.length ? serdikRows : peserta;
+                    const total = await downloadSerdikExportXlsx(source);
+                    showToast('success', `Ekspor Sertifikat Pendidik Lengkap (.xlsx) selesai (${total} peserta).`);
+                  }}
+                >
+                  Ekspor Serdik Lengkap (.xlsx)
+                </Button>
+              </>
+            ) : mode === 'distribusi_io' ? (
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  icon={Download}
+                  onClick={async () => {
+                    await downloadDistribusiTemplateXlsx();
+                    showToast('success', 'Template Import Status Distribusi (1 Baris Contoh) diunduh.');
+                  }}
+                >
+                  Unduh Template Import (1 Contoh)
+                </Button>
+                <Button
+                  variant="emerald"
+                  size="sm"
+                  icon={Download}
+                  onClick={async () => {
+                    const source = distribusiRows.length ? distribusiRows : peserta;
+                    const total = await downloadDistribusiExportXlsx(source);
+                    showToast('success', `Ekspor Status Distribusi Lengkap (.xlsx) selesai (${total} peserta).`);
+                  }}
+                >
+                  Ekspor Distribusi Lengkap (.xlsx)
+                </Button>
+              </>
             ) : mode === 'linieritas_io' ? (
-              <Button
-                variant="primary"
-                size="sm"
-                icon={Download}
-                onClick={async () => {
-                  const total = await downloadLinieritasPlottingTemplateXlsx(peserta, verifikasiRecords);
-                  showToast('success', `Template Plotting Verif Linieritas (.xlsx) diunduh (${total} aktif).`);
-                }}
-              >
-                Unduh Template Verif Linieritas (.xlsx)
-              </Button>
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  icon={Download}
+                  onClick={async () => {
+                    await downloadLinieritasPlottingTemplateXlsx();
+                    showToast('success', 'Template Import Verif Linieritas (1 Baris Contoh) diunduh.');
+                  }}
+                >
+                  Unduh Template Import (1 Contoh)
+                </Button>
+                <Button
+                  variant="emerald"
+                  size="sm"
+                  icon={Download}
+                  onClick={async () => {
+                    const total = await downloadLinieritasPlottingExportXlsx(peserta, verifikasiRecords);
+                    showToast('success', `Ekspor Verif Linieritas Lengkap (.xlsx) selesai (${total} aktif).`);
+                  }}
+                >
+                  Ekspor Verif Linieritas Lengkap (.xlsx)
+                </Button>
+              </>
             ) : mode === 'rpl_io' ? (
-              <Button
-                variant="primary"
-                size="sm"
-                icon={Download}
-                onClick={async () => {
-                  const total = await downloadRplTemplateCsv(peserta);
-                  showToast('success', `Template Export/Import RPL (.xlsx) diunduh (${total} peserta).`);
-                }}
-              >
-                Unduh Export/Template RPL (.xlsx)
-              </Button>
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  icon={Download}
+                  onClick={async () => {
+                    await downloadRplTemplateCsv();
+                    showToast('success', 'Template Import RPL (1 Baris Contoh) diunduh.');
+                  }}
+                >
+                  Unduh Template Import (1 Contoh)
+                </Button>
+                <Button
+                  variant="emerald"
+                  size="sm"
+                  icon={Download}
+                  onClick={async () => {
+                    const total = await downloadRplExportXlsx(peserta);
+                    showToast('success', `Ekspor Data RPL Lengkap (.xlsx) selesai (${total} peserta).`);
+                  }}
+                >
+                  Ekspor RPL Lengkap (.xlsx)
+                </Button>
+              </>
             ) : mode === 'ukin_io' ? (
-              <Button
-                variant="primary"
-                size="sm"
-                icon={Download}
-                onClick={async () => {
-                  const total = await downloadPraUkinTemplateCsv(peserta);
-                  showToast('success', `Template Export/Import Pra UKIN (.xlsx) diunduh (${total} peserta).`);
-                }}
-              >
-                Unduh Export/Template Pra UKIN (.xlsx)
-              </Button>
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  icon={Download}
+                  onClick={async () => {
+                    await downloadPraUkinTemplateCsv();
+                    showToast('success', 'Template Import Pra UKIN (1 Baris Contoh) diunduh.');
+                  }}
+                >
+                  Unduh Template Import (1 Contoh)
+                </Button>
+                <Button
+                  variant="emerald"
+                  size="sm"
+                  icon={Download}
+                  onClick={async () => {
+                    const total = await downloadPraUkinExportXlsx(peserta);
+                    showToast('success', `Ekspor Data Pra UKIN Lengkap (.xlsx) selesai (${total} peserta).`);
+                  }}
+                >
+                  Ekspor Pra UKIN Lengkap (.xlsx)
+                </Button>
+              </>
             ) : mode === 'status_io' ? (
               <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  icon={Download}
+                  onClick={async () => {
+                    await downloadStatusPesertaTemplateXlsx(peserta, 'template_sample');
+                    showToast('success', 'Template 5-kolom Non-Aktif (1 Baris Contoh) berhasil diunduh.');
+                  }}
+                >
+                  Unduh Template Import (1 Contoh)
+                </Button>
                 <Button
                   variant="primary"
                   size="sm"
                   icon={Download}
                   onClick={async () => {
-                    await downloadStatusPesertaTemplateXlsx(peserta, 'template_sample');
-                    showToast('success', 'Template 5-kolom Non-Aktif (.xlsx) berhasil diunduh.');
+                    const total = await downloadStatusPesertaTemplateXlsx(peserta, 'export_all');
+                    showToast('success', `Ekspor Status Keaktifan Lengkap (.xlsx) selesai (${total} peserta).`);
                   }}
                 >
-                  Unduh Template (.xlsx)
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  icon={Download}
-                  onClick={async () => {
-                    const total = await downloadStatusPesertaTemplateXlsx(peserta, 'template_accounts');
-                    showToast('success', `Template 5-kolom berisi ${total} Nomor Akun (.xlsx) diunduh.`);
-                  }}
-                >
-                  Template + Nomor Akun (.xlsx)
+                  Ekspor Status Lengkap (.xlsx)
                 </Button>
                 <Button
                   variant="emerald"
@@ -537,14 +707,25 @@ export default function MasterAndPlottingModal({
                   icon={Download}
                   onClick={async () => {
                     const total = await downloadStatusPesertaTemplateXlsx(peserta, 'export_non_aktif');
-                    showToast('success', `Export Non-Aktif 5-kolom (.xlsx) selesai (${total} peserta).`);
+                    showToast('success', `Ekspor Peserta Non-Aktif (.xlsx) selesai (${total} peserta).`);
                   }}
                 >
-                  Export Non-Aktif (.xlsx)
+                  Ekspor Non-Aktif (.xlsx)
                 </Button>
               </>
             ) : mode === 'rekap' ? (
               <>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  icon={Download}
+                  onClick={async () => {
+                    const total = await downloadMasterExportXlsx(peserta);
+                    showToast('success', `Ekspor Master Peserta (.xlsx) selesai (${total} peserta).`);
+                  }}
+                >
+                  Ekspor DB Peserta (.xlsx)
+                </Button>
                 <Button
                   variant="primary"
                   size="sm"
@@ -580,17 +761,30 @@ export default function MasterAndPlottingModal({
                 </Button>
               </>
             ) : (
-              <Button
-                variant="emerald"
-                size="sm"
-                icon={Download}
-                onClick={async () => {
-                  const total = await downloadActivePlottingTemplateCsv(peserta);
-                  showToast('success', `Template Pembagian Kelas (.xlsx) diunduh (${total} peserta Aktif).`);
-                }}
-              >
-                Unduh Template Pembagian Kelas (.xlsx)
-              </Button>
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  icon={Download}
+                  onClick={async () => {
+                    await downloadActivePlottingTemplateCsv();
+                    showToast('success', 'Template Import Pembagian Kelas (1 Baris Contoh) diunduh.');
+                  }}
+                >
+                  Unduh Template Import (1 Contoh)
+                </Button>
+                <Button
+                  variant="emerald"
+                  size="sm"
+                  icon={Download}
+                  onClick={async () => {
+                    const total = await downloadActivePlottingExportXlsx(peserta);
+                    showToast('success', `Ekspor Pembagian Kelas Lengkap (.xlsx) selesai (${total} aktif).`);
+                  }}
+                >
+                  Ekspor Pembagian Kelas (.xlsx)
+                </Button>
+              </>
             )}
           </div>
 
@@ -696,7 +890,12 @@ export default function MasterAndPlottingModal({
                     )}
                   </>
                 ) : (
-                  <Badge tone="success">{parsedPreview.length} baris valid siap simpan</Badge>
+                  <>
+                    <Badge tone="success">{masterNewRowsCount} baris unik akan diproses</Badge>
+                    {masterSkippedCount > 0 && (
+                      <Badge tone="warning">{masterSkippedCount} Nomor Akun ganda di file dilewati</Badge>
+                    )}
+                  </>
                 )}
               </div>
             </div>
@@ -739,6 +938,24 @@ export default function MasterAndPlottingModal({
                         <th className="px-3 py-2">Wali Kelas (DPA)</th>
                       </>
                     )}
+                    {mode === 'induksi_io' && (
+                      <>
+                        <th className="px-3 py-2">Kelas Induksi</th>
+                        <th className="px-3 py-2">Dosen Induksi</th>
+                      </>
+                    )}
+                    {mode === 'serdik_io' && (
+                      <>
+                        <th className="px-3 py-2">NIM</th>
+                        <th className="px-3 py-2">Link Sertifikat</th>
+                      </>
+                    )}
+                    {mode === 'distribusi_io' && (
+                      <>
+                        <th className="px-3 py-2">Metode &amp; Tanggal</th>
+                        <th className="px-3 py-2">Status &amp; Resi</th>
+                      </>
+                    )}
                     {mode === 'status_io' && (
                       <>
                         <th className="px-3 py-2">Status Baru</th>
@@ -752,7 +969,12 @@ export default function MasterAndPlottingModal({
                 <tbody className="divide-y divide-slate-100">
                   {parsedPreview.slice(0, mode === 'status_io' ? 100 : 15).map((row, idx) => (
                     <tr key={`${row.noAkun}-${idx}`}>
-                      <td className="px-3 py-1.5 font-mono">{row.noAkun}</td>
+                      <td className="px-3 py-1.5 font-mono">
+                        <div>{row.noAkun}</div>
+                        {mode !== 'master' && row.__dupStatus === 'GANDA_FILE' && (
+                          <Badge tone="danger">Ganda di File (Lewati)</Badge>
+                        )}
+                      </td>
                       <td className="px-3 py-1.5 font-semibold">{row.nama || row.namaLengkap || '-'}</td>
                       {mode === 'master' && (
                         <>
@@ -806,6 +1028,30 @@ export default function MasterAndPlottingModal({
                         <>
                           <td className="px-3 py-1.5 font-bold ppg-text-primary">{row.kelas || '-'}</td>
                           <td className="px-3 py-1.5">{row.waliKelas || '-'}</td>
+                        </>
+                      )}
+                      {mode === 'induksi_io' && (
+                        <>
+                          <td className="px-3 py-1.5 font-bold text-emerald-700">{row.kelasInduksi || '-'}</td>
+                          <td className="px-3 py-1.5">{row.dosenInduksi || '-'}</td>
+                        </>
+                      )}
+                      {mode === 'serdik_io' && (
+                        <>
+                          <td className="px-3 py-1.5 font-mono">{row.nim || '-'}</td>
+                          <td className="px-3 py-1.5 max-w-xs truncate">{row.linkSertifikat || '-'}</td>
+                        </>
+                      )}
+                      {mode === 'distribusi_io' && (
+                        <>
+                          <td className="px-3 py-1.5">
+                            <Badge tone="info">{row.metode || '-'}</Badge>{' '}
+                            <span className="text-slate-600">{row.tanggalDistribusi || ''}</span>
+                          </td>
+                          <td className="px-3 py-1.5">
+                            <p className="font-semibold">{row.statusDistribusi || '-'}</p>
+                            {row.nomorResi && <p className="font-mono text-slate-500">Resi: {row.nomorResi}</p>}
+                          </td>
                         </>
                       )}
                       {mode === 'status_io' && (

@@ -11,18 +11,102 @@ import Modal from '../../components/ui/Modal';
 import PageTransition from '../../components/ui/PageTransition';
 import { FormField, Input, Select, Textarea } from '../../components/ui/Input';
 
-const CORE_KEYS = ['dashboard', 'lapor-diri', 'rpl', 'pra-ukin', 'verifikasi-lapor-diri', 'pembagian-kelas'];
+const CORE_KEYS = [
+  'dashboard',
+  'lapor-diri',
+  'verifikasi-lapor-diri',
+  'rpl',
+  'pra-ukin',
+  'pembagian-kelas',
+  'kelas-induksi',
+  'sertifikat-pendidik',
+  'distribusi-serdik',
+];
+
+const INTERNAL_URL_GROUPS = [
+  {
+    group: 'Layanan Peserta (Internal)',
+    items: [
+      { value: '/dashboard', label: 'Profil Saya (/dashboard)' },
+      { value: '/lapor-diri', label: 'Lapor Diri — Live Form Peserta (/lapor-diri)' },
+      { value: '/verifikasi-lapor-diri', label: 'Verifikasi Linieritas — Live Peserta (/verifikasi-lapor-diri)' },
+      { value: '/rpl', label: 'RPL — Live Form RPL (/rpl)' },
+      { value: '/pra-ukin', label: 'Pra UKIN — Live Form Pra UKIN (/pra-ukin)' },
+      { value: '/pembagian-kelas', label: 'Pembagian Kelas — Live Kelas Peserta (/pembagian-kelas)' },
+      { value: '/kelas-induksi', label: 'Kelas Induksi — Live Kelas Induksi Peserta (/kelas-induksi)' },
+      { value: '/sertifikat-pendidik', label: 'Sertifikat Pendidik — Live Peserta (/sertifikat-pendidik)' },
+      { value: '/distribusi-serdik', label: 'Distribusi Serdik — Konfirmasi Distribusi (/distribusi-serdik)' },
+    ],
+  },
+  {
+    group: 'Layanan Petugas / Dosen / Verifikator',
+    items: [
+      { value: '/verifikator', label: 'Verifikator Linieritas (/verifikator)' },
+      { value: '/verifikator/rpl', label: 'Penilai RPL (/verifikator/rpl)' },
+      { value: '/verifikator/pra-ukin', label: 'Verifikator Pra UKIN (/verifikator/pra-ukin)' },
+      { value: '/wali-kelas/grup', label: 'Wali Kelas & Perwalian (/wali-kelas/grup)' },
+      { value: '/petugas/distribusi/isi', label: 'Petugas Isi Distribusi Serdik (/petugas/distribusi/isi)' },
+      { value: '/petugas/distribusi/monitoring', label: 'Monitoring Distribusi Serdik (/petugas/distribusi/monitoring)' },
+    ],
+  },
+  {
+    group: 'Sub-Menu Admin, Live Peserta & Pengaturan',
+    items: [
+      { value: '/admin', label: 'Semua Proses / Overview Admin (/admin)' },
+      { value: '/admin/peserta', label: 'Data Peserta (/admin/peserta)' },
+      { value: '/admin/progres-lapor-diri', label: 'Progres Lapor Diri (/admin/progres-lapor-diri)' },
+      { value: '/admin/analisis-mahasiswa', label: 'Analisis Mahasiswa (/admin/analisis-mahasiswa)' },
+      { value: '/admin/lapor-diri/monitoring', label: 'Lapor Diri — Monitoring (/admin/lapor-diri/monitoring)' },
+      { value: '/admin/lapor-diri/sementara', label: 'Lapor Diri — Hasil Sementara (/admin/lapor-diri/sementara)' },
+      { value: '/admin/lapor-diri/pengaturan', label: 'Lapor Diri — Pengaturan (/admin/lapor-diri/pengaturan)' },
+      { value: '/admin/lapor-diri/live', label: 'Lapor Diri — Live Form Peserta (/admin/lapor-diri/live)' },
+      { value: '/admin/verifikasi-lapor-diri', label: 'Verifikasi Linieritas — Data (/admin/verifikasi-lapor-diri)' },
+      { value: '/admin/verifikasi-lapor-diri/live', label: 'Verifikasi Linieritas — Live Peserta (/admin/verifikasi-lapor-diri/live)' },
+      { value: '/admin/rpl/monitoring', label: 'RPL — Monitoring (/admin/rpl/monitoring)' },
+      { value: '/admin/rpl/plotting', label: 'RPL — Data & Plotting (/admin/rpl/plotting)' },
+      { value: '/admin/rpl/rubrik', label: 'RPL — Rubrik & Nilai (/admin/rpl/rubrik)' },
+      { value: '/admin/rpl/live', label: 'RPL — Live Penilaian (/admin/rpl/live)' },
+      { value: '/admin/rpl/live-form', label: 'RPL — Live Form RPL (/admin/rpl/live-form)' },
+      { value: '/admin/rpl/pengaturan', label: 'RPL — Pengaturan (/admin/rpl/pengaturan)' },
+      { value: '/admin/pra-ukin/monitoring', label: 'Pra UKIN — Monitoring (/admin/pra-ukin/monitoring)' },
+      { value: '/admin/pra-ukin/plotting', label: 'Pra UKIN — Data & Plotting (/admin/pra-ukin/plotting)' },
+      { value: '/admin/pra-ukin/live', label: 'Pra UKIN — Live Verifikasi (/admin/pra-ukin/live)' },
+      { value: '/admin/pra-ukin/live-form', label: 'Pra UKIN — Live Form Pra UKIN (/admin/pra-ukin/live-form)' },
+      { value: '/admin/pembagian-kelas/monitoring', label: 'Pembagian Kelas — Monitoring (/admin/pembagian-kelas/monitoring)' },
+      { value: '/admin/pembagian-kelas/plotting', label: 'Pembagian Kelas — Plotting (/admin/pembagian-kelas/plotting)' },
+      { value: '/admin/pembagian-kelas/live', label: 'Pembagian Kelas — Live Walas (/admin/pembagian-kelas/live)' },
+      { value: '/admin/pembagian-kelas/live-peserta', label: 'Pembagian Kelas — Live Peserta (/admin/pembagian-kelas/live-peserta)' },
+      { value: '/admin/kelas-induksi/monitoring', label: 'Kelas Induksi — Monitoring (/admin/kelas-induksi/monitoring)' },
+      { value: '/admin/kelas-induksi/plotting', label: 'Kelas Induksi — Plotting (/admin/kelas-induksi/plotting)' },
+      { value: '/admin/kelas-induksi/live', label: 'Kelas Induksi — Live Peserta (/admin/kelas-induksi/live)' },
+      { value: '/admin/sertifikat-pendidik/data', label: 'Sertifikat Pendidik — Data (/admin/sertifikat-pendidik/data)' },
+      { value: '/admin/sertifikat-pendidik/live', label: 'Sertifikat Pendidik — Live Peserta (/admin/sertifikat-pendidik/live)' },
+      { value: '/admin/distribusi-serdik/konfirmasi', label: 'Distribusi Serdik — Konfirmasi (/admin/distribusi-serdik/konfirmasi)' },
+      { value: '/admin/distribusi-serdik/pengaturan', label: 'Distribusi Serdik — Pengaturan (/admin/distribusi-serdik/pengaturan)' },
+      { value: '/admin/distribusi-serdik/isi', label: 'Distribusi Serdik — Isi Status (/admin/distribusi-serdik/isi)' },
+      { value: '/admin/distribusi-serdik/monitoring', label: 'Distribusi Serdik — Monitoring (/admin/distribusi-serdik/monitoring)' },
+      { value: '/admin/moduls', label: 'Kelola Menu & Modul (/admin/moduls)' },
+      { value: '/admin/staff', label: 'Akun & Petugas (/admin/staff)' },
+      { value: '/admin/settings', label: 'Pengaturan, Periode & Tema (/admin/settings)' },
+      { value: '/admin/backup', label: 'Backup, Restore & Reset (/admin/backup)' },
+      { value: '/admin/logs', label: 'Log Update Database (/admin/logs)' },
+    ],
+  },
+];
+
+const ALL_PRESET_URL_VALUES = INTERNAL_URL_GROUPS.flatMap((g) => g.items.map((i) => i.value));
 
 export default function ModuleConfigPage() {
   const { bootstrap, updateModulsLocal } = useConfig();
   const { showToast } = useToast();
-  const [modal, setModal] = useState({ open: false, isNew: false, form: {} });
+  const [modal, setModal] = useState({ open: false, isNew: false, customUrlMode: false, form: {} });
   const [saving, setSaving] = useState(false);
 
   const openNew = () => {
     setModal({
       open: true,
       isNew: true,
+      customUrlMode: false,
       form: {
         moduleKey: '',
         namaMenu: '',
@@ -38,7 +122,8 @@ export default function ModuleConfigPage() {
   };
 
   const openEdit = (mod) => {
-    setModal({ open: true, isNew: false, form: { ...mod } });
+    const isCustom = Boolean(mod.targetUrl && !ALL_PRESET_URL_VALUES.includes(mod.targetUrl));
+    setModal({ open: true, isNew: false, customUrlMode: isCustom, form: { ...mod } });
   };
 
   const saveModule = async (payload) => {
@@ -215,12 +300,61 @@ export default function ModuleConfigPage() {
               <option value="Sembunyikan">Sembunyikan</option>
             </Select>
           </FormField>
-          <FormField label="URL Tujuan (untuk inline/tab)" className="sm:col-span-2">
-            <Input
-              value={modal.form.targetUrl || ''}
-              placeholder="https://..."
-              onChange={(e) => setModal((p) => ({ ...p, form: { ...p.form, targetUrl: e.target.value } }))}
-            />
+          <FormField
+            label="URL Tujuan (Pilih Sub-Menu Portal atau URL Eksternal)"
+            className="sm:col-span-2"
+            hint="Pilih salah satu sub-menu internal yang sudah tersedia, atau pilih Lainnya untuk mengetik URL kustom / link eksternal."
+          >
+            <div className="space-y-2">
+              <Select
+                value={
+                  modal.customUrlMode || (modal.form.targetUrl && !ALL_PRESET_URL_VALUES.includes(modal.form.targetUrl))
+                    ? '__custom__'
+                    : (modal.form.targetUrl || '')
+                }
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val === '__custom__') {
+                    setModal((p) => ({
+                      ...p,
+                      customUrlMode: true,
+                      form: {
+                        ...p.form,
+                        targetUrl: ALL_PRESET_URL_VALUES.includes(p.form.targetUrl) ? '' : (p.form.targetUrl || ''),
+                      },
+                    }));
+                  } else {
+                    setModal((p) => ({
+                      ...p,
+                      customUrlMode: false,
+                      form: {
+                        ...p.form,
+                        targetUrl: val,
+                      },
+                    }));
+                  }
+                }}
+              >
+                <option value="">-- Tidak diset / Default Modul Key --</option>
+                {INTERNAL_URL_GROUPS.map((grp) => (
+                  <optgroup key={grp.group} label={grp.group}>
+                    {grp.items.map((item) => (
+                      <option key={item.value} value={item.value}>
+                        {item.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+                <option value="__custom__">Lainnya / Input URL Eksternal Manual (https://...)</option>
+              </Select>
+              {(modal.customUrlMode || (modal.form.targetUrl && !ALL_PRESET_URL_VALUES.includes(modal.form.targetUrl))) && (
+                <Input
+                  value={modal.form.targetUrl || ''}
+                  placeholder="https://... atau /rute-kustom"
+                  onChange={(e) => setModal((p) => ({ ...p, form: { ...p.form, targetUrl: e.target.value } }))}
+                />
+              )}
+            </div>
           </FormField>
           <FormField label="Urutan Tampil">
             <Input

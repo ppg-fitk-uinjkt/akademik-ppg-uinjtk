@@ -28,6 +28,9 @@ import {
   ChevronRight,
   DatabaseBackup,
   CalendarRange,
+  BookMarked,
+  Award,
+  PackageCheck,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useConfig } from '../../context/ConfigContext';
@@ -65,9 +68,13 @@ export default function AppShell({ activeRoute, onNavigate, children }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [openGroups, setOpenGroups] = useState({
     'lapor-diri': true,
+    verifikasi: true,
     rpl: true,
     'pra-ukin': true,
     kelas: true,
+    induksi: true,
+    serdik: true,
+    distribusi: true,
   });
 
   const toggleGroup = (key) => {
@@ -101,9 +108,20 @@ export default function AppShell({ activeRoute, onNavigate, children }) {
               { key: '/admin/lapor-diri/monitoring', label: 'Monitoring Lapor Diri', icon: BarChart3 },
               { key: '/admin/lapor-diri/sementara', label: 'Hasil Lapor Diri Sementara', icon: ClipboardCheck },
               { key: '/admin/lapor-diri/pengaturan', label: 'Pengaturan Lapor Diri', icon: Sliders },
+              { key: '/admin/lapor-diri/live', label: 'Live Form Peserta', icon: Eye },
             ],
           },
-          { key: '/admin/verifikasi-lapor-diri', label: 'Verifikasi Linieritas', icon: BadgeCheck },
+          {
+            type: 'group',
+            id: 'verifikasi',
+            key: '/admin/verifikasi-lapor-diri',
+            label: 'Verifikasi Linieritas',
+            icon: BadgeCheck,
+            children: [
+              { key: '/admin/verifikasi-lapor-diri', label: 'Data Verifikasi Linieritas', icon: ClipboardCheck },
+              { key: '/admin/verifikasi-lapor-diri/live', label: 'Live Verifikasi Linieritas Peserta', icon: Eye },
+            ],
+          },
           {
             type: 'group',
             id: 'rpl',
@@ -115,6 +133,7 @@ export default function AppShell({ activeRoute, onNavigate, children }) {
               { key: '/admin/rpl/plotting', label: 'Data & Plotting RPL', icon: UsersRound },
               { key: '/admin/rpl/rubrik', label: 'Rubrik & Redaksi Nilai', icon: Sliders },
               { key: '/admin/rpl/live', label: 'Live Penilaian RPL', icon: ClipboardCheck },
+              { key: '/admin/rpl/live-form', label: 'Live Form RPL', icon: Eye },
               { key: '/admin/rpl/pengaturan', label: 'Pengaturan RPL', icon: Settings },
             ],
           },
@@ -128,6 +147,7 @@ export default function AppShell({ activeRoute, onNavigate, children }) {
               { key: '/admin/pra-ukin/monitoring', label: 'Monitoring Pra UKIN', icon: BarChart3 },
               { key: '/admin/pra-ukin/plotting', label: 'Data & Plotting Pra UKIN', icon: UsersRound },
               { key: '/admin/pra-ukin/live', label: 'Live Verifikasi UKIN', icon: ClipboardCheck },
+              { key: '/admin/pra-ukin/live-form', label: 'Live Form Pra UKIN', icon: Eye },
             ],
           },
           {
@@ -140,6 +160,43 @@ export default function AppShell({ activeRoute, onNavigate, children }) {
               { key: '/admin/pembagian-kelas/monitoring', label: 'Monitoring Kelas', icon: BarChart3 },
               { key: '/admin/pembagian-kelas/plotting', label: 'Data & Plotting Kelas', icon: FileSpreadsheet },
               { key: '/admin/pembagian-kelas/live', label: 'Live Konfirmasi Walas', icon: GraduationCap },
+              { key: '/admin/pembagian-kelas/live-peserta', label: 'Live Kelas Peserta', icon: Eye },
+            ],
+          },
+          {
+            type: 'group',
+            id: 'induksi',
+            key: '/admin/kelas-induksi',
+            label: 'Kelas Induksi',
+            icon: BookMarked,
+            children: [
+              { key: '/admin/kelas-induksi/monitoring', label: 'Monitoring Kelas Induksi', icon: BarChart3 },
+              { key: '/admin/kelas-induksi/plotting', label: 'Data & Plotting Kelas Induksi', icon: FileSpreadsheet },
+              { key: '/admin/kelas-induksi/live', label: 'Live Kelas Induksi Peserta', icon: Eye },
+            ],
+          },
+          {
+            type: 'group',
+            id: 'serdik',
+            key: '/admin/sertifikat-pendidik',
+            label: 'Sertifikat Pendidik',
+            icon: Award,
+            children: [
+              { key: '/admin/sertifikat-pendidik/data', label: 'Data & Import Serdik', icon: FileSpreadsheet },
+              { key: '/admin/sertifikat-pendidik/live', label: 'Live Sertifikat Peserta', icon: Eye },
+            ],
+          },
+          {
+            type: 'group',
+            id: 'distribusi',
+            key: '/admin/distribusi-serdik',
+            label: 'Distribusi Serdik',
+            icon: PackageCheck,
+            children: [
+              { key: '/admin/distribusi-serdik/konfirmasi', label: 'Konfirmasi Distribusi', icon: Eye },
+              { key: '/admin/distribusi-serdik/pengaturan', label: 'Pengaturan Distribusi', icon: Sliders },
+              { key: '/admin/distribusi-serdik/isi', label: 'Isi Distribusi Serdik', icon: ClipboardCheck },
+              { key: '/admin/distribusi-serdik/monitoring', label: 'Monitoring Distribusi', icon: BarChart3 },
             ],
           },
           { type: 'section', label: 'Sistem' },
@@ -160,12 +217,18 @@ export default function AppShell({ activeRoute, onNavigate, children }) {
           ...(userPerms.includes('verifikasi_lapor_diri')
             ? [{ key: '/wali-kelas/linieritas', label: 'Verifikasi Linieritas', icon: BadgeCheck }]
             : []),
+          ...(userPerms.includes('isi_distribusi_serdik')
+            ? [
+                { key: '/admin/distribusi-serdik/isi', label: 'Isi Distribusi Serdik', icon: PackageCheck },
+                { key: '/admin/distribusi-serdik/monitoring', label: 'Monitoring Distribusi', icon: BarChart3 },
+              ]
+            : []),
           { key: '/wali-kelas/grup', label: 'Grup WA', icon: UsersRound },
           { key: '/admin/logs', label: 'Log Kelas', icon: History },
         ]
-      : role === 'verifikator'
+      : role === 'verifikator' || role === 'petugas'
       ? [
-          { type: 'section', label: 'Layanan Verifikator / Penilai' },
+          { type: 'section', label: 'Layanan Petugas / Verifikator' },
           ...(userPerms.includes('verifikasi_lapor_diri')
             ? [{ key: '/verifikator', label: 'Verifikasi Linieritas', icon: BadgeCheck }]
             : []),
@@ -174,6 +237,12 @@ export default function AppShell({ activeRoute, onNavigate, children }) {
             : []),
           ...(userPerms.includes('verifikasi_pra_ukin')
             ? [{ key: '/verifikator/pra-ukin', label: 'Verif Pra UKIN', icon: Video }]
+            : []),
+          ...(userPerms.includes('isi_distribusi_serdik')
+            ? [
+                { key: '/petugas/distribusi/isi', label: 'Isi Distribusi Serdik', icon: PackageCheck },
+                { key: '/petugas/distribusi/monitoring', label: 'Monitoring Distribusi', icon: BarChart3 },
+              ]
             : []),
           ...(userPerms.includes('lihat_monitoring')
             ? [{ key: '/verifikator/monitoring', label: 'Monitoring', icon: GraduationCap }]
@@ -203,7 +272,9 @@ export default function AppShell({ activeRoute, onNavigate, children }) {
                 ? 'Portal Admin'
                 : role === 'verifikator'
                   ? 'Portal Verifikator'
-                  : 'Portal Wali Kelas'}
+                  : role === 'petugas'
+                    ? 'Portal Petugas Serdik'
+                    : 'Portal Wali Kelas'}
         </p>
         {role === 'admin' && !isBypassMode && periodState?.activePeriod && (
           <div className="mt-2.5">
@@ -255,7 +326,10 @@ export default function AppShell({ activeRoute, onNavigate, children }) {
 
             {visibleModuls.map((mod) => {
               const Icon = resolveIcon(mod.iconName);
-              const route = mod.tipe === 'internal' ? mod.targetUrl || `/${mod.moduleKey}` : `/embed/${mod.moduleKey}`;
+              const route =
+                mod.tipe === 'internal' || mod.targetUrl?.startsWith('/')
+                  ? mod.targetUrl || `/${mod.moduleKey}`
+                  : `/embed/${mod.moduleKey}`;
               const isActive = activeRoute === route;
               const isClosed = mod.statusLayanan === 'Tutup';
               return (
@@ -331,7 +405,7 @@ export default function AppShell({ activeRoute, onNavigate, children }) {
                             }`}
                           >
                             <SubIcon className="w-3.5 h-3.5 shrink-0" />
-                            <span className="truncate">{sub.label}</span>
+                            <span className="text-left leading-snug">{sub.label}</span>
                           </button>
                         );
                       })}
@@ -402,7 +476,9 @@ export default function AppShell({ activeRoute, onNavigate, children }) {
                       ? 'Admin'
                       : role === 'verifikator'
                         ? `Verifikator: ${user?.scopeBidang || 'ALL'}`
-                        : `Wali Kelas ${user?.kelasBinaan}`
+                        : role === 'petugas'
+                          ? 'Petugas Distribusi Serdik'
+                          : `Wali Kelas ${user?.kelasBinaan}`
                   })`}
               </p>
             </div>

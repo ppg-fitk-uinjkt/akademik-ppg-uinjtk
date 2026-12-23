@@ -16,6 +16,7 @@ const PERMISSION_OPTIONS = [
   { key: 'penilaian_rpl', label: 'Penilaian RPL (Laman Penilai RPL)' },
   { key: 'verifikasi_lapor_diri', label: 'Verifikasi Linieritas Ijazah S1' },
   { key: 'verifikasi_pra_ukin', label: 'Verifikasi Pra UKIN' },
+  { key: 'isi_distribusi_serdik', label: 'Isi & Monitoring Distribusi Serdik' },
   { key: 'lihat_monitoring', label: 'Lihat Monitoring Peserta' },
   { key: 'kelola_grup_walas', label: 'Kelola Grup WA & Perwalian' },
 ];
@@ -24,6 +25,7 @@ const DEFAULT_PERMS_BY_ROLE = {
   admin: ['ALL'],
   wali_kelas: ['lihat_monitoring', 'verifikasi_pra_ukin', 'kelola_grup_walas'],
   verifikator: ['verifikasi_lapor_diri'],
+  petugas: ['isi_distribusi_serdik'],
 };
 
 export default function StaffManagementPage() {
@@ -87,6 +89,7 @@ export default function StaffManagementPage() {
       render: (r) => {
         if (r.role === 'admin') return <Badge tone="purple" icon={ShieldCheck}>Admin</Badge>;
         if (r.role === 'verifikator') return <Badge tone="success" icon={BadgeCheck}>Verifikator</Badge>;
+        if (r.role === 'petugas') return <Badge tone="warning" icon={BadgeCheck}>Petugas Serdik</Badge>;
         return <Badge tone="info" icon={ShieldCheck}>Wali Kelas</Badge>;
       },
     },
@@ -303,6 +306,7 @@ export default function StaffManagementPage() {
             >
               <option value="verifikator">Verifikator (Linieritas / Pra UKIN)</option>
               <option value="wali_kelas">Wali Kelas (Perwalian &amp; Pra UKIN)</option>
+              <option value="petugas">Petugas (Isi Distribusi Serdik)</option>
               <option value="admin">Admin Sistem</option>
             </Select>
           </FormField>

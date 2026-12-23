@@ -220,13 +220,13 @@ function handleImportPraUkinBatch_(session, payload) {
 
       const uPos = uMap[norm];
       if (uPos !== undefined) {
-        const target = uMatrix[uPos];
+        const target = uPos < uMatrix.length ? uMatrix[uPos] : newURows[uPos - uMatrix.length];
         if (item.linkVideo) target[3] = safeSheetText_(item.linkVideo);
         if (item.linkPerangkat) target[4] = safeSheetText_(item.linkPerangkat);
         if (item.verifVideo) target[5] = safeSheetText_(item.verifVideo);
         if (item.verifPerangkat) target[6] = safeSheetText_(item.verifPerangkat);
         target[10] = now;
-        updatedExisting++;
+        if (uPos < uMatrix.length) updatedExisting++;
       } else {
         uMap[norm] = uMatrix.length + newURows.length;
         newURows.push([

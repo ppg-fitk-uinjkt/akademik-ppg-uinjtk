@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { callApi, getStoredToken, setStoredToken } from '../services/apiClient';
 
-const AuthContext = createContext(null);
+export const AuthContext = createContext(null);
 
 const DEV_STORAGE_KEY = 'ppg_dev_preview_mode';
 
@@ -129,24 +129,24 @@ export function AuthProvider({ children }) {
   const isBypassMode = Boolean(authState.bypassPeserta);
   const isPesertaNonAktif = activePeserta?.statusAktif === 'Non-Aktif';
 
+  const value = {
+    ...authState,
+    activePeserta,
+    isBypassMode,
+    isPesertaNonAktif,
+    devPreviewMode,
+    enableDevPreview,
+    disableDevPreview,
+    loginPeserta,
+    loginStaff,
+    enterBypassPreview,
+    exitBypassPreview,
+    refreshSession: restoreSession,
+    logout,
+  };
+
   return (
-    <AuthContext.Provider
-      value={{
-        ...authState,
-        activePeserta,
-        isBypassMode,
-        isPesertaNonAktif,
-        devPreviewMode,
-        enableDevPreview,
-        disableDevPreview,
-        loginPeserta,
-        loginStaff,
-        enterBypassPreview,
-        exitBypassPreview,
-        refreshSession: restoreSession,
-        logout,
-      }}
-    >
+    <AuthContext.Provider value={value}>
       {children}
     </AuthContext.Provider>
   );

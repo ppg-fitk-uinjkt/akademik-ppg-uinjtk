@@ -26,6 +26,15 @@ const INITIAL_DB = {
     rplRequireLaporDiri: 'Ya',
     rplLockTitle: 'Akses RPL Belum Terbuka — Selesaikan Lapor Diri Terlebih Dahulu',
     rplLockMessage: 'Anda wajib melengkapi dan mengirim formulir Lapor Diri terlebih dahulu sebelum dapat mengakses dan mengisi portofolio RPL.',
+    Serdik_Dist_Form_Open: 'BUKA',
+    Serdik_Dist_Pickup_Open: 'BUKA',
+    Serdik_Dist_Delivery_Open: 'BUKA',
+    Serdik_Dist_Closed_Msg: 'PENGISIAN KONFIRMASI DISTRIBUSI SERDIK SEDANG DITUTUP.',
+    Serdik_Dist_Start_Date: '',
+    Serdik_Dist_End_Date: '',
+    Serdik_Dist_Pickup_Options_JSON: JSON.stringify([
+      'Senin - Jumat, 09:00 - 15:00 WIB (Loket PPG FITK UIN Jakarta)',
+    ]),
   },
   moduls: [
     {
@@ -94,6 +103,39 @@ const INITIAL_DB = {
       targetUrl: '/pembagian-kelas',
       pesanTutup: 'Pengumuman pembagian kelas saat ini sedang ditutup.',
       urutan: 5,
+    },
+    {
+      moduleKey: 'kelas-induksi',
+      namaMenu: 'Kelas Induksi',
+      iconName: 'BookMarked',
+      statusLayanan: 'Buka',
+      visibilitas: 'Muncul',
+      tipe: 'internal',
+      targetUrl: '/kelas-induksi',
+      pesanTutup: 'Informasi Kelas Induksi saat ini sedang ditutup.',
+      urutan: 6,
+    },
+    {
+      moduleKey: 'sertifikat-pendidik',
+      namaMenu: 'Sertifikat Pendidik',
+      iconName: 'Award',
+      statusLayanan: 'Buka',
+      visibilitas: 'Muncul',
+      tipe: 'internal',
+      targetUrl: '/sertifikat-pendidik',
+      pesanTutup: 'Layanan Sertifikat Pendidik saat ini sedang ditutup.',
+      urutan: 7,
+    },
+    {
+      moduleKey: 'distribusi-serdik',
+      namaMenu: 'Distribusi Serdik',
+      iconName: 'PackageCheck',
+      statusLayanan: 'Buka',
+      visibilitas: 'Muncul',
+      tipe: 'internal',
+      targetUrl: '/distribusi-serdik',
+      pesanTutup: 'Konfirmasi distribusi Sertifikat Pendidik saat ini sedang ditutup.',
+      urutan: 8,
     },
   ],
   peserta: [],
@@ -177,6 +219,9 @@ const INITIAL_DB = {
   praUkin: {},
   verifikasiLaporDiri: {},
   laporDiriExtraMeta: {},
+  kelasInduksi: {},
+  serdik: {},
+  distribusiSerdik: {},
   logUpdate: [],
   activePeriod: {
     periodId: 'PER-1',
@@ -196,7 +241,20 @@ function readDb() {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(INITIAL_DB));
       return structuredClone(INITIAL_DB);
     }
-    return JSON.parse(raw);
+    const parsed = JSON.parse(raw);
+    if (!parsed.kelasInduksi) parsed.kelasInduksi = {};
+    if (!parsed.serdik) parsed.serdik = {};
+    if (!parsed.distribusiSerdik) parsed.distribusiSerdik = {};
+    if (!Array.isArray(parsed.moduls)) parsed.moduls = structuredClone(INITIAL_DB.moduls);
+    else {
+      INITIAL_DB.moduls.forEach((defMod) => {
+        if (!parsed.moduls.some((m) => m.moduleKey === defMod.moduleKey)) {
+          parsed.moduls.push(structuredClone(defMod));
+        }
+      });
+    }
+    parsed.settings = { ...INITIAL_DB.settings, ...(parsed.settings || {}) };
+    return parsed;
   } catch {
     return structuredClone(INITIAL_DB);
   }
@@ -373,7 +431,9 @@ export async function mockCall(action, payload = {}, token = '') {
       ? ['verifikasi_lapor_diri']
       : s.role === 'wali_kelas'
         ? ['lihat_monitoring', 'verifikasi_pra_ukin', 'kelola_grup_walas']
-        : ['ALL'];
+        : s.role === 'petugas'
+          ? ['isi_distribusi_serdik']
+          : ['ALL'];
     const permissions = Array.isArray(s.permissions) && s.permissions.length ? s.permissions : defaultPerms;
     const newToken = makeSession({
       role: s.role,
@@ -1955,6 +2015,9 @@ export async function mockCall(action, payload = {}, token = '') {
       db.rpl = {};
       db.rplScores = {};
       db.praUkin = {};
+      db.kelasInduksi = {};
+      db.serdik = {};
+      db.distribusiSerdik = {};
     } else if (scope === 'all') {
       const fresh = resetMockDatabase();
       appendLog(fresh, {
@@ -2076,6 +2139,9 @@ export async function mockCall(action, payload = {}, token = '') {
         rpl: structuredClone(db.rpl || {}),
         rplScores: structuredClone(db.rplScores || {}),
         praUkin: structuredClone(db.praUkin || {}),
+        kelasInduksi: structuredClone(db.kelasInduksi || {}),
+        serdik: structuredClone(db.serdik || {}),
+        distribusiSerdik: structuredClone(db.distribusiSerdik || {}),
         settings: structuredClone(db.settings || {}),
         logUpdate: structuredClone(db.logUpdate || []),
       },
@@ -2090,6 +2156,9 @@ export async function mockCall(action, payload = {}, token = '') {
     db.rpl = {};
     db.rplScores = {};
     db.praUkin = {};
+    db.kelasInduksi = {};
+    db.serdik = {};
+    db.distribusiSerdik = {};
     db.logUpdate = [];
 
     db.activePeriod = {
@@ -2124,6 +2193,572 @@ export async function mockCall(action, payload = {}, token = '') {
         periods: archivedMeta,
       },
     };
+  }
+
+  // ================= KELAS INDUKSI =================
+  if (action === 'induksi.getMhs') {
+    const noAkun = payload.noAkun || session.noAkun;
+    const p = db.peserta.find((x) => x.noAkun === noAkun);
+    if (!p) return { ok: false, message: 'Data peserta tidak ditemukan.' };
+    const rec = db.kelasInduksi[noAkun] || {};
+    return {
+      ok: true,
+      data: {
+        noAkun: p.noAkun,
+        nim: rec.nim || p.nim || '',
+        nama: p.nama,
+        bidang: p.mapel || '-',
+        kelasInduksi: rec.kelasInduksi || 'BELUM DIPLOT',
+        dosenInduksi: rec.dosenInduksi || 'BELUM DITENTUKAN',
+        waDosen: rec.waDosen || '',
+        linkGrup: rec.linkGrup || '',
+        statusGrup: rec.statusGrup || 'BELUM MASUK GRUP',
+        updatedAt: rec.updatedAt || '',
+      },
+    };
+  }
+
+  if (action === 'induksi.updateMhsGroupStatus') {
+    const noAkun = payload.noAkun || session.noAkun;
+    const status = String(payload.status || 'SUDAH MASUK GRUP').trim().toUpperCase();
+    const prev = db.kelasInduksi[noAkun] || {};
+    db.kelasInduksi[noAkun] = { ...prev, statusGrup: status, updatedAt: new Date().toISOString() };
+    appendLog(db, {
+      actorRole: session.role, actorId: session.userId, actorName: session.nama,
+      targetNoAkun: noAkun, targetSheet: 'Data_Kelas_Induksi', actionType: 'UPDATE',
+      summary: `Peserta ubah status grup Kelas Induksi -> ${status}`,
+    });
+    writeDb(db);
+    return { ok: true, data: { status } };
+  }
+
+  if (action === 'induksi.getResume') {
+    const grouped = {};
+    const rows = [];
+    db.peserta.forEach((p) => {
+      if (p.statusAktif === 'Non-Aktif') return;
+      const rec = db.kelasInduksi[p.noAkun] || {};
+      const ld = db.laporDiri[p.noAkun] || {};
+      const kelasInduksi = rec.kelasInduksi || 'BELUM DIPLOT';
+      const dosenInduksi = rec.dosenInduksi || 'Belum Diplot';
+      const waDosen = rec.waDosen || '';
+      const linkGrup = rec.linkGrup || '';
+      const statusGrup = rec.statusGrup || 'BELUM MASUK GRUP';
+      rows.push({
+        noAkun: p.noAkun,
+        nim: rec.nim || p.nim || '',
+        nama: p.nama,
+        mapel: p.mapel || '',
+        kelasReguler: p.kelas || '',
+        kelasInduksi,
+        dosenInduksi,
+        waDosen,
+        linkGrup,
+        statusGrup,
+        provinsiTugas: ld.sat_prov_nama || p.provinsiTugas || p.provinsi || '',
+        kabupatenTugas: ld.sat_kab_nama || p.kabupatenTugas || p.kabupaten || '',
+        noPribadi: ld.whatsapp || p.telp || '',
+        noDarurat: ld.kontakDarurat || '',
+      });
+      if (!grouped[kelasInduksi]) {
+        grouped[kelasInduksi] = { kelas: kelasInduksi, dosen: dosenInduksi, waDosen, linkGrup, total: 0, sudah: 0, proses: 0, belum: 0 };
+      }
+      const g = grouped[kelasInduksi];
+      if (!g.linkGrup && linkGrup) g.linkGrup = linkGrup;
+      if ((!g.dosen || g.dosen === 'Belum Diplot') && dosenInduksi) g.dosen = dosenInduksi;
+      if (!g.waDosen && waDosen) g.waDosen = waDosen;
+      g.total++;
+      if (statusGrup === 'SUDAH MASUK GRUP') g.sudah++;
+      else if (statusGrup === 'PROSES PENGAJUAN') g.proses++;
+      else g.belum++;
+    });
+    const resume = Object.keys(grouped).sort().map((k) => grouped[k]);
+    return { ok: true, data: { resume, rows } };
+  }
+
+  if (action === 'induksi.updateGroupLink') {
+    if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+    const { kelasInduksi, dosenInduksi, waDosen, linkGrup } = payload;
+    let updated = 0;
+    db.peserta.forEach((p) => {
+      const rec = db.kelasInduksi[p.noAkun];
+      if (rec && rec.kelasInduksi === kelasInduksi) {
+        db.kelasInduksi[p.noAkun] = {
+          ...rec,
+          ...(dosenInduksi ? { dosenInduksi } : {}),
+          ...(waDosen !== undefined ? { waDosen } : {}),
+          ...(linkGrup !== undefined ? { linkGrup } : {}),
+          updatedAt: new Date().toISOString(),
+        };
+        updated++;
+      }
+    });
+    writeDb(db);
+    return { ok: true, data: { updated } };
+  }
+
+  if (action === 'induksi.importBatch') {
+    if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+    const rows = Array.isArray(payload.rows) ? payload.rows : [];
+    let inserted = 0; let updated = 0; let skipped = 0;
+    rows.forEach((item) => {
+      const noAkun = String(item.noAkun || '').trim();
+      const master = db.peserta.find((x) => x.noAkun === noAkun);
+      if (!noAkun || !master) { skipped++; return; }
+      const existing = db.kelasInduksi[noAkun];
+      db.kelasInduksi[noAkun] = {
+        noAkun,
+        nim: master.nim || '',
+        nama: master.nama,
+        kelasInduksi: item.kelasInduksi || existing?.kelasInduksi || 'BELUM DIPLOT',
+        dosenInduksi: item.dosenInduksi || existing?.dosenInduksi || 'BELUM DITENTUKAN',
+        waDosen: item.waDosen !== undefined ? item.waDosen : (existing?.waDosen || ''),
+        linkGrup: item.linkGrup !== undefined ? item.linkGrup : (existing?.linkGrup || ''),
+        statusGrup: (item.statusGrup || existing?.statusGrup || 'BELUM MASUK GRUP').toUpperCase(),
+        updatedAt: new Date().toISOString(),
+      };
+      if (existing) updated++; else inserted++;
+    });
+    appendLog(db, {
+      actorRole: session.role, actorId: session.userId, actorName: session.nama,
+      targetSheet: 'Data_Kelas_Induksi', actionType: 'INDUKSI_IMPORT',
+      summary: `Import Plotting Kelas Induksi: ${inserted} baru, ${updated} diperbarui, ${skipped} dilewati.`,
+    });
+    writeDb(db);
+    return { ok: true, data: { inserted, updated, skipped } };
+  }
+
+  // ================= SERTIFIKAT PENDIDIK =================
+  if (action === 'serdik.getMhs') {
+    const noAkun = payload.noAkun || session.noAkun;
+    const p = db.peserta.find((x) => x.noAkun === noAkun);
+    if (!p) return { ok: false, message: 'Peserta tidak ditemukan.' };
+    const rec = db.serdik[noAkun] || {};
+    return {
+      ok: true,
+      data: {
+        noAkun: p.noAkun,
+        nim: rec.nim || p.nim || '',
+        nama: p.nama,
+        bidang: p.mapel || '',
+        kelas: p.kelas || '',
+        linkSertifikat: rec.linkSertifikat || '',
+        updatedAt: rec.updatedAt || '',
+      },
+    };
+  }
+
+  if (action === 'serdik.listAdmin') {
+    if (session.role !== 'admin' && !hasPermission(session, 'isi_distribusi_serdik') && !hasPermission(session, 'lihat_monitoring')) {
+      return { ok: false, message: 'Akses ditolak.' };
+    }
+    const rows = db.peserta.map((p) => {
+      const rec = db.serdik[p.noAkun] || {};
+      return {
+        noAkun: p.noAkun,
+        nim: rec.nim || p.nim || '',
+        nama: p.nama,
+        bidang: p.mapel || '',
+        kelas: p.kelas || '',
+        statusAktif: p.statusAktif || 'Aktif',
+        linkSertifikat: rec.linkSertifikat || '',
+        updatedAt: rec.updatedAt || '',
+      };
+    });
+    return { ok: true, data: rows };
+  }
+
+  if (action === 'serdik.upsert') {
+    if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+    const noAkun = String(payload.noAkun || '').trim();
+    const nim = String(payload.nim || '').trim();
+    const linkSertifikat = String(payload.linkSertifikat || '').trim();
+    if (!noAkun) return { ok: false, message: 'Nomor Akun wajib diisi.' };
+    const p = db.peserta.find((x) => x.noAkun === noAkun);
+    if (p && nim) p.nim = nim;
+    db.serdik[noAkun] = {
+      noAkun,
+      nim,
+      nama: p?.nama || payload.nama || '',
+      linkSertifikat,
+      updatedAt: new Date().toISOString(),
+    };
+    appendLog(db, {
+      actorRole: session.role, actorId: session.userId, actorName: session.nama,
+      targetNoAkun: noAkun, targetSheet: 'Data_Serdik', actionType: 'UPSERT_SERDIK',
+      summary: `Update Sertifikat Pendidik (${nim || '-'})`,
+    });
+    writeDb(db);
+    return { ok: true };
+  }
+
+  if (action === 'serdik.importBatch') {
+    if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+    const rows = Array.isArray(payload.rows) ? payload.rows : [];
+    let inserted = 0; let updated = 0; let skipped = 0;
+    rows.forEach((item) => {
+      const noAkun = String(item.noAkun || '').trim();
+      if (!noAkun) { skipped++; return; }
+      const p = db.peserta.find((x) => x.noAkun === noAkun);
+      const nim = String(item.nim || '').trim();
+      const linkSertifikat = String(item.linkSertifikat || '').trim();
+      if (p && nim) p.nim = nim;
+      const existing = db.serdik[noAkun];
+      db.serdik[noAkun] = {
+        noAkun,
+        nim: nim || existing?.nim || '',
+        nama: p?.nama || item.nama || existing?.nama || '',
+        linkSertifikat: linkSertifikat || existing?.linkSertifikat || '',
+        updatedAt: new Date().toISOString(),
+      };
+      if (existing) updated++; else inserted++;
+    });
+    appendLog(db, {
+      actorRole: session.role, actorId: session.userId, actorName: session.nama,
+      targetSheet: 'Data_Serdik', actionType: 'SERDIK_IMPORT',
+      summary: `Import Sertifikat Pendidik: ${inserted} baru, ${updated} diperbarui, ${skipped} dilewati.`,
+    });
+    writeDb(db);
+    return { ok: true, data: { inserted, updated, skipped } };
+  }
+
+  // ================= DISTRIBUSI SERTIFIKAT PENDIDIK =================
+  const getMockDistConfig = () => {
+    const s = db.settings || {};
+    const formOpen = String(s.Serdik_Dist_Form_Open || 'BUKA').toUpperCase() === 'BUKA';
+    const pickupOpen = String(s.Serdik_Dist_Pickup_Open || 'BUKA').toUpperCase() === 'BUKA';
+    const deliveryOpen = String(s.Serdik_Dist_Delivery_Open || 'BUKA').toUpperCase() === 'BUKA';
+    const closedMessage = String(s.Serdik_Dist_Closed_Msg || 'PENGISIAN KONFIRMASI DISTRIBUSI SERDIK SEDANG DITUTUP.');
+    const startDate = String(s.Serdik_Dist_Start_Date || '');
+    const endDate = String(s.Serdik_Dist_End_Date || '');
+    let pickupOptions = [];
+    try { pickupOptions = JSON.parse(s.Serdik_Dist_Pickup_Options_JSON || '[]'); } catch {}
+    if (!Array.isArray(pickupOptions) || !pickupOptions.length) {
+      pickupOptions = ['Senin - Jumat, 09:00 - 15:00 WIB (Loket PPG FITK UIN Jakarta)'];
+    }
+    let effectiveOpen = formOpen;
+    let closedReason = formOpen ? '' : closedMessage;
+    const now = Date.now();
+    if (effectiveOpen && startDate && isFinite(new Date(startDate).getTime()) && now < new Date(startDate).getTime()) {
+      effectiveOpen = false;
+      closedReason = `Konfirmasi distribusi Serdik baru dibuka mulai ${startDate.replace('T', ' ')}.`;
+    }
+    if (effectiveOpen && endDate && isFinite(new Date(endDate).getTime()) && now > new Date(endDate).getTime()) {
+      effectiveOpen = false;
+      closedReason = `Batas waktu konfirmasi distribusi Serdik berakhir (${endDate.replace('T', ' ')}).`;
+    }
+    return { formOpen, effectiveOpen, closedMessage, closedReason, startDate, endDate, pickupOpen, deliveryOpen, pickupOptions };
+  };
+
+  if (action === 'distribusi.getConfig') {
+    return { ok: true, data: getMockDistConfig() };
+  }
+
+  if (action === 'distribusi.saveConfig') {
+    if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+    db.settings = {
+      ...db.settings,
+      Serdik_Dist_Form_Open: payload.formOpen === false || String(payload.formOpen).toUpperCase() === 'TUTUP' ? 'TUTUP' : 'BUKA',
+      Serdik_Dist_Pickup_Open: payload.pickupOpen === false || String(payload.pickupOpen).toUpperCase() === 'TUTUP' ? 'TUTUP' : 'BUKA',
+      Serdik_Dist_Delivery_Open: payload.deliveryOpen === false || String(payload.deliveryOpen).toUpperCase() === 'TUTUP' ? 'TUTUP' : 'BUKA',
+      Serdik_Dist_Closed_Msg: String(payload.closedMessage || ''),
+      Serdik_Dist_Start_Date: String(payload.startDate || ''),
+      Serdik_Dist_End_Date: String(payload.endDate || ''),
+      Serdik_Dist_Pickup_Options_JSON: JSON.stringify((payload.pickupOptions || []).map((x) => String(x || '').trim()).filter(Boolean)),
+    };
+    appendLog(db, {
+      actorRole: session.role, actorId: session.userId, actorName: session.nama,
+      targetSheet: 'System_Settings', actionType: 'UPDATE_DISTRIBUSI_CONFIG',
+      summary: 'Memperbarui Pengaturan Distribusi Sertifikat Pendidik',
+    });
+    writeDb(db);
+    return { ok: true, data: getMockDistConfig() };
+  }
+
+  if (action === 'distribusi.getMhs') {
+    const noAkun = payload.noAkun || session.noAkun;
+    const p = db.peserta.find((x) => x.noAkun === noAkun);
+    if (!p) return { ok: false, message: 'Peserta tidak ditemukan.' };
+    const sRec = db.serdik[noAkun] || {};
+    const existing = db.distribusiSerdik[noAkun] || null;
+    return {
+      ok: true,
+      data: {
+        config: getMockDistConfig(),
+        student: {
+          noAkun: p.noAkun,
+          nim: existing?.nim || sRec.nim || p.nim || '',
+          nama: p.nama,
+          bidangStudi: p.mapel || '-',
+          kelas: p.kelas || '-',
+        },
+        record: existing,
+      },
+    };
+  }
+
+  if (action === 'distribusi.submitMhs') {
+    const noAkun = payload.noAkun || session.noAkun;
+    if (payload.agreement !== true) return { ok: false, message: 'Wajib menyetujui pernyataan kebenaran data.' };
+    const method = String(payload.method || '').toUpperCase();
+    if (method !== 'DIAMBIL' && method !== 'DIKIRIM') return { ok: false, message: 'Pilih DIAMBIL atau DIKIRIM.' };
+    const phoneNumber = String(payload.phoneNumber || '').trim();
+    if (!/^0\d{8,14}$/.test(phoneNumber)) return { ok: false, message: 'No. HP wajib diawali 0 dan 9-15 digit.' };
+
+    const config = getMockDistConfig();
+    if (!config.effectiveOpen) return { ok: false, message: config.closedReason || config.closedMessage };
+    if (method === 'DIAMBIL' && !config.pickupOpen) return { ok: false, message: 'Metode DIAMBIL sedang ditutup.' };
+    if (method === 'DIKIRIM' && !config.deliveryOpen) return { ok: false, message: 'Metode DIKIRIM sedang ditutup.' };
+
+    const p = db.peserta.find((x) => x.noAkun === noAkun);
+    if (!p) return { ok: false, message: 'Peserta tidak ditemukan.' };
+    const existing = db.distribusiSerdik[noAkun];
+    const isEdit = Boolean(existing?.alreadySubmitted);
+    if (isEdit && (existing.editCount || 0) >= 1) {
+      return { ok: false, message: 'Batas pengisian & edit maksimal 2 kali sudah digunakan. Data terkunci permanen.' };
+    }
+
+    let address = { street: '', rt: '', rw: '', village: '', district: '', regency: '', province: '', postalCode: '' };
+    let pickupSchedule = '';
+    if (method === 'DIAMBIL') {
+      pickupSchedule = String(payload.pickupSchedule || '').trim();
+      if (!pickupSchedule) return { ok: false, message: 'Pilih jadwal pengambilan.' };
+    } else {
+      const a = payload.address || {};
+      address = {
+        street: String(a.street || '').trim().toUpperCase(),
+        rt: String(a.rt || '').trim(),
+        rw: String(a.rw || '').trim(),
+        village: String(a.village || '').trim().toUpperCase(),
+        district: String(a.district || '').trim().toUpperCase(),
+        regency: String(a.regency || '').trim().toUpperCase(),
+        province: String(a.province || '').trim().toUpperCase(),
+        postalCode: String(a.postalCode || '').trim(),
+      };
+      if (!address.street || !address.rt || !address.rw || !address.village || !address.district || !address.regency || !address.province || !address.postalCode) {
+        return { ok: false, message: 'Seluruh kolom alamat pengiriman wajib diisi.' };
+      }
+      if (!/^\d{5}$/.test(address.postalCode)) return { ok: false, message: 'Kode pos harus 5 digit.' };
+    }
+
+    const addressText = method === 'DIKIRIM'
+      ? `${address.street}, RT ${address.rt} / RW ${address.rw}, ${address.village}, ${address.district}, ${address.regency}, ${address.province}, ${address.postalCode}`
+      : '';
+    const nextEditCount = isEdit ? 1 : 0;
+    const sRec = db.serdik[noAkun] || {};
+    const record = {
+      ...(existing || {}),
+      noAkun,
+      nim: sRec.nim || p.nim || '',
+      nama: p.nama,
+      bidangStudi: p.mapel || '-',
+      metode: method,
+      jadwalAmbil: pickupSchedule,
+      address,
+      addressText,
+      phoneNumber,
+      editCount: nextEditCount,
+      submissionCount: isEdit ? 2 : 1,
+      remainingEdits: isEdit ? 0 : 1,
+      alreadySubmitted: true,
+      canEdit: !isEdit,
+      tanggalDistribusi: existing?.tanggalDistribusi || '',
+      statusDistribusi: existing?.nomorResi && method === 'DIKIRIM'
+        ? existing.statusDistribusi
+        : (method === 'DIAMBIL' ? 'Belum Diambil' : 'Menunggu Pengiriman'),
+      nomorResi: method === 'DIKIRIM' ? (existing?.nomorResi || '') : '',
+      trackingUrl: method === 'DIKIRIM' && existing?.nomorResi
+        ? `https://www.posindonesia.co.id/id/tracking/${encodeURIComponent(existing.nomorResi)}`
+        : '',
+      updatedAt: new Date().toISOString(),
+      updatedBy: session.nama,
+    };
+    db.distribusiSerdik[noAkun] = record;
+    appendLog(db, {
+      actorRole: session.role, actorId: session.userId, actorName: session.nama,
+      targetNoAkun: noAkun, targetNama: p.nama, targetSheet: 'Status_Distribusi_Serdik',
+      actionType: isEdit ? 'UPDATE' : 'CREATE',
+      summary: `Konfirmasi Distribusi Serdik (${method}) [${isEdit ? '2/2 Terkunci' : '1/2'}]`,
+    });
+    writeDb(db);
+    return {
+      ok: true,
+      edited: isEdit,
+      message: isEdit
+        ? 'Perubahan ke-2 disimpan. Kesempatan edit habis & data terkunci permanen.'
+        : 'Data berhasil dikirim. Anda masih memiliki 1 kesempatan edit (maks 2x).',
+      data: record,
+    };
+  }
+
+  if (action === 'distribusi.confirmReceipt') {
+    const noAkun = payload.noAkun || session.noAkun;
+    const existing = db.distribusiSerdik[noAkun];
+    if (!existing) return { ok: false, message: 'Data distribusi belum diisi.' };
+    if (existing.metode !== 'DIKIRIM') return { ok: false, message: 'Hanya untuk metode DIKIRIM.' };
+    if (existing.konfirmasiSubmitted) return { ok: false, message: 'Konfirmasi penerimaan sudah terkunci.' };
+    const status = String(payload.confirmationStatus || '').trim();
+    const issue = status === 'Serdik terdapat Kendala' ? String(payload.confirmationIssue || '').trim() : '';
+    const note = String(payload.confirmationNote || '').trim();
+    if (!status || !note) return { ok: false, message: 'Status & keterangan wajib diisi.' };
+    let proofUrl = String(payload.proofUrl || '').trim();
+    if (payload.proof?.base64) {
+      proofUrl = `data:${payload.proof.mimeType || 'image/jpeg'};base64,${payload.proof.base64}`;
+    }
+    if (!proofUrl) return { ok: false, message: 'Bukti foto wajib diunggah.' };
+
+    db.distribusiSerdik[noAkun] = {
+      ...existing,
+      konfirmasiStatus: status,
+      konfirmasiKendala: issue,
+      konfirmasiCatatan: note,
+      konfirmasiBuktiUrl: proofUrl,
+      konfirmasiSubmitted: true,
+      updatedAt: new Date().toISOString(),
+    };
+    appendLog(db, {
+      actorRole: session.role, actorId: session.userId, actorName: session.nama,
+      targetNoAkun: noAkun, targetSheet: 'Status_Distribusi_Serdik',
+      actionType: 'CONFIRM_SERDIK_RECEIPT',
+      summary: `Konfirmasi Penerimaan Serdik: ${status}`,
+      catatan: note,
+      buktiUrl: proofUrl.startsWith('data:') ? 'Uploaded Foto Bukti (Local)' : proofUrl,
+    });
+    writeDb(db);
+    return { ok: true, message: 'Terima kasih, konfirmasi penerimaan paket Serdik tersimpan.', data: db.distribusiSerdik[noAkun] };
+  }
+
+  if (action === 'distribusi.listAdmin') {
+    if (session.role !== 'admin' && !hasPermission(session, 'isi_distribusi_serdik') && !hasPermission(session, 'lihat_monitoring')) {
+      return { ok: false, message: 'Akses ditolak.' };
+    }
+    const rows = db.peserta.map((p) => {
+      const sRec = db.serdik[p.noAkun] || {};
+      const dRec = db.distribusiSerdik[p.noAkun] || null;
+      return {
+        noAkun: p.noAkun,
+        nim: dRec?.nim || sRec.nim || p.nim || '',
+        nama: p.nama,
+        bidangStudi: p.mapel || '',
+        kelas: p.kelas || '',
+        statusAktif: p.statusAktif || 'Aktif',
+        linkSertifikat: sRec.linkSertifikat || '',
+        metode: dRec?.metode || '',
+        jadwalAmbil: dRec?.jadwalAmbil || '',
+        addressText: dRec?.addressText || '',
+        phoneNumber: dRec?.phoneNumber || p.telp || '',
+        editCount: dRec?.editCount || 0,
+        alreadySubmitted: Boolean(dRec?.alreadySubmitted),
+        tanggalDistribusi: dRec?.tanggalDistribusi || '',
+        statusDistribusi: dRec?.statusDistribusi || '',
+        nomorResi: dRec?.nomorResi || '',
+        trackingUrl: dRec?.trackingUrl || '',
+        konfirmasiStatus: dRec?.konfirmasiStatus || '',
+        konfirmasiKendala: dRec?.konfirmasiKendala || '',
+        konfirmasiCatatan: dRec?.konfirmasiCatatan || '',
+        konfirmasiBuktiUrl: dRec?.konfirmasiBuktiUrl || '',
+        konfirmasiSubmitted: Boolean(dRec?.konfirmasiSubmitted),
+      };
+    });
+    return { ok: true, data: { config: getMockDistConfig(), rows } };
+  }
+
+  if (action === 'distribusi.saveStatusAdmin') {
+    if (session.role !== 'admin' && !hasPermission(session, 'isi_distribusi_serdik')) {
+      return { ok: false, message: 'Akses ditolak.' };
+    }
+    const noAkun = String(payload.noAkun || '').trim();
+    const act = String(payload.action || '').toUpperCase();
+    const dateStr = String(payload.distributionDate || '').trim();
+    const p = db.peserta.find((x) => x.noAkun === noAkun);
+    const existing = db.distribusiSerdik[noAkun] || {};
+    let statusText = '';
+    let trackingNumber = '';
+    let nextMethod = existing.metode || String(payload.metode || '').toUpperCase();
+
+    if (act === 'OWN') {
+      statusText = 'Diambil Oleh Yang Bersangkutan';
+      nextMethod = nextMethod || 'DIAMBIL';
+    } else if (act === 'AUTHORIZED') {
+      statusText = `Diambil melalui Surat Kuasa oleh ${String(payload.authorizedName || '').trim()}`;
+      nextMethod = nextMethod || 'DIAMBIL';
+    } else if (act === 'SHIPPED') {
+      trackingNumber = String(payload.trackingNumber || '').trim();
+      statusText = `Dikirim dengan nomor resi ${trackingNumber}`;
+      nextMethod = 'DIKIRIM';
+    } else if (act === 'CUSTOM') {
+      statusText = String(payload.statusDistribusi || '').trim();
+      trackingNumber = String(payload.trackingNumber || '').trim();
+    }
+    const trackingUrl = nextMethod === 'DIKIRIM' && trackingNumber
+      ? `https://www.posindonesia.co.id/id/tracking/${encodeURIComponent(trackingNumber)}`
+      : '';
+
+    db.distribusiSerdik[noAkun] = {
+      ...existing,
+      noAkun,
+      nim: existing.nim || db.serdik[noAkun]?.nim || p?.nim || '',
+      nama: p?.nama || existing.nama || '',
+      bidangStudi: p?.mapel || existing.bidangStudi || '',
+      metode: nextMethod,
+      tanggalDistribusi: dateStr,
+      statusDistribusi: statusText,
+      nomorResi: trackingNumber,
+      trackingUrl,
+      updatedAt: new Date().toISOString(),
+      updatedBy: session.nama,
+    };
+    appendLog(db, {
+      actorRole: session.role, actorId: session.userId, actorName: session.nama,
+      targetNoAkun: noAkun, targetSheet: 'Status_Distribusi_Serdik',
+      actionType: 'UPDATE_DISTRIBUSI_STATUS',
+      summary: `Isi Status Distribusi Serdik: ${statusText}`,
+    });
+    writeDb(db);
+    return { ok: true };
+  }
+
+  if (action === 'distribusi.importStatusBatch') {
+    if (session.role !== 'admin' && !hasPermission(session, 'isi_distribusi_serdik')) {
+      return { ok: false, message: 'Akses ditolak.' };
+    }
+    const rows = Array.isArray(payload.rows) ? payload.rows : [];
+    let inserted = 0; let updated = 0; let skipped = 0;
+    rows.forEach((item) => {
+      const noAkun = String(item.noAkun || '').trim();
+      if (!noAkun) { skipped++; return; }
+      const p = db.peserta.find((x) => x.noAkun === noAkun);
+      const existing = db.distribusiSerdik[noAkun];
+      const metode = String(item.metode || existing?.metode || '').toUpperCase();
+      const resi = String(item.nomorResi || existing?.nomorResi || '').trim();
+      const effectiveMethod = metode || (resi ? 'DIKIRIM' : '');
+      const status = String(item.statusDistribusi || existing?.statusDistribusi || (resi ? `Dikirim dengan nomor resi ${resi}` : '')).trim();
+      const trackingUrl = effectiveMethod === 'DIKIRIM' && resi
+        ? `https://www.posindonesia.co.id/id/tracking/${encodeURIComponent(resi)}`
+        : '';
+      db.distribusiSerdik[noAkun] = {
+        ...(existing || {}),
+        noAkun,
+        nim: existing?.nim || db.serdik[noAkun]?.nim || p?.nim || '',
+        nama: p?.nama || item.nama || existing?.nama || '',
+        bidangStudi: p?.mapel || existing?.bidangStudi || '',
+        metode: effectiveMethod,
+        tanggalDistribusi: String(item.tanggalDistribusi || existing?.tanggalDistribusi || '').trim(),
+        statusDistribusi: status,
+        nomorResi: resi,
+        trackingUrl,
+        updatedAt: new Date().toISOString(),
+        updatedBy: session.nama,
+      };
+      if (existing) updated++; else inserted++;
+    });
+    appendLog(db, {
+      actorRole: session.role, actorId: session.userId, actorName: session.nama,
+      targetSheet: 'Status_Distribusi_Serdik', actionType: 'DISTRIBUSI_IMPORT',
+      summary: `Import Status Distribusi Serdik: ${inserted} baru, ${updated} diperbarui, ${skipped} dilewati.`,
+    });
+    writeDb(db);
+    return { ok: true, data: { inserted, updated, skipped } };
   }
 
   return { ok: false, message: `Action mock tidak dikenal: ${action}` };

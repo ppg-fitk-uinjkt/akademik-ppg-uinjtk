@@ -214,6 +214,9 @@ function handleCreatePeriod_(session, payload) {
     clearRowsOnly(SHEETS.RPL);
     clearRowsOnly(SHEETS.NILAI_RPL);
     clearRowsOnly(SHEETS.PRA_UKIN);
+    clearRowsOnly(SHEETS.KELAS_INDUKSI);
+    clearRowsOnly(SHEETS.SERTIFIKAT_PENDIDIK);
+    clearRowsOnly(SHEETS.DISTRIBUSI_SERDIK);
     clearRowsOnly(SHEETS.LOG_UPDATE);
 
     const newPeriodId = 'PER-' + Date.now();

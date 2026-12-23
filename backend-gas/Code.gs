@@ -24,6 +24,9 @@ const SHEETS = {
   LOG_UPDATE: 'Log_Update',
   WILAYAH: 'Master_Wilayah',
   PERIODS: 'Periods_Master',
+  KELAS_INDUKSI: 'Data_Kelas_Induksi',
+  SERTIFIKAT_PENDIDIK: 'Data_Serdik',
+  DISTRIBUSI_SERDIK: 'Status_Distribusi_Serdik',
 };
 
 const MAX_REVISI = 3;
@@ -209,6 +212,46 @@ function doPost(e) {
       case 'kelas.getResume':
         return jsonOut_(handleGetKelasResume_(session));
 
+      // Kelas Induksi
+      case 'induksi.getMhs':
+        return jsonOut_(handleGetInduksiMhs_(session, payload));
+      case 'induksi.updateMhsGroupStatus':
+        return jsonOut_(handleUpdateInduksiMhsStatus_(session, payload));
+      case 'induksi.getResume':
+        return jsonOut_(handleGetInduksiResume_(session));
+      case 'induksi.updateGroupLink':
+        return jsonOut_(handleUpdateInduksiGroupLink_(session, payload));
+      case 'induksi.importBatch':
+        return jsonOut_(handleImportInduksiBatch_(session, payload));
+
+      // Sertifikat Pendidik
+      case 'serdik.getMhs':
+        return jsonOut_(handleGetSerdikMhs_(session, payload));
+      case 'serdik.listAdmin':
+        return jsonOut_(handleListSerdikAdmin_(session));
+      case 'serdik.upsert':
+        return jsonOut_(handleUpsertSerdik_(session, payload));
+      case 'serdik.importBatch':
+        return jsonOut_(handleImportSerdikBatch_(session, payload));
+
+      // Distribusi Sertifikat Pendidik
+      case 'distribusi.getConfig':
+        return jsonOut_(handleGetDistribusiConfig_(session));
+      case 'distribusi.saveConfig':
+        return jsonOut_(handleSaveDistribusiConfig_(session, payload));
+      case 'distribusi.getMhs':
+        return jsonOut_(handleGetDistribusiMhs_(session, payload));
+      case 'distribusi.submitMhs':
+        return jsonOut_(handleSubmitDistribusiMhs_(session, payload));
+      case 'distribusi.confirmReceipt':
+        return jsonOut_(handleConfirmDistribusiReceipt_(session, payload));
+      case 'distribusi.listAdmin':
+        return jsonOut_(handleListDistribusiAdmin_(session));
+      case 'distribusi.saveStatusAdmin':
+        return jsonOut_(handleSaveDistribusiStatusAdmin_(session, payload));
+      case 'distribusi.importStatusBatch':
+        return jsonOut_(handleImportDistribusiStatusBatch_(session, payload));
+
       // Admin & Wali Kelas
       case 'admin.getMonitoring':
         return jsonOut_(handleGetMonitoring_(session, payload));
@@ -368,6 +411,9 @@ function resetAllSheetsKeepAdmin() {
     SHEETS.RPL,
     SHEETS.NILAI_RPL,
     SHEETS.PRA_UKIN,
+    SHEETS.KELAS_INDUKSI,
+    SHEETS.SERTIFIKAT_PENDIDIK,
+    SHEETS.DISTRIBUSI_SERDIK,
     SHEETS.LOG_UPDATE,
     SHEETS.STAFF,
   ];

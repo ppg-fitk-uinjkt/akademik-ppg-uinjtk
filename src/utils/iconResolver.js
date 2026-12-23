@@ -18,6 +18,11 @@ import {
   BadgeCheck,
   UsersRound,
   FileSpreadsheet,
+  Award,
+  PackageCheck,
+  BookMarked,
+  Truck,
+  Layers,
 } from 'lucide-react';
 
 const ICON_MAP = {
@@ -40,6 +45,11 @@ const ICON_MAP = {
   BadgeCheck,
   UsersRound,
   FileSpreadsheet,
+  Award,
+  PackageCheck,
+  BookMarked,
+  Truck,
+  Layers,
 };
 
 export function resolveIcon(name) {
