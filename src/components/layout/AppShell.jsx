@@ -219,6 +219,7 @@ export default function AppShell({ activeRoute, isNavigating = false, onNavigate
               { key: '/admin/pra-ukin/plotting', label: 'Data & Plotting Pra UKIN', icon: UsersRound },
               { key: '/admin/pra-ukin/live', label: 'Live Verifikasi Pra UKIN', icon: ClipboardCheck },
               { key: '/admin/pra-ukin/live-form', label: 'Live Form Pra UKIN', icon: Eye },
+              { key: '/admin/pra-ukin/pengaturan', label: 'Pengaturan Pra UKIN', icon: Settings },
             ],
           },
           {

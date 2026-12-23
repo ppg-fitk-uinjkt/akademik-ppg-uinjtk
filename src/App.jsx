@@ -160,6 +160,9 @@ function PortalRouter() {
       if (route === '/admin/pra-ukin/live') {
         return <AdminPraUkinPage viewMode="live" />;
       }
+      if (route === '/admin/pra-ukin/pengaturan') {
+        return <AdminPraUkinPage viewMode="pengaturan" />;
+      }
       if (route === '/admin/pra-ukin/live-form') {
         return (
           <AdminLiveParticipantFrame title="Live Form Pra UKIN Peserta">

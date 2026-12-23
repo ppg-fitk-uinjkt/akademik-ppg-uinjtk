@@ -95,6 +95,7 @@ const INTERNAL_URL_GROUPS = [
       { value: '/admin/pra-ukin/plotting', label: 'Pra UKIN — Data & Plotting (/admin/pra-ukin/plotting)' },
       { value: '/admin/pra-ukin/live', label: 'Pra UKIN — Live Verifikasi Pra UKIN (/admin/pra-ukin/live)' },
       { value: '/admin/pra-ukin/live-form', label: 'Pra UKIN — Live Form Pra UKIN (/admin/pra-ukin/live-form)' },
+      { value: '/admin/pra-ukin/pengaturan', label: 'Pra UKIN — Pengaturan (/admin/pra-ukin/pengaturan)' },
       { value: '/admin/pembagian-kelas/monitoring', label: 'Pembagian Kelas — Monitoring (/admin/pembagian-kelas/monitoring)' },
       { value: '/admin/pembagian-kelas/plotting', label: 'Pembagian Kelas — Plotting (/admin/pembagian-kelas/plotting)' },
       { value: '/admin/pembagian-kelas/live', label: 'Pembagian Kelas — Live Walas (/admin/pembagian-kelas/live)' },
@@ -259,6 +260,16 @@ export default function ModuleConfigPage() {
                 {mod.countdownTarget && (
                   <span className="block text-amber-700 font-semibold">
                     Countdown buka: {mod.countdownTarget.replace('T', ' ')}
+                  </span>
+                )}
+                {mod.moduleKey === 'distribusi-serdik' && (
+                  <span className="block text-blue-700 font-semibold">
+                    Sinkron 2 arah dengan Pengaturan Distribusi Serdik (Buka/Tutup Konfirmasi Distribusi peserta).
+                  </span>
+                )}
+                {(mod.moduleKey === 'lapor-diri' || mod.moduleKey === 'rpl' || mod.moduleKey === 'pra-ukin') && (
+                  <span className="block text-blue-700 font-semibold">
+                    Sinkron 2 arah dengan sub-menu Pengaturan {mod.namaMenu}.
                   </span>
                 )}
               </p>

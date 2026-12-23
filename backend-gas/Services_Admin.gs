@@ -5,12 +5,59 @@
  * ============================================================================
  */
 
+function getDefaultCoreModuls_() {
+  const now = new Date();
+  return [
+    ['dashboard', 'Portal Dashboard', 'LayoutDashboard', 'Buka', 'Sembunyikan', 'internal', '/dashboard', 'Layanan portal sedang ditutup sementara.', 0, now, '', 'peserta'],
+    ['lapor-diri', 'Lapor Diri', 'FileCheck2', 'Buka', 'Muncul', 'internal', '/lapor-diri', 'Lapor Diri ditutup sementara.', 1, now, '', 'peserta'],
+    ['verifikasi-lapor-diri', 'Verifikasi Linieritas', 'BadgeCheck', 'Buka', 'Muncul', 'internal', '/verifikasi-lapor-diri', 'Hasil verifikasi linieritas belum dipublikasikan.', 2, now, '', 'peserta'],
+    ['rpl', 'Akses RPL', 'BookOpenCheck', 'Buka', 'Muncul', 'internal', '/rpl', 'Portal RPL belum dibuka atau sedang ditutup.', 3, now, '', 'peserta'],
+    ['pra-ukin', 'Pra UKIN', 'Video', 'Buka', 'Muncul', 'internal', '/pra-ukin', 'Pra UKIN belum dibuka.', 4, now, '', 'peserta'],
+    ['pembagian-kelas', 'Pembagian Kelas & Walas', 'UsersRound', 'Buka', 'Muncul', 'internal', '/pembagian-kelas', 'Pengumuman pembagian kelas sedang ditutup sementara.', 5, now, '', 'peserta'],
+    ['kelas-induksi', 'Kelas Induksi', 'BookMarked', 'Buka', 'Muncul', 'internal', '/kelas-induksi', 'Informasi Kelas Induksi belum dibuka.', 6, now, '', 'peserta'],
+    ['sertifikat-pendidik', 'Sertifikat Pendidik', 'Award', 'Buka', 'Muncul', 'internal', '/sertifikat-pendidik', 'Layanan Sertifikat Pendidik belum dibuka.', 7, now, '', 'peserta'],
+    ['distribusi-serdik', 'Distribusi Serdik', 'PackageCheck', 'Buka', 'Muncul', 'internal', '/distribusi-serdik', 'Konfirmasi distribusi Sertifikat Pendidik sedang ditutup.', 8, now, '', 'peserta'],
+    ['staff-verif-linieritas', 'Verifikasi Linieritas', 'BadgeCheck', 'Buka', 'Muncul', 'internal', '/verifikator', 'Laman Verifikator Linieritas sedang ditutup.', 20, now, '', 'verifikator'],
+    ['staff-penilai-rpl', 'Penilaian RPL', 'BookOpenCheck', 'Buka', 'Muncul', 'internal', '/verifikator/rpl', 'Laman Penilai RPL sedang ditutup.', 21, now, '', 'penilai'],
+    ['staff-verif-ukin', 'Verifikasi Pra UKIN', 'Video', 'Buka', 'Muncul', 'internal', '/verifikator/pra-ukin', 'Laman Verifikator Pra UKIN sedang ditutup.', 22, now, '', 'penilai'],
+    ['staff-walas-grup', 'Perwalian & Grup WA', 'UsersRound', 'Buka', 'Muncul', 'internal', '/wali-kelas/grup', 'Laman Wali Kelas sedang ditutup.', 23, now, '', 'dosen'],
+    ['staff-distribusi-serdik', 'Isi Distribusi Serdik', 'PackageCheck', 'Buka', 'Muncul', 'internal', '/petugas/distribusi/isi', 'Laman Petugas Distribusi Serdik sedang ditutup.', 24, now, '', 'petugas'],
+  ];
+}
+
 function getModulConfigList_() {
   const ss = getMasterSpreadsheet_();
-  const sheet = ss.getSheetByName(SHEETS.MODUL_CONFIG);
-  if (!sheet || sheet.getLastRow() < 2) return [];
+  const sheet = ensureSheet_(ss, SHEETS.MODUL_CONFIG, [
+    'Module_Key', 'Nama_Menu', 'Icon_Name', 'Status_Layanan', 'Visibilitas',
+    'Tipe', 'Target_Route_Or_URL', 'Pesan_Tutup', 'Urutan', 'Updated_At', 'Countdown_Target', 'Target_Role'
+  ]);
   const cols = Math.max(sheet.getLastColumn(), 12);
-  const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, cols).getValues();
+  let rows = sheet.getLastRow() >= 2 ? sheet.getRange(2, 1, sheet.getLastRow() - 1, cols).getValues() : [];
+
+  const existingKeys = {};
+  rows.forEach(function(r) {
+    if (r[0]) existingKeys[String(r[0]).trim()] = true;
+  });
+
+  const missingDefaults = getDefaultCoreModuls_().filter(function(m) {
+    return !existingKeys[m[0]];
+  });
+
+  if (missingDefaults.length > 0) {
+    const sys = getSystemSettingsMap_();
+    const distClosed = String(sys.Serdik_Dist_Form_Open || 'BUKA').trim().toUpperCase() === 'TUTUP';
+    const distClosedMsg = String(sys.Serdik_Dist_Closed_Msg || '').trim();
+    missingDefaults.forEach(function(m) {
+      if (m[0] === 'distribusi-serdik') {
+        if (distClosed) m[3] = 'Tutup';
+        if (distClosedMsg) m[7] = distClosedMsg;
+      }
+    });
+    const startRow = Math.max(2, sheet.getLastRow() + 1);
+    sheet.getRange(startRow, 1, missingDefaults.length, 12).setValues(missingDefaults);
+    rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, Math.max(sheet.getLastColumn(), 12)).getValues();
+  }
+
   return rows.map(function(r) {
     return {
       moduleKey: String(r[0]),
@@ -1302,22 +1349,7 @@ function runDatabaseSchemaMigration_(preserveDefaultModulsAndSettings) {
 
     // Tambahkan hanya modul inti yang belum ada (tidak menimpa pengaturan modul yang sudah diubah admin)
     const modSheet = ss.getSheetByName(SHEETS.MODUL_CONFIG);
-    const defaultMods = [
-      ['dashboard', 'Portal Dashboard', 'LayoutDashboard', 'Buka', 'Sembunyikan', 'internal', '/dashboard', 'Layanan portal sedang ditutup sementara.', 0, new Date(), '', 'peserta'],
-      ['lapor-diri', 'Lapor Diri', 'FileCheck2', 'Buka', 'Muncul', 'internal', '/lapor-diri', 'Lapor Diri ditutup sementara.', 1, new Date(), '', 'peserta'],
-      ['verifikasi-lapor-diri', 'Verifikasi Linieritas', 'BadgeCheck', 'Buka', 'Muncul', 'internal', '/verifikasi-lapor-diri', 'Hasil verifikasi linieritas belum dipublikasikan.', 2, new Date(), '', 'peserta'],
-      ['rpl', 'Akses RPL', 'BookOpenCheck', 'Buka', 'Muncul', 'internal', '/rpl', 'Portal RPL belum dibuka atau sedang ditutup.', 3, new Date(), '', 'peserta'],
-      ['pra-ukin', 'Pra UKIN', 'Video', 'Buka', 'Muncul', 'internal', '/pra-ukin', 'Pra UKIN belum dibuka.', 4, new Date(), '', 'peserta'],
-      ['pembagian-kelas', 'Pembagian Kelas & Walas', 'UsersRound', 'Buka', 'Muncul', 'internal', '/pembagian-kelas', 'Pengumuman pembagian kelas sedang ditutup sementara.', 5, new Date(), '', 'peserta'],
-      ['kelas-induksi', 'Kelas Induksi', 'BookMarked', 'Buka', 'Muncul', 'internal', '/kelas-induksi', 'Informasi Kelas Induksi belum dibuka.', 6, new Date(), '', 'peserta'],
-      ['sertifikat-pendidik', 'Sertifikat Pendidik', 'Award', 'Buka', 'Muncul', 'internal', '/sertifikat-pendidik', 'Layanan Sertifikat Pendidik belum dibuka.', 7, new Date(), '', 'peserta'],
-      ['distribusi-serdik', 'Distribusi Serdik', 'PackageCheck', 'Buka', 'Muncul', 'internal', '/distribusi-serdik', 'Konfirmasi distribusi Sertifikat Pendidik sedang ditutup.', 8, new Date(), '', 'peserta'],
-      ['staff-verif-linieritas', 'Verifikasi Linieritas', 'BadgeCheck', 'Buka', 'Muncul', 'internal', '/verifikator', 'Laman Verifikator Linieritas sedang ditutup.', 20, new Date(), '', 'verifikator'],
-      ['staff-penilai-rpl', 'Penilaian RPL', 'BookOpenCheck', 'Buka', 'Muncul', 'internal', '/verifikator/rpl', 'Laman Penilai RPL sedang ditutup.', 21, new Date(), '', 'penilai'],
-      ['staff-verif-ukin', 'Verifikasi Pra UKIN', 'Video', 'Buka', 'Muncul', 'internal', '/verifikator/pra-ukin', 'Laman Verifikator Pra UKIN sedang ditutup.', 22, new Date(), '', 'penilai'],
-      ['staff-walas-grup', 'Perwalian & Grup WA', 'UsersRound', 'Buka', 'Muncul', 'internal', '/wali-kelas/grup', 'Laman Wali Kelas sedang ditutup.', 23, new Date(), '', 'dosen'],
-      ['staff-distribusi-serdik', 'Isi Distribusi Serdik', 'PackageCheck', 'Buka', 'Muncul', 'internal', '/petugas/distribusi/isi', 'Laman Petugas Distribusi Serdik sedang ditutup.', 24, new Date(), '', 'petugas'],
-    ];
+    const defaultMods = getDefaultCoreModuls_();
     if (modSheet) {
       const existingModKeys = {};
       if (modSheet.getLastRow() >= 2) {

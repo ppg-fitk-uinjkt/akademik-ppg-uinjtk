@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, ClipboardCheck, Clock, Download, Eye, FileSpreadsheet, Search, Users, Video } from 'lucide-react';
+import { CheckCircle2, ClipboardCheck, Clock, Download, Eye, FileSpreadsheet, Search, Settings, Users, Video } from 'lucide-react';
 import { callApi } from '../../services/apiClient';
 import { useMonitoringData } from '../../services/monitoringStore';
 import { useAuth } from '../../context/AuthContext';
@@ -8,6 +8,7 @@ import { downloadPraUkinExportXlsx } from '../../utils/excelTemplateUtils';
 import Card from '../../components/ui/Card';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
+import StatusBanner from '../../components/ui/StatusBanner';
 import PaginationBar from '../../components/ui/PaginationBar';
 import PageTransition from '../../components/ui/PageTransition';
 import LoadingBanner from '../../components/ui/LoadingBanner';
@@ -15,6 +16,7 @@ import { Input, Select } from '../../components/ui/Input';
 import DrivePreviewModal from '../../components/shared/DrivePreviewModal';
 import VerifyPraUkinModal from '../../components/shared/VerifyPraUkinModal';
 import MasterAndPlottingModal from '../../components/shared/MasterAndPlottingModal';
+import ModuleStatusControlCard from '../../components/shared/ModuleStatusControlCard';
 
 export default function AdminPraUkinPage({ viewMode = 'live' }) {
   const { role } = useAuth();
@@ -121,6 +123,8 @@ export default function AdminPraUkinPage({ viewMode = 'live' }) {
                 ? 'Monitoring Progres Pra UKIN'
                 : tab === 'plotting'
                 ? 'Data & Plotting Verifikator Pra UKIN'
+                : tab === 'pengaturan'
+                ? 'Pengaturan Pra UKIN'
                 : 'Live Verifikasi Pra UKIN (Hanya-Baca)'
               : 'Verifikasi Dokumen Pra UKIN'}
           </h2>
@@ -130,46 +134,53 @@ export default function AdminPraUkinPage({ viewMode = 'live' }) {
                 ? 'Ringkasan capaian unggah Video & Perangkat UKIN per kelas.'
                 : tab === 'plotting'
                 ? 'Kelola tautan Drive Pra UKIN, uji akses link via pop-up, & plot Verifikator UKIN.'
+                : tab === 'pengaturan'
+                ? 'Atur status aktif (buka/tutup), visibilitas sidebar, countdown pembukaan, & pesan tutup Pra UKIN di tampilan peserta.'
                 : 'Pantauan live hasil verifikasi Video & Perangkat UKIN dari Verifikator / Wali Kelas.'
               : 'Periksa link Video & Perangkat Pra UKIN dan berikan status verifikasi beserta catatan.'}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 self-start">
-          <Button
-            variant="primary"
-            size="sm"
-            icon={Download}
-            onClick={async () => {
-              const total = await downloadPraUkinExportXlsx(peserta);
-              showToast('success', `Export Data Pra UKIN (.xlsx) diunduh (${total} peserta aktif).`);
-            }}
-          >
-            Export Pra UKIN (.xlsx)
-          </Button>
-          {role === 'admin' && (
+          {tab !== 'pengaturan' && (
             <>
-              <Button variant="emerald" size="sm" icon={FileSpreadsheet} onClick={() => setIoModalOpen(true)}>
-                Export / Import Pra UKIN
+              <Button
+                variant="primary"
+                size="sm"
+                icon={Download}
+                onClick={async () => {
+                  const total = await downloadPraUkinExportXlsx(peserta);
+                  showToast('success', `Export Data Pra UKIN (.xlsx) diunduh (${total} peserta aktif).`);
+                }}
+              >
+                Export Pra UKIN (.xlsx)
               </Button>
-              <div className="inline-flex p-1 bg-slate-200/70 rounded-xl gap-1">
-                {[
-                  { id: 'monitoring', label: 'Monitoring' },
-                  { id: 'plotting', label: 'Data & Plotting' },
-                  { id: 'live', label: 'Live Verifikasi Pra UKIN' },
-                ].map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setTab(item.id)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
-                      tab === item.id ? 'bg-white ppg-text-primary shadow-sm' : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
+              {role === 'admin' && (
+                <Button variant="emerald" size="sm" icon={FileSpreadsheet} onClick={() => setIoModalOpen(true)}>
+                  Export / Import Pra UKIN
+                </Button>
+              )}
             </>
+          )}
+          {role === 'admin' && (
+            <div className="inline-flex flex-wrap p-1 bg-slate-200/70 rounded-xl gap-1">
+              {[
+                { id: 'monitoring', label: 'Monitoring' },
+                { id: 'plotting', label: 'Data & Plotting' },
+                { id: 'live', label: 'Live Verifikasi Pra UKIN' },
+                { id: 'pengaturan', label: 'Pengaturan Pra UKIN' },
+              ].map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setTab(item.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                    tab === item.id ? 'bg-white ppg-text-primary shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
           )}
         </div>
       </div>
@@ -181,7 +192,17 @@ export default function AdminPraUkinPage({ viewMode = 'live' }) {
         />
       )}
 
-      {role === 'admin' && tab === 'monitoring' ? (
+      {role === 'admin' && tab === 'pengaturan' ? (
+        <div className="space-y-5 max-w-3xl">
+          <StatusBanner tone="info" title="Kontrol Buka / Tutup Pra UKIN Peserta">
+            Pengaturan di bawah ini mengontrol langsung apakah menu <strong>Pra UKIN</strong> pada akun peserta dapat diakses atau terkunci dengan tampilan countdown &amp; redaksi tutup, serta tersinkronisasi dua arah dengan <strong>Kelola Menu</strong>.
+          </StatusBanner>
+          <ModuleStatusControlCard
+            moduleKey="pra-ukin"
+            title="Pengaturan Buka / Tutup Pra UKIN (Tampilan Peserta)"
+          />
+        </div>
+      ) : role === 'admin' && tab === 'monitoring' ? (
         <div className="space-y-5">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
             <Card className="p-4">
