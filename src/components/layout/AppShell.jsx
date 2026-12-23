@@ -279,13 +279,13 @@ export default function AppShell({ activeRoute, isNavigating = false, onNavigate
       ? [
           { type: 'section', label: 'Layanan Dosen / Penilai' },
           ...(userPerms.includes('lihat_monitoring')
-            ? [{ key: '/wali-kelas', label: 'Kelas Binaan', icon: GraduationCap }]
+            ? [{ key: '/wali-kelas', label: 'Daftar Mahasiswa', icon: GraduationCap }]
             : []),
           ...[
             ...(userPerms.includes('kelola_grup_walas') && isStaffCoreVisible('staff-walas-grup')
               ? [{
                   key: '/wali-kelas/grup',
-                  label: getStaffModulStatus('staff-walas-grup')?.namaMenu || 'Data dan Konfirmasi Mahasiswa Kelas',
+                  label: getStaffModulStatus('staff-walas-grup')?.namaMenu || 'Konfirmasi Mahasiswa',
                   icon: resolveIcon(getStaffModulStatus('staff-walas-grup')?.iconName || 'UsersRound'),
                   closed: getStaffModulStatus('staff-walas-grup')?.statusLayanan === 'Tutup',
                   _order: Number(getStaffModulStatus('staff-walas-grup')?.urutan ?? 21),
@@ -351,7 +351,6 @@ export default function AppShell({ activeRoute, isNavigating = false, onNavigate
                 })),
               ]
             : []),
-          { key: '/admin/logs', label: 'Log Kelas', icon: History },
         ]
       : role === 'verifikator' || role === 'petugas'
       ? [
@@ -378,7 +377,7 @@ export default function AppShell({ activeRoute, isNavigating = false, onNavigate
             ...(userPerms.includes('kelola_grup_walas') && isStaffCoreVisible('staff-walas-grup')
               ? [{
                   key: '/wali-kelas/grup',
-                  label: getStaffModulStatus('staff-walas-grup')?.namaMenu || 'Data dan Konfirmasi Mahasiswa Kelas',
+                  label: getStaffModulStatus('staff-walas-grup')?.namaMenu || 'Konfirmasi Mahasiswa',
                   icon: resolveIcon(getStaffModulStatus('staff-walas-grup')?.iconName || 'UsersRound'),
                   closed: getStaffModulStatus('staff-walas-grup')?.statusLayanan === 'Tutup',
                   _order: Number(getStaffModulStatus('staff-walas-grup')?.urutan ?? 21),
@@ -429,7 +428,6 @@ export default function AppShell({ activeRoute, isNavigating = false, onNavigate
                 })),
               ]
             : []),
-          { key: '/admin/logs', label: 'Log Update', icon: History },
         ]
       : [];
 
@@ -528,7 +526,7 @@ export default function AppShell({ activeRoute, isNavigating = false, onNavigate
                 >
                   <span className="flex items-center gap-3 min-w-0">
                     <Icon className="w-4 h-4 shrink-0" />
-                    <span className="truncate">{mod.namaMenu}</span>
+                    <span className="text-left leading-snug line-clamp-2 break-words">{mod.namaMenu}</span>
                   </span>
                   <span className="flex items-center gap-1 shrink-0">
                     {isClosed && (
@@ -612,7 +610,7 @@ export default function AppShell({ activeRoute, isNavigating = false, onNavigate
               >
                 <span className="flex items-center gap-3 min-w-0">
                   <Icon className="w-4 h-4 shrink-0" />
-                  <span className="truncate">{item.label}</span>
+                  <span className="text-left leading-snug line-clamp-2 break-words">{item.label}</span>
                 </span>
                 <span className="flex items-center gap-1 shrink-0">
                   {item.closed && (

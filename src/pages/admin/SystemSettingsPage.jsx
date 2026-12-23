@@ -588,7 +588,7 @@ export default function SystemSettingsPage() {
                       type="color"
                       value={form.closedBgColor}
                       onChange={(e) => setForm((p) => ({ ...p, closedBgColor: e.target.value }))}
-                      className="w-10 h-10 rounded-lg border border-slate-300 cursor-pointer"
+                      className="w-[42px] h-[42px] rounded-xl border border-slate-300 cursor-pointer shrink-0"
                     />
                     <Input
                       value={form.closedBgColor}
@@ -605,7 +605,7 @@ export default function SystemSettingsPage() {
                       placeholder="https://... atau klik Unggah Gambar"
                       onChange={(e) => setForm((p) => ({ ...p, closedBgImage: e.target.value }))}
                     />
-                    <label className="inline-flex items-center px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold cursor-pointer shrink-0 hover:bg-slate-50">
+                    <label className="min-h-[42px] inline-flex items-center px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold cursor-pointer shrink-0 hover:bg-slate-50">
                       Unggah
                       <input type="file" accept="image/*" className="hidden" onChange={handleUploadBgImage} />
                     </label>
@@ -649,7 +649,7 @@ export default function SystemSettingsPage() {
                     }}
                     className="flex-1 min-w-[200px]"
                   />
-                  <label className="inline-flex items-center px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold cursor-pointer hover:bg-slate-100">
+                  <label className="min-h-[42px] inline-flex items-center px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold cursor-pointer hover:bg-slate-100">
                     Unggah Logo
                     <input type="file" accept="image/png,image/jpeg,image/svg+xml,image/x-icon,image/webp" className="hidden" onChange={handleUploadLogo} />
                   </label>

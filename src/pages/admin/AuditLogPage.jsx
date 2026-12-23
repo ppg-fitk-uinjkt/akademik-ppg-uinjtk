@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Eye, FileCode2, History } from 'lucide-react';
 import { callApi } from '../../services/apiClient';
+import { useAuth } from '../../context/AuthContext';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
 import DataTable from '../../components/ui/DataTable';
 import Modal from '../../components/ui/Modal';
 import PageTransition from '../../components/ui/PageTransition';
+import StatusBanner from '../../components/ui/StatusBanner';
 
 const ACTION_TONE = {
   CREATE: 'success',
@@ -19,20 +21,32 @@ const ACTION_TONE = {
 };
 
 export default function AuditLogPage() {
+  const { role } = useAuth();
   const [logs, setLogs] = useState([]);
   const [sheetFilter, setSheetFilter] = useState('');
   const [detailLog, setDetailLog] = useState(null);
 
   const loadLogs = useCallback(async () => {
+    if (role !== 'admin') return;
     const res = await callApi('admin.getAuditLogs', {
       ...(sheetFilter ? { targetSheet: sheetFilter } : {}),
     });
     if (res?.ok && res.data) setLogs(res.data);
-  }, [sheetFilter]);
+  }, [role, sheetFilter]);
 
   useEffect(() => {
     loadLogs();
   }, [loadLogs]);
+
+  if (role !== 'admin') {
+    return (
+      <PageTransition className="py-10 max-w-xl mx-auto">
+        <StatusBanner tone="danger" title="Akses Dibatasi">
+          Halaman Riwayat Perubahan Data (Log Update) hanya dapat diakses oleh akun Administrator.
+        </StatusBanner>
+      </PageTransition>
+    );
+  }
 
   const columns = [
     {

@@ -67,7 +67,7 @@ const INTERNAL_URL_GROUPS = [
       { value: '/verifikator', label: 'Verifikator Linieritas (/verifikator)' },
       { value: '/verifikator/rpl', label: 'Penilai RPL (/verifikator/rpl)' },
       { value: '/verifikator/pra-ukin', label: 'Verifikator Pra UKIN (/verifikator/pra-ukin)' },
-      { value: '/wali-kelas/grup', label: 'Data dan Konfirmasi Mahasiswa Kelas (/wali-kelas/grup)' },
+      { value: '/wali-kelas/grup', label: 'Konfirmasi Mahasiswa (/wali-kelas/grup)' },
       { value: '/petugas/distribusi/isi', label: 'Petugas Isi Distribusi Serdik (/petugas/distribusi/isi)' },
       { value: '/petugas/distribusi/monitoring', label: 'Monitoring Distribusi Serdik (/petugas/distribusi/monitoring)' },
     ],
@@ -235,7 +235,7 @@ export default function ModuleConfigPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
         {displayedModuls.map((mod) => {
           const Icon = resolveIcon(mod.iconName);
           const isOpen = mod.statusLayanan === 'Buka';
@@ -243,46 +243,52 @@ export default function ModuleConfigPage() {
           const tr = mod.targetRole || 'peserta';
           const roleMeta = TARGET_ROLE_BADGE[tr] || TARGET_ROLE_BADGE.peserta;
           return (
-            <Card key={mod.moduleKey} bodyClassName="p-5 space-y-3">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-                    <Icon className="w-5 h-5" />
+            <Card
+              key={mod.moduleKey}
+              className="flex flex-col h-full"
+              bodyClassName="p-5 flex-1 flex flex-col justify-between gap-3"
+            >
+              <div className="space-y-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                      <Icon className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="font-extrabold text-slate-900 truncate">{mod.namaMenu}</h3>
+                      <p className="text-xs text-slate-500 truncate">
+                        Key: <code>{mod.moduleKey}</code> • Tipe: <strong>{mod.tipe}</strong> • Urutan: {mod.urutan}
+                      </p>
+                    </div>
                   </div>
-                  <div className="min-w-0">
-                    <h3 className="font-extrabold text-slate-900 truncate">{mod.namaMenu}</h3>
-                    <p className="text-xs text-slate-500 truncate">
-                      Key: <code>{mod.moduleKey}</code> • Tipe: <strong>{mod.tipe}</strong> • Urutan: {mod.urutan}
-                    </p>
+                  <div className="flex flex-wrap justify-end gap-1.5 shrink-0">
+                    <Badge tone={roleMeta.tone}>{roleMeta.label}</Badge>
+                    <Badge tone={isOpen ? 'success' : 'danger'}>{mod.statusLayanan}</Badge>
+                    <Badge tone="neutral">{mod.visibilitas}</Badge>
                   </div>
                 </div>
-                <div className="flex flex-wrap justify-end gap-1.5 shrink-0">
-                  <Badge tone={roleMeta.tone}>{roleMeta.label}</Badge>
-                  <Badge tone={isOpen ? 'success' : 'danger'}>{mod.statusLayanan}</Badge>
-                  <Badge tone="neutral">{mod.visibilitas}</Badge>
-                </div>
+
+                <p className="text-xs text-slate-600 bg-slate-50 p-2.5 rounded-xl border border-slate-100 space-y-1">
+                  <span className="block"><strong>Pesan jika tutup:</strong> {mod.pesanTutup || '-'}</span>
+                  {mod.countdownTarget && (
+                    <span className="block text-amber-700 font-semibold">
+                      Countdown buka: {mod.countdownTarget.replace('T', ' ')}
+                    </span>
+                  )}
+                  {mod.moduleKey === 'distribusi-serdik' && (
+                    <span className="block text-blue-700 font-semibold">
+                      Sinkron 2 arah dengan Pengaturan Distribusi Serdik (Buka/Tutup Konfirmasi Distribusi peserta).
+                    </span>
+                  )}
+                  {(mod.moduleKey === 'lapor-diri' || mod.moduleKey === 'rpl' || mod.moduleKey === 'pra-ukin') && (
+                    <span className="block text-blue-700 font-semibold">
+                      Sinkron 2 arah dengan sub-menu Pengaturan {mod.namaMenu}.
+                    </span>
+                  )}
+                </p>
               </div>
 
-              <p className="text-xs text-slate-600 bg-slate-50 p-2.5 rounded-xl border border-slate-100 space-y-1">
-                <span className="block"><strong>Pesan jika tutup:</strong> {mod.pesanTutup || '-'}</span>
-                {mod.countdownTarget && (
-                  <span className="block text-amber-700 font-semibold">
-                    Countdown buka: {mod.countdownTarget.replace('T', ' ')}
-                  </span>
-                )}
-                {mod.moduleKey === 'distribusi-serdik' && (
-                  <span className="block text-blue-700 font-semibold">
-                    Sinkron 2 arah dengan Pengaturan Distribusi Serdik (Buka/Tutup Konfirmasi Distribusi peserta).
-                  </span>
-                )}
-                {(mod.moduleKey === 'lapor-diri' || mod.moduleKey === 'rpl' || mod.moduleKey === 'pra-ukin') && (
-                  <span className="block text-blue-700 font-semibold">
-                    Sinkron 2 arah dengan sub-menu Pengaturan {mod.namaMenu}.
-                  </span>
-                )}
-              </p>
-
-              <div className="flex items-center justify-between gap-2 pt-1 flex-wrap">
+              <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 flex-wrap">
                 <Button
                   variant={isOpen ? 'danger' : 'emerald'}
                   size="sm"

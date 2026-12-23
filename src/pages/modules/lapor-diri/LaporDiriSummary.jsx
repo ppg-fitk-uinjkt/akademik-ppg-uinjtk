@@ -17,7 +17,14 @@ const formatHonor = (val) => {
   return digits ? `Rp ${digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.')}` : '';
 };
 
-export default function LaporDiriSummary({ data, onRequestEdit, onBack, onPreviewFile, readOnly = false }) {
+export default function LaporDiriSummary({
+  data,
+  onRequestEdit,
+  onBack,
+  onPreviewFile,
+  readOnly = false,
+  backLabel = '',
+}) {
   const d = data || {};
   const region = (nameKey, idKey) => String(d[nameKey] || d[idKey] || '').toUpperCase();
 
@@ -175,7 +182,7 @@ export default function LaporDiriSummary({ data, onRequestEdit, onBack, onPrevie
             </Button>
           )}
           <Button variant="outline" icon={ArrowLeft} onClick={onBack}>
-            {readOnly ? 'Kembali ke Profil Peserta' : 'Tidak, kembali ke beranda'}
+            {backLabel || (readOnly ? 'Kembali ke Profil Peserta' : 'Tidak, kembali ke beranda')}
           </Button>
         </div>
       </Card>

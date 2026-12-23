@@ -39,8 +39,8 @@ function appendAuditLog_(entry) {
 }
 
 function handleGetAuditLogs_(session, payload) {
-  if (session.role !== 'admin' && session.role !== 'wali_kelas' && session.role !== 'verifikator') {
-    return { ok: false, message: 'Akses ditolak.' };
+  if (!session || session.role !== 'admin') {
+    return { ok: false, message: 'Akses ditolak. Log Update hanya dapat diakses oleh Admin.' };
   }
 
   const ss = getMasterSpreadsheet_();
@@ -48,10 +48,6 @@ function handleGetAuditLogs_(session, payload) {
   if (!sheet || sheet.getLastRow() < 2) {
     return { ok: true, data: [] };
   }
-
-  const allowedNoAkun = session.role === 'wali_kelas'
-    ? getPesertaAkunSetByKelas_(session.kelasBinaan)
-    : null;
 
   const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, 14).getValues();
   const targetFilter = payload && payload.targetNoAkun ? String(payload.targetNoAkun).trim() : '';
@@ -61,17 +57,6 @@ function handleGetAuditLogs_(session, payload) {
   for (let i = rows.length - 1; i >= 0; i--) {
     const r = rows[i];
     const targetAkun = cleanNoPeserta_(r[5]);
-    if (session.role === 'verifikator') {
-      const sheetName = String(r[7] || '');
-      const allowedSheets = [
-        SHEETS.VERIFIKASI_LAPOR_DIRI,
-        SHEETS.RPL,
-        SHEETS.NILAI_RPL,
-        SHEETS.PRA_UKIN,
-      ];
-      if (allowedSheets.indexOf(sheetName) === -1 && cleanNoPeserta_(r[3]) !== session.userId) continue;
-    }
-    if (allowedNoAkun && targetAkun && !allowedNoAkun[targetAkun]) continue;
     if (targetFilter && targetAkun !== targetFilter) continue;
     if (sheetFilter && String(r[7]) !== sheetFilter) continue;
 

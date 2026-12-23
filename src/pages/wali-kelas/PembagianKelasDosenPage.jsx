@@ -188,7 +188,7 @@ export default function PembagianKelasDosenPage({ readOnly = false }) {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="text-xl font-extrabold text-slate-900">
-              Grup WhatsApp &amp; Perwalian Kelas ({user?.kelasBinaan || 'Semua'})
+              Konfirmasi Mahasiswa &amp; Grup WA Kelas ({user?.kelasBinaan || 'Semua'})
             </h2>
             <p className="text-xs sm:text-sm text-slate-500">
               Kelola tautan Grup WA kelas, hubungi nomor pribadi/darurat mahasiswa aktif, dan catat status kehadiran grup.
@@ -211,27 +211,27 @@ export default function PembagianKelasDosenPage({ readOnly = false }) {
 
       {/* 4 Stats */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <Card className="p-4">
+        <Card bodyClassName="p-4">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center"><UsersRound className="w-5 h-5" /></div>
+            <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0"><UsersRound className="w-5 h-5" /></div>
             <div><p className="text-xs font-semibold text-slate-500">Total Mahasiswa</p><p className="text-xl font-extrabold text-slate-900">{stats.total}</p></div>
           </div>
         </Card>
-        <Card className="p-4">
+        <Card bodyClassName="p-4">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center"><CheckCircle2 className="w-5 h-5" /></div>
+            <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0"><CheckCircle2 className="w-5 h-5" /></div>
             <div><p className="text-xs font-semibold text-slate-500">Sudah Masuk Grup</p><p className="text-xl font-extrabold text-emerald-700">{stats.sudah}</p></div>
           </div>
         </Card>
-        <Card className="p-4">
+        <Card bodyClassName="p-4">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center"><XCircle className="w-5 h-5" /></div>
+            <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0"><XCircle className="w-5 h-5" /></div>
             <div><p className="text-xs font-semibold text-slate-500">Belum Masuk Grup</p><p className="text-xl font-extrabold text-rose-700">{stats.belum}</p></div>
           </div>
         </Card>
-        <Card className="p-4">
+        <Card bodyClassName="p-4">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center"><Clock className="w-5 h-5" /></div>
+            <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0"><Clock className="w-5 h-5" /></div>
             <div><p className="text-xs font-semibold text-slate-500">Belum Diisi</p><p className="text-xl font-extrabold text-amber-700">{stats.empty}</p></div>
           </div>
         </Card>
@@ -298,9 +298,9 @@ export default function PembagianKelasDosenPage({ readOnly = false }) {
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading ? (
-                <tr><td colSpan={5} className="px-4 py-8 text-center text-slate-500">Memuat data mahasiswa...</td></tr>
+                <tr><td colSpan={readOnly ? 4 : 5} className="px-4 py-8 text-center text-slate-500">Memuat data mahasiswa...</td></tr>
               ) : pagedFiltered.length === 0 ? (
-                <tr><td colSpan={5} className="px-4 py-8 text-center text-slate-500">Tidak ada mahasiswa aktif sesuai filter.</td></tr>
+                <tr><td colSpan={readOnly ? 4 : 5} className="px-4 py-8 text-center text-slate-500">Tidak ada mahasiswa aktif sesuai filter.</td></tr>
               ) : (
                 pagedFiltered.map((s) => {
                   const edit = rowEdits[s.noAkun] || { type: '', reason: '' };

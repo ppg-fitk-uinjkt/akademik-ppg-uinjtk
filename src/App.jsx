@@ -34,6 +34,7 @@ import SystemSettingsPage from './pages/admin/SystemSettingsPage';
 import BackupRestorePage from './pages/admin/BackupRestorePage';
 import AuditLogPage from './pages/admin/AuditLogPage';
 import ClosedServiceView from './components/shared/ClosedServiceView';
+import StatusBanner from './components/ui/StatusBanner';
 import WaliKelasDashboardPage from './pages/wali-kelas/WaliKelasDashboardPage';
 import PembagianKelasDosenPage from './pages/wali-kelas/PembagianKelasDosenPage';
 import PenilaianRplPage from './pages/penilai/PenilaianRplPage';
@@ -287,14 +288,19 @@ function PortalRouter() {
       if (route === '/wali-kelas/grup' && perms.includes('kelola_grup_walas')) {
         return checkClosed('staff-walas-grup') || <PembagianKelasDosenPage />;
       }
-      if (route === '/admin/logs') return <AuditLogPage />;
       if (perms.includes('lihat_monitoring')) return <WaliKelasDashboardPage onNavigate={setRoute} />;
       if (perms.includes('kelola_grup_walas')) return checkClosed('staff-walas-grup') || <PembagianKelasDosenPage />;
       if (perms.includes('verifikasi_pra_ukin')) return checkClosed('staff-verif-ukin') || <AdminPraUkinPage />;
       if (perms.includes('penilaian_rpl')) return checkClosed('staff-penilai-rpl') || <PenilaianRplPage />;
       if (perms.includes('verifikasi_lapor_diri')) return checkClosed('staff-verif-linieritas') || <VerifikasiLaporDiriAdminPage />;
       if (perms.includes('isi_distribusi_serdik')) return checkClosed('staff-distribusi-serdik') || <AdminDistribusiSerdikPage forcedTab="isi" />;
-      return <AuditLogPage />;
+      return (
+        <div className="max-w-xl mx-auto py-12">
+          <StatusBanner tone="warning" title="Belum Ada Menu Aktif untuk Akun Ini">
+            Akun Anda belum memiliki hak akses menu yang dicentang oleh Admin. Silakan hubungi Admin PPG untuk mengaktifkan peran/fitur akun Anda.
+          </StatusBanner>
+        </div>
+      );
     }
 
     if (role === 'verifikator' || role === 'petugas') {
@@ -335,14 +341,19 @@ function PortalRouter() {
       if (route === '/verifikator/monitoring' && perms.includes('lihat_monitoring')) {
         return <WaliKelasDashboardPage onNavigate={setRoute} />;
       }
-      if (route === '/admin/logs') return <AuditLogPage />;
       if (perms.includes('isi_distribusi_serdik')) return checkClosed('staff-distribusi-serdik') || <AdminDistribusiSerdikPage forcedTab="isi" />;
       if (perms.includes('penilaian_rpl')) return checkClosed('staff-penilai-rpl') || <PenilaianRplPage />;
       if (perms.includes('verifikasi_lapor_diri')) return checkClosed('staff-verif-linieritas') || <VerifikasiLaporDiriAdminPage />;
       if (perms.includes('verifikasi_pra_ukin')) return checkClosed('staff-verif-ukin') || <AdminPraUkinPage />;
       if (perms.includes('kelola_grup_walas')) return checkClosed('staff-walas-grup') || <PembagianKelasDosenPage />;
       if (perms.includes('lihat_monitoring')) return <WaliKelasDashboardPage onNavigate={setRoute} />;
-      return <AuditLogPage />;
+      return (
+        <div className="max-w-xl mx-auto py-12">
+          <StatusBanner tone="warning" title="Belum Ada Menu Aktif untuk Akun Ini">
+            Akun Anda belum memiliki hak akses menu yang dicentang oleh Admin. Silakan hubungi Admin PPG untuk mengaktifkan peran/fitur akun Anda.
+          </StatusBanner>
+        </div>
+      );
     }
 
     return <ProfilePage />;

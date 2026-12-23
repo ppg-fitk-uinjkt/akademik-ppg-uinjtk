@@ -39,8 +39,14 @@ const PERMISSION_OPTIONS = [
   { key: 'verifikasi_lapor_diri', label: 'Verifikasi Linieritas Ijazah S1' },
   { key: 'verifikasi_pra_ukin', label: 'Verifikasi Pra UKIN' },
   { key: 'isi_distribusi_serdik', label: 'Isi & Monitoring Distribusi Serdik' },
-  { key: 'lihat_monitoring', label: 'Lihat Monitoring Peserta' },
-  { key: 'kelola_grup_walas', label: 'Kelola Grup WA & Perwalian' },
+  { key: 'lihat_monitoring', label: 'Lihat Daftar Mahasiswa' },
+  { key: 'kelola_grup_walas', label: 'Konfirmasi Mahasiswa & Grup WA' },
+];
+
+const DATA_VISIBILITY_PERMISSIONS = [
+  { key: 'lihat_rangkuman_lapor_diri', label: 'Rangkuman Lapor Diri' },
+  { key: 'lihat_link_rpl', label: '5 Link Portofolio RPL' },
+  { key: 'lihat_link_pra_ukin', label: 'Link Video & Perangkat Pra UKIN' },
 ];
 
 export default function StaffManagementPage() {
@@ -50,6 +56,13 @@ export default function StaffManagementPage() {
   const [modal, setModal] = useState({ open: false, isEdit: false, form: {} });
   const [showPassword, setShowPassword] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [batchKelasTarget, setBatchKelasTarget] = useState('ALL');
+  const [batchDataPerms, setBatchDataPerms] = useState({
+    lihat_rangkuman_lapor_diri: false,
+    lihat_link_rpl: false,
+    lihat_link_pra_ukin: false,
+  });
+  const [applyingBatchDataPerms, setApplyingBatchDataPerms] = useState(false);
 
   // Import/Export Excel state
   const [importModalOpen, setImportModalOpen] = useState(false);
@@ -124,6 +137,58 @@ export default function StaffManagementPage() {
       const next = cur.includes(permKey) ? cur.filter((x) => x !== permKey) : [...cur, permKey];
       return { ...p, form: { ...p.form, permissions: next } };
     });
+  };
+
+  const walasKelasTargets = useMemo(() => {
+    const set = new Set();
+    staff
+      .filter((s) => s.role !== 'admin' && s.kelasBinaan && String(s.kelasBinaan).toUpperCase() !== 'ALL')
+      .forEach((s) => set.add(String(s.kelasBinaan).trim()));
+    return ['ALL', ...Array.from(set).sort((a, b) => a.localeCompare(b, 'id', { numeric: true }))];
+  }, [staff]);
+
+  const handleApplyBatchDataPerms = async () => {
+    const targets = staff.filter(
+      (s) =>
+        s.role === 'wali_kelas' &&
+        (batchKelasTarget === 'ALL' || String(s.kelasBinaan || '').trim() === batchKelasTarget)
+    );
+    if (!targets.length) {
+      showToast('error', `Tidak ditemukan akun Wali Kelas untuk kelas "${batchKelasTarget}".`);
+      return;
+    }
+    setApplyingBatchDataPerms(true);
+    try {
+      const dataKeys = DATA_VISIBILITY_PERMISSIONS.map((d) => d.key);
+      const enabledKeys = dataKeys.filter((k) => batchDataPerms[k]);
+      const rowsPayload = targets.map((s) => {
+        const basePerms = (Array.isArray(s.permissions) ? s.permissions : []).filter(
+          (k) => !dataKeys.includes(k)
+        );
+        return {
+          staffId: s.staffId,
+          username: s.username,
+          password: '',
+          nama: s.nama,
+          role: s.role,
+          statusAkun: s.statusAkun || 'Aktif',
+          kelasBinaan: s.kelasBinaan || 'ALL',
+          scopeBidang: s.scopeBidang || 'ALL',
+          permissions: Array.from(new Set([...basePerms, ...enabledKeys])),
+        };
+      });
+      const res = await callApi('admin.importStaffBatch', { rows: rowsPayload });
+      if (!res?.ok) throw new Error(res?.message || 'Gagal menerapkan izin akses data.');
+      showToast(
+        'success',
+        `Izin lihat data peserta diterapkan ke ${targets.length} akun Wali Kelas (${batchKelasTarget === 'ALL' ? 'Semua Kelas' : batchKelasTarget}).`
+      );
+      await loadStaff();
+    } catch (err) {
+      showToast('error', err?.message || 'Gagal memperbarui izin data per kelas.');
+    } finally {
+      setApplyingBatchDataPerms(false);
+    }
   };
 
   const handleSave = async () => {
@@ -425,6 +490,65 @@ export default function StaffManagementPage() {
         );
       })()}
 
+      <Card bodyClassName="p-4 sm:p-5 bg-white border-slate-200 space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-extrabold text-slate-900">
+              Izin Melihat Data Isian Peserta pada Daftar Mahasiswa (Per Kelas / Akun Wali Kelas)
+            </h3>
+            <p className="text-xs text-slate-500">
+              Atur secara massal berdasarkan kelas apakah Wali Kelas diizinkan melihat Rangkuman Lapor Diri, Link RPL, atau Link Pra UKIN peserta, atau atur per akun lewat tombol Edit.
+            </p>
+          </div>
+          <Button
+            variant="primary"
+            size="sm"
+            icon={CheckCircle2}
+            loading={applyingBatchDataPerms}
+            onClick={handleApplyBatchDataPerms}
+          >
+            Terapkan ke Kelas Terpilih
+          </Button>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
+          <FormField label="Target Akun Kelas">
+            <Select
+              value={batchKelasTarget}
+              onChange={(e) => setBatchKelasTarget(e.target.value)}
+            >
+              {walasKelasTargets.map((k) => (
+                <option key={k} value={k}>
+                  {k === 'ALL' ? 'Semua Akun Wali Kelas' : `Kelas ${k}`}
+                </option>
+              ))}
+            </Select>
+          </FormField>
+          {DATA_VISIBILITY_PERMISSIONS.map((perm) => {
+            const checked = Boolean(batchDataPerms[perm.key]);
+            return (
+              <label
+                key={perm.key}
+                className={`min-h-[42px] flex items-center gap-2.5 px-3.5 py-2 rounded-xl border text-xs font-bold cursor-pointer transition ${
+                  checked
+                    ? 'border-blue-500 bg-blue-50/70 text-blue-900'
+                    : 'border-slate-300 bg-slate-50 text-slate-700 hover:border-blue-300'
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  onChange={() =>
+                    setBatchDataPerms((prev) => ({ ...prev, [perm.key]: !prev[perm.key] }))
+                  }
+                  className="rounded border-slate-300 text-blue-600 shrink-0"
+                />
+                <span className="leading-snug">{perm.label}</span>
+              </label>
+            );
+          })}
+        </div>
+      </Card>
+
       <DataTable columns={columns} data={staff} searchKeys={['username', 'nama', 'kelasBinaan', 'scopeBidang', 'role']} />
 
       {/* Modal Tambah / Edit Staf dengan Dropdown Trigger Terdata di Sistem */}
@@ -541,28 +665,53 @@ export default function StaffManagementPage() {
           )}
 
           {modal.form.role !== 'admin' && (
-            <div className="sm:col-span-2 p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-              <p className="text-xs font-bold text-slate-800">Hak Akses Fitur Dinamis:</p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {PERMISSION_OPTIONS.map((perm) => {
-                  const checked = Array.isArray(modal.form.permissions) && modal.form.permissions.includes(perm.key);
-                  return (
-                    <label
-                      key={perm.key}
-                      className="flex items-start gap-2 text-xs p-2 rounded-lg border bg-white border-slate-200 cursor-pointer hover:border-blue-300"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => togglePermission(perm.key)}
-                        className="mt-0.5 rounded border-slate-300 text-blue-600"
-                      />
-                      <span>
-                        <strong className="block text-slate-800">{perm.label}</strong>
-                      </span>
-                    </label>
-                  );
-                })}
+            <div className="sm:col-span-2 p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+              <div className="space-y-2">
+                <p className="text-xs font-bold text-slate-800">Hak Akses Menu &amp; Tugas Peran:</p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {PERMISSION_OPTIONS.map((perm) => {
+                    const checked = Array.isArray(modal.form.permissions) && modal.form.permissions.includes(perm.key);
+                    return (
+                      <label
+                        key={perm.key}
+                        className="flex items-center gap-2.5 text-xs px-3 py-2.5 rounded-lg border bg-white border-slate-200 cursor-pointer hover:border-blue-300"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => togglePermission(perm.key)}
+                          className="rounded border-slate-300 text-blue-600 shrink-0"
+                        />
+                        <strong className="text-slate-800 leading-snug">{perm.label}</strong>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="pt-2 border-t border-slate-200 space-y-2">
+                <p className="text-xs font-bold text-slate-800">
+                  Izin Melihat Data Isian Peserta (Menu Daftar Mahasiswa):
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {DATA_VISIBILITY_PERMISSIONS.map((perm) => {
+                    const checked = Array.isArray(modal.form.permissions) && modal.form.permissions.includes(perm.key);
+                    return (
+                      <label
+                        key={perm.key}
+                        className="flex items-center gap-2 text-xs px-3 py-2.5 rounded-lg border bg-white border-slate-200 cursor-pointer hover:border-blue-300"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => togglePermission(perm.key)}
+                          className="rounded border-slate-300 text-blue-600 shrink-0"
+                        />
+                        <strong className="text-slate-800 leading-snug">{perm.label}</strong>
+                      </label>
+                    );
+                  })}
+                </div>
               </div>
             </div>
           )}

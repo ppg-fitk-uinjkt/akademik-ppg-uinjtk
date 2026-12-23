@@ -33,6 +33,9 @@ const PERM_KEYS = [
   'isi_distribusi_serdik',
   'lihat_monitoring',
   'kelola_grup_walas',
+  'lihat_rangkuman_lapor_diri',
+  'lihat_link_rpl',
+  'lihat_link_pra_ukin',
   'ALL',
 ];
 
@@ -343,12 +346,15 @@ function parseImportedPermissions(raw, role) {
   const txt = String(raw || '').trim();
   if (!txt) return DEFAULT_PERMS_BY_ROLE[role] || [];
   const labelToKey = [
+    { match: /rangkuman\s*lapor\s*diri|lihat_rangkuman_lapor_diri/i, key: 'lihat_rangkuman_lapor_diri' },
+    { match: /link\s*rpl|lihat_link_rpl/i, key: 'lihat_link_rpl' },
+    { match: /link\s*(pra\s*)?ukin|lihat_link_pra_ukin/i, key: 'lihat_link_pra_ukin' },
     { match: /rpl/i, key: 'penilaian_rpl' },
     { match: /linier|lapor\s*diri/i, key: 'verifikasi_lapor_diri' },
     { match: /ukin/i, key: 'verifikasi_pra_ukin' },
     { match: /distribusi|serdik/i, key: 'isi_distribusi_serdik' },
     { match: /monitoring/i, key: 'lihat_monitoring' },
-    { match: /grup|walas|perwalian/i, key: 'kelola_grup_walas' },
+    { match: /grup|walas|perwalian|konfirmasi/i, key: 'kelola_grup_walas' },
   ];
   const out = new Set();
   txt

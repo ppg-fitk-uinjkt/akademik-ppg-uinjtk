@@ -152,7 +152,7 @@ const INITIAL_DB = {
     },
     {
       moduleKey: 'staff-walas-grup',
-      namaMenu: 'Data dan Konfirmasi Mahasiswa Kelas',
+      namaMenu: 'Konfirmasi Mahasiswa',
       iconName: 'UsersRound',
       statusLayanan: 'Buka',
       visibilitas: 'Muncul',
@@ -310,8 +310,13 @@ function readDb() {
     else {
       let walasUpgraded = false;
       parsed.moduls.forEach((m) => {
-        if (m.moduleKey === 'staff-walas-grup' && (m.namaMenu === 'Perwalian & Grup WA' || m.namaMenu === 'Grup WA')) {
-          m.namaMenu = 'Data dan Konfirmasi Mahasiswa Kelas';
+        if (
+          m.moduleKey === 'staff-walas-grup' &&
+          (m.namaMenu === 'Perwalian & Grup WA' ||
+            m.namaMenu === 'Grup WA' ||
+            m.namaMenu === 'Data dan Konfirmasi Mahasiswa Kelas')
+        ) {
+          m.namaMenu = 'Konfirmasi Mahasiswa';
           m.urutan = 21;
           walasUpgraded = true;
         }
@@ -1581,14 +1586,8 @@ export async function mockCall(action, payload = {}, token = '') {
   }
 
   if (action === 'admin.getAuditLogs') {
-    if (session.role !== 'admin' && session.role !== 'wali_kelas' && session.role !== 'verifikator') return { ok: false, message: 'Akses ditolak.' };
-    const allowedAkuns = session.role === 'wali_kelas'
-      ? new Set(db.peserta.filter((p) => session.kelasBinaan === 'ALL' || p.kelas === session.kelasBinaan).map((p) => p.noAkun))
-      : null;
-
+    if (session.role !== 'admin') return { ok: false, message: 'Akses ditolak. Log Update hanya dapat diakses oleh Admin.' };
     const logs = db.logUpdate.filter((l) => {
-      if (session.role === 'verifikator' && l.targetSheet !== 'Data_Verifikasi_Lapor_Diri' && l.actorId !== session.userId) return false;
-      if (allowedAkuns && l.targetNoAkun && !allowedAkuns.has(l.targetNoAkun)) return false;
       if (payload.targetNoAkun && l.targetNoAkun !== payload.targetNoAkun) return false;
       if (payload.targetSheet && l.targetSheet !== payload.targetSheet) return false;
       return true;

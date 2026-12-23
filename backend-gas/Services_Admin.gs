@@ -18,7 +18,7 @@ function getDefaultCoreModuls_() {
     ['sertifikat-pendidik', 'Sertifikat Pendidik', 'Award', 'Buka', 'Muncul', 'internal', '/sertifikat-pendidik', 'Layanan Sertifikat Pendidik belum dibuka.', 7, now, '', 'peserta'],
     ['distribusi-serdik', 'Distribusi Serdik', 'PackageCheck', 'Buka', 'Muncul', 'internal', '/distribusi-serdik', 'Konfirmasi distribusi Sertifikat Pendidik sedang ditutup.', 8, now, '', 'peserta'],
     ['staff-verif-linieritas', 'Verifikasi Linieritas', 'BadgeCheck', 'Buka', 'Muncul', 'internal', '/verifikator', 'Laman Verifikator Linieritas sedang ditutup.', 20, now, '', 'verifikator'],
-    ['staff-walas-grup', 'Data dan Konfirmasi Mahasiswa Kelas', 'UsersRound', 'Buka', 'Muncul', 'internal', '/wali-kelas/grup', 'Laman Wali Kelas sedang ditutup.', 21, now, '', 'dosen'],
+    ['staff-walas-grup', 'Konfirmasi Mahasiswa', 'UsersRound', 'Buka', 'Muncul', 'internal', '/wali-kelas/grup', 'Laman Wali Kelas sedang ditutup.', 21, now, '', 'dosen'],
     ['staff-verif-ukin', 'Verifikasi Pra UKIN', 'Video', 'Buka', 'Muncul', 'internal', '/verifikator/pra-ukin', 'Laman Verifikator Pra UKIN sedang ditutup.', 22, now, '', 'penilai'],
     ['staff-penilai-rpl', 'Penilaian RPL', 'BookOpenCheck', 'Buka', 'Muncul', 'internal', '/verifikator/rpl', 'Laman Penilai RPL sedang ditutup.', 23, now, '', 'penilai'],
     ['staff-distribusi-serdik', 'Isi Distribusi Serdik', 'PackageCheck', 'Buka', 'Muncul', 'internal', '/petugas/distribusi/isi', 'Laman Petugas Distribusi Serdik sedang ditutup.', 24, now, '', 'petugas'],
@@ -42,11 +42,17 @@ function getModulConfigList_() {
     const mk = String(r[0] || '').trim();
     if (!mk || existingKeys[mk]) continue;
     existingKeys[mk] = true;
-    // Upgrade nama bawaan lama staff-walas-grup ('Perwalian & Grup WA' / 'Grup WA') -> 'Data dan Konfirmasi Mahasiswa Kelas'
-    if (mk === 'staff-walas-grup' && (String(r[1] || '').trim() === 'Perwalian & Grup WA' || String(r[1] || '').trim() === 'Grup WA')) {
-      r[1] = 'Data dan Konfirmasi Mahasiswa Kelas';
+    // Upgrade nama bawaan lama staff-walas-grup -> 'Konfirmasi Mahasiswa'
+    const walasTitle = String(r[1] || '').trim();
+    if (
+      mk === 'staff-walas-grup' &&
+      (walasTitle === 'Perwalian & Grup WA' ||
+        walasTitle === 'Grup WA' ||
+        walasTitle === 'Data dan Konfirmasi Mahasiswa Kelas')
+    ) {
+      r[1] = 'Konfirmasi Mahasiswa';
       r[8] = 21;
-      sheet.getRange(ri + 2, 2).setValue('Data dan Konfirmasi Mahasiswa Kelas');
+      sheet.getRange(ri + 2, 2).setValue('Konfirmasi Mahasiswa');
       sheet.getRange(ri + 2, 9).setValue(21);
       legacyRenamed = true;
     }

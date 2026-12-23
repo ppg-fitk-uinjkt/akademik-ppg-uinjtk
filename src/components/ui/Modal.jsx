@@ -46,23 +46,23 @@ export default function Modal({
             transition={{ duration: 0.18 }}
             className={`relative z-10 w-full ${SIZES[size] || SIZES.md} bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-auto`}
           >
-            <div className="flex items-start justify-between gap-4 px-5 py-4 border-b border-slate-100 bg-slate-50/70">
-              <div>
-                <h3 className="font-bold text-slate-900 text-base sm:text-lg">{title}</h3>
-                {subtitle && <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>}
+            <div className="flex items-start justify-between gap-4 px-5 sm:px-6 py-4 border-b border-slate-100 bg-slate-50/70">
+              <div className="min-w-0">
+                <h3 className="font-bold text-slate-900 text-base sm:text-lg leading-snug">{title}</h3>
+                {subtitle && <p className="text-xs text-slate-500 mt-0.5 leading-snug">{subtitle}</p>}
               </div>
               <button
                 type="button"
                 onClick={onClose}
-                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 transition"
+                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 transition shrink-0"
                 aria-label="Tutup"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="p-5 max-h-[75vh] overflow-y-auto">{children}</div>
+            <div className="p-5 sm:p-6 max-h-[75vh] overflow-y-auto">{children}</div>
             {footer && (
-              <div className="px-5 py-3.5 border-t border-slate-100 bg-slate-50/70 flex items-center justify-end gap-2 flex-wrap">
+              <div className="px-5 sm:px-6 py-4 border-t border-slate-100 bg-slate-50/70 flex items-center justify-end gap-2.5 flex-wrap">
                 {footer}
               </div>
             )}
