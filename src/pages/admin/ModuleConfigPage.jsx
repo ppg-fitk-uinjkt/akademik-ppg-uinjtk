@@ -85,6 +85,7 @@ const INTERNAL_URL_GROUPS = [
       { value: '/admin/lapor-diri/live', label: 'Lapor Diri — Live Form Peserta (/admin/lapor-diri/live)' },
       { value: '/admin/verifikasi-lapor-diri', label: 'Verifikasi Linieritas — Data (/admin/verifikasi-lapor-diri)' },
       { value: '/admin/verifikasi-lapor-diri/live', label: 'Verifikasi Linieritas — Live Peserta (/admin/verifikasi-lapor-diri/live)' },
+      { value: '/admin/verifikasi-lapor-diri/pengaturan', label: 'Verifikasi Linieritas — Pengaturan (/admin/verifikasi-lapor-diri/pengaturan)' },
       { value: '/admin/rpl/monitoring', label: 'RPL — Monitoring (/admin/rpl/monitoring)' },
       { value: '/admin/rpl/plotting', label: 'RPL — Data & Plotting (/admin/rpl/plotting)' },
       { value: '/admin/rpl/rubrik', label: 'RPL — Rubrik & Nilai (/admin/rpl/rubrik)' },
@@ -239,7 +240,9 @@ export default function ModuleConfigPage() {
         {displayedModuls.map((mod) => {
           const Icon = resolveIcon(mod.iconName);
           const isOpen = mod.statusLayanan === 'Buka';
+          const isFormClosed = mod.statusLayanan === 'Tutup Form';
           const isCore = CORE_KEYS.includes(mod.moduleKey);
+          const isFormCapable = ['lapor-diri', 'rpl', 'pra-ukin'].includes(mod.moduleKey);
           const tr = mod.targetRole || 'peserta';
           const roleMeta = TARGET_ROLE_BADGE[tr] || TARGET_ROLE_BADGE.peserta;
           return (
@@ -263,7 +266,9 @@ export default function ModuleConfigPage() {
                   </div>
                   <div className="flex flex-wrap justify-end gap-1.5 shrink-0">
                     <Badge tone={roleMeta.tone}>{roleMeta.label}</Badge>
-                    <Badge tone={isOpen ? 'success' : 'danger'}>{mod.statusLayanan}</Badge>
+                    <Badge tone={isOpen ? 'success' : isFormClosed ? 'warning' : 'danger'}>
+                      {isFormClosed ? 'Tutup Form' : mod.statusLayanan}
+                    </Badge>
                     <Badge tone="neutral">{mod.visibilitas}</Badge>
                   </div>
                 </div>
@@ -280,7 +285,7 @@ export default function ModuleConfigPage() {
                       Sinkron 2 arah dengan Pengaturan Distribusi Serdik (Buka/Tutup Konfirmasi Distribusi peserta).
                     </span>
                   )}
-                  {(mod.moduleKey === 'lapor-diri' || mod.moduleKey === 'rpl' || mod.moduleKey === 'pra-ukin') && (
+                  {(mod.moduleKey === 'lapor-diri' || mod.moduleKey === 'rpl' || mod.moduleKey === 'pra-ukin' || mod.moduleKey === 'verifikasi-lapor-diri') && (
                     <span className="block text-blue-700 font-semibold">
                       Sinkron 2 arah dengan sub-menu Pengaturan {mod.namaMenu}.
                     </span>
@@ -289,19 +294,45 @@ export default function ModuleConfigPage() {
               </div>
 
               <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 flex-wrap">
-                <Button
-                  variant={isOpen ? 'danger' : 'emerald'}
-                  size="sm"
-                  icon={Power}
-                  onClick={() =>
-                    saveModule({
-                      ...mod,
-                      statusLayanan: isOpen ? 'Tutup' : 'Buka',
-                    })
-                  }
-                >
-                  {isOpen ? 'Non-Aktifkan (Tutup)' : 'Aktifkan (Buka)'}
-                </Button>
+                {isFormCapable ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    <Button
+                      variant={isOpen ? 'emerald' : 'outline'}
+                      size="sm"
+                      onClick={() => saveModule({ ...mod, statusLayanan: 'Buka' })}
+                    >
+                      Buka
+                    </Button>
+                    <Button
+                      variant={isFormClosed ? 'orange' : 'outline'}
+                      size="sm"
+                      onClick={() => saveModule({ ...mod, statusLayanan: 'Tutup Form' })}
+                    >
+                      Tutup Form
+                    </Button>
+                    <Button
+                      variant={mod.statusLayanan === 'Tutup' ? 'danger' : 'outline'}
+                      size="sm"
+                      onClick={() => saveModule({ ...mod, statusLayanan: 'Tutup' })}
+                    >
+                      Tutup Akses
+                    </Button>
+                  </div>
+                ) : (
+                  <Button
+                    variant={isOpen ? 'danger' : 'emerald'}
+                    size="sm"
+                    icon={Power}
+                    onClick={() =>
+                      saveModule({
+                        ...mod,
+                        statusLayanan: isOpen ? 'Tutup' : 'Buka',
+                      })
+                    }
+                  >
+                    {isOpen ? 'Non-Aktifkan (Tutup)' : 'Aktifkan (Buka)'}
+                  </Button>
+                )}
                 <div className="flex items-center gap-1.5">
                   <Button variant="outline" size="sm" icon={Edit2} onClick={() => openEdit(mod)}>
                     Edit
@@ -386,7 +417,10 @@ export default function ModuleConfigPage() {
               onChange={(e) => setModal((p) => ({ ...p, form: { ...p.form, statusLayanan: e.target.value } }))}
             >
               <option value="Buka">Buka (Aktif)</option>
-              <option value="Tutup">Tutup (Non-Aktif)</option>
+              {['lapor-diri', 'rpl', 'pra-ukin'].includes(modal.form.moduleKey) && (
+                <option value="Tutup Form">Tutup Form — Tampilkan Hasil Isian Saja</option>
+              )}
+              <option value="Tutup">Tutup Akses (Non-Aktif Penuh)</option>
             </Select>
           </FormField>
           <FormField label="Visibilitas Sidebar">

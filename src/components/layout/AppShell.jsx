@@ -188,6 +188,7 @@ export default function AppShell({ activeRoute, isNavigating = false, onNavigate
             children: [
               { key: '/admin/verifikasi-lapor-diri', label: 'Data Verifikasi Linieritas', icon: ClipboardCheck },
               { key: '/admin/verifikasi-lapor-diri/live', label: 'Live Verifikasi Linieritas Peserta', icon: Eye },
+              { key: '/admin/verifikasi-lapor-diri/pengaturan', label: 'Pengaturan Linieritas', icon: Sliders },
             ],
           },
           {
@@ -515,6 +516,7 @@ export default function AppShell({ activeRoute, isNavigating = false, onNavigate
                   : `/embed/${mod.moduleKey}`;
               const isActive = activeRoute === route;
               const isClosed = mod.statusLayanan === 'Tutup';
+              const isFormClosed = mod.statusLayanan === 'Tutup Form';
               return (
                 <button
                   key={mod.moduleKey}
@@ -532,6 +534,11 @@ export default function AppShell({ activeRoute, isNavigating = false, onNavigate
                     {isClosed && (
                       <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-md bg-red-500/90 text-white">
                         Tutup
+                      </span>
+                    )}
+                    {isFormClosed && (
+                      <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-md bg-amber-500/90 text-white">
+                        Hasil
                       </span>
                     )}
                     {mod.tipe === 'tab' && <ExternalLink className="w-3.5 h-3.5 opacity-80" />}

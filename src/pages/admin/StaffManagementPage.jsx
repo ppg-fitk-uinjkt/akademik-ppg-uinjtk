@@ -147,6 +147,26 @@ export default function StaffManagementPage() {
     return ['ALL', ...Array.from(set).sort((a, b) => a.localeCompare(b, 'id', { numeric: true }))];
   }, [staff]);
 
+  React.useEffect(() => {
+    const targets = staff.filter(
+      (s) =>
+        s.role === 'wali_kelas' &&
+        (batchKelasTarget === 'ALL' || String(s.kelasBinaan || '').trim() === batchKelasTarget)
+    );
+    if (!targets.length) return;
+    setBatchDataPerms({
+      lihat_rangkuman_lapor_diri: targets.every(
+        (s) => Array.isArray(s.permissions) && s.permissions.includes('lihat_rangkuman_lapor_diri')
+      ),
+      lihat_link_rpl: targets.every(
+        (s) => Array.isArray(s.permissions) && s.permissions.includes('lihat_link_rpl')
+      ),
+      lihat_link_pra_ukin: targets.every(
+        (s) => Array.isArray(s.permissions) && s.permissions.includes('lihat_link_pra_ukin')
+      ),
+    });
+  }, [batchKelasTarget, staff]);
+
   const handleApplyBatchDataPerms = async () => {
     const targets = staff.filter(
       (s) =>

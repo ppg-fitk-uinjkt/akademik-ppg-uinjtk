@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   BookMarked,
-  CheckCircle2,
   ExternalLink,
   Loader2,
   MessageCircle,
@@ -11,7 +10,6 @@ import {
 import { callApi } from '../../../services/apiClient';
 import { useAuth } from '../../../context/AuthContext';
 import { useConfig } from '../../../context/ConfigContext';
-import { useToast } from '../../../context/ToastContext';
 import Button from '../../../components/ui/Button';
 import Card from '../../../components/ui/Card';
 import Badge from '../../../components/ui/Badge';
@@ -30,10 +28,8 @@ function formatWaHref(rawPhone) {
 export default function KelasInduksiPage({ onBack }) {
   const { activePeserta, isBypassMode, devPreviewMode } = useAuth();
   const { bootstrap } = useConfig();
-  const { showToast } = useToast();
 
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
   const [info, setInfo] = useState(null);
 
   const modConfig = (bootstrap.moduls || []).find((m) => m.moduleKey === 'kelas-induksi');
@@ -74,23 +70,6 @@ export default function KelasInduksiPage({ onBack }) {
     );
   }
 
-  const updateGroupStatus = async (status) => {
-    setSaving(true);
-    try {
-      const res = await callApi('induksi.updateMhsGroupStatus', {
-        noAkun: activePeserta.noAkun,
-        status,
-      });
-      if (!res?.ok) throw new Error(res?.message || 'Gagal memperbarui status grup.');
-      setInfo((prev) => ({ ...(prev || {}), statusGrup: status }));
-      showToast('success', `Status keikutsertaan grup Kelas Induksi diperbarui: ${status}`);
-    } catch (err) {
-      showToast('error', err?.message || 'Gagal memperbarui status.');
-    } finally {
-      setSaving(false);
-    }
-  };
-
   if (loading) {
     return (
       <div className="py-16 text-center text-slate-500">
@@ -100,7 +79,6 @@ export default function KelasInduksiPage({ onBack }) {
     );
   }
 
-  const statusGrup = info?.statusGrup || 'BELUM MASUK GRUP';
   const waHref = formatWaHref(info?.waDosen);
 
   return (
@@ -189,50 +167,6 @@ export default function KelasInduksiPage({ onBack }) {
           </div>
         </Card>
       </div>
-
-      <Card
-        title="Konfirmasi Keikutsertaan Grup Induksi"
-        subtitle="Tandai status Anda setelah berhasil bergabung ke grup WhatsApp Kelas Induksi."
-      >
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold text-slate-500">Status Anda Saat Ini:</span>
-            <Badge
-              tone={
-                statusGrup === 'SUDAH MASUK GRUP'
-                  ? 'success'
-                  : statusGrup === 'PROSES PENGAJUAN'
-                  ? 'warning'
-                  : 'neutral'
-              }
-            >
-              {statusGrup}
-            </Badge>
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            <Button
-              variant={statusGrup === 'SUDAH MASUK GRUP' ? 'emerald' : 'primary'}
-              size="sm"
-              icon={CheckCircle2}
-              loading={saving}
-              disabled={isBypassMode}
-              onClick={() => updateGroupStatus('SUDAH MASUK GRUP')}
-            >
-              Saya Sudah Masuk Grup
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              loading={saving}
-              disabled={isBypassMode}
-              onClick={() => updateGroupStatus('PROSES PENGAJUAN')}
-            >
-              Proses Pengajuan
-            </Button>
-          </div>
-        </div>
-      </Card>
     </PageTransition>
   );
 }

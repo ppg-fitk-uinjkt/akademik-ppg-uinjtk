@@ -24,6 +24,8 @@ export default function LaporDiriSummary({
   onPreviewFile,
   readOnly = false,
   backLabel = '',
+  footerTitle = '',
+  footerSubtitle = '',
 }) {
   const d = data || {};
   const region = (nameKey, idKey) => String(d[nameKey] || d[idKey] || '').toUpperCase();
@@ -168,12 +170,13 @@ export default function LaporDiriSummary({
 
       <Card className="bg-slate-50 border-2 border-slate-200 text-center" bodyClassName="p-6">
         <h4 className="font-extrabold text-slate-900 text-base mb-1">
-          {readOnly ? 'Mode Inspeksi Rangkuman Lapor Diri' : 'Apakah Anda ingin memperbaiki data?'}
+          {footerTitle || (readOnly ? 'Mode Inspeksi Rangkuman Lapor Diri' : 'Apakah Anda ingin memperbaiki data?')}
         </h4>
         <p className="text-xs sm:text-sm text-slate-500 mb-4">
-          {readOnly
-            ? 'Anda sedang melihat rangkuman tersimpan milik peserta dalam mode Bypass Preview.'
-            : 'Periksa rangkuman di atas. Pilih Perbaiki jika ada data yang perlu diperbarui.'}
+          {footerSubtitle ||
+            (readOnly
+              ? 'Anda sedang melihat rangkuman tersimpan milik peserta dalam mode Bypass Preview.'
+              : 'Periksa rangkuman di atas. Pilih Perbaiki jika ada data yang perlu diperbarui.')}
         </p>
         <div className="flex items-center justify-center gap-3 flex-wrap">
           {!readOnly && (

@@ -9,10 +9,12 @@ import {
   Eye,
   FileSpreadsheet,
   Filter,
+  Link2,
   Plus,
   RotateCcw,
   Save,
   Search,
+  Sliders,
   Sparkles,
   Trash2,
   UserX,
@@ -21,6 +23,7 @@ import {
 import { callApi } from '../../services/apiClient';
 import { fetchMonitoring } from '../../services/monitoringStore';
 import { useAuth } from '../../context/AuthContext';
+import { useConfig } from '../../context/ConfigContext';
 import { useToast } from '../../context/ToastContext';
 import { DEFAULT_LINEARITY_MASTER, evaluateLinearity } from '../../utils/linearityEngine';
 import { downloadLinieritasPlottingExportXlsx } from '../../utils/excelTemplateUtils';
@@ -34,12 +37,45 @@ import { FormField, Input, Select, Textarea } from '../../components/ui/Input';
 import DrivePreviewModal, { prefetchPreviewUrl } from '../../components/shared/DrivePreviewModal';
 import StatusChangeModal from '../../components/shared/StatusChangeModal';
 import MasterAndPlottingModal from '../../components/shared/MasterAndPlottingModal';
+import ModuleStatusControlCard from '../../components/shared/ModuleStatusControlCard';
 import LoadingBanner from '../../components/ui/LoadingBanner';
 
-export default function VerifikasiLaporDiriAdminPage() {
+export default function VerifikasiLaporDiriAdminPage({ viewMode = 'verifikasi' }) {
   const { role, user } = useAuth();
+  const { bootstrap, updateSettingsLocal } = useConfig();
   const { showToast } = useToast();
-  const [activeTab, setActiveTab] = useState('verifikasi');
+  const [activeTab, setActiveTab] = useState(viewMode);
+  useEffect(() => {
+    setActiveTab(viewMode);
+  }, [viewMode]);
+
+  const [juknisUrlInput, setJuknisUrlInput] = useState('');
+  const [savingJuknis, setSavingJuknis] = useState(false);
+
+  useEffect(() => {
+    setJuknisUrlInput(
+      bootstrap.settings?.juknisVerifikasiUrl ||
+        'https://drive.google.com/file/d/1gZKpj8VJGP8r1JcDZgPUzAxkWLbnYhiZ/view?usp=sharing'
+    );
+  }, [bootstrap.settings?.juknisVerifikasiUrl]);
+
+  const handleSaveJuknis = async (e) => {
+    e.preventDefault();
+    setSavingJuknis(true);
+    try {
+      const cleanUrl = juknisUrlInput.trim();
+      const res = await callApi('admin.updateSettings', {
+        settings: { juknisVerifikasiUrl: cleanUrl },
+      });
+      if (!res?.ok) throw new Error(res?.message || 'Gagal menyimpan tautan Juknis.');
+      updateSettingsLocal({ juknisVerifikasiUrl: cleanUrl });
+      showToast('success', 'Link Juknis Verifikasi Linieritas berhasil disimpan & tampil di laman peserta.');
+    } catch (err) {
+      showToast('error', err?.message || 'Gagal menyimpan link Juknis.');
+    } finally {
+      setSavingJuknis(false);
+    }
+  };
   const [records, setRecords] = useState([]);
   const [staff, setStaff] = useState([]);
   const [pesertaMap, setPesertaMap] = useState({});
@@ -381,13 +417,75 @@ export default function VerifikasiLaporDiriAdminPage() {
                 >
                   Master Data Linieritas
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('pengaturan')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 transition ${
+                    activeTab === 'pengaturan' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                  }`}
+                >
+                  <Sliders className="w-3.5 h-3.5" /> Pengaturan Linieritas
+                </button>
               </div>
             </>
           )}
         </div>
       </div>
 
-      {activeTab === 'master' && role === 'admin' ? (
+      {activeTab === 'pengaturan' && role === 'admin' ? (
+        <div className="space-y-5 max-w-3xl">
+          <ModuleStatusControlCard
+            moduleKey="verifikasi-lapor-diri"
+            title="Status Aktif & Tampilan Verifikasi Linieritas (Laman Peserta)"
+          />
+
+          <form onSubmit={handleSaveJuknis} className="space-y-4">
+            <StatusBanner tone="info" title="Tautan Juknis Verifikasi Linieritas (Tampil di Laman Peserta)">
+              Link yang disimpan di sini otomatis terhubung ke tombol <strong>Lihat Juknis Verifikasi</strong> pada laman peserta saat melihat hasil verifikasi linieritas.
+            </StatusBanner>
+            <Card title="Pengaturan Link Juknis Verifikasi Linieritas" icon={Link2} accent="blue">
+              <div className="space-y-4">
+                <FormField
+                  label="Link Dokumen Juknis Verifikasi Linieritas (Google Drive / PDF)"
+                  hint="Dapat diperbarui kapan saja bila terdapat perubahan surat edaran atau juknis terbaru."
+                >
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <Input
+                      value={juknisUrlInput}
+                      onChange={(e) => setJuknisUrlInput(e.target.value)}
+                      placeholder="https://drive.google.com/file/d/.../view"
+                      className="flex-1"
+                    />
+                    <div className="flex gap-1.5 shrink-0">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        icon={Eye}
+                        disabled={!juknisUrlInput.trim()}
+                        onClick={() =>
+                          setPreview({
+                            open: true,
+                            url: juknisUrlInput.trim(),
+                            title: 'Pratinjau Juknis Verifikasi Linieritas',
+                          })
+                        }
+                      >
+                        Uji Pop-up
+                      </Button>
+                    </div>
+                  </div>
+                </FormField>
+                <div className="flex justify-end">
+                  <Button type="submit" variant="primary" icon={Save} loading={savingJuknis}>
+                    Simpan Link Juknis
+                  </Button>
+                </div>
+              </div>
+            </Card>
+          </form>
+        </div>
+      ) : activeTab === 'master' && role === 'admin' ? (
         <div className="space-y-4">
           <StatusBanner tone="info" title="Editor Master Referensi Linieritas Program Studi">
             Perubahan di sini langsung menjadi acuan deteksi otomatis (Hijau/Merah/Kuning) pada Form Lapor Diri peserta dan Portal Tim Verifikasi.
@@ -970,13 +1068,6 @@ export default function VerifikasiLaporDiriAdminPage() {
         )}
       </Modal>
 
-      <DrivePreviewModal
-        open={preview.open}
-        onClose={() => setPreview({ open: false, url: '', title: '' })}
-        url={preview.url}
-        title={preview.title}
-      />
-
       <StatusChangeModal
         open={Boolean(statusTarget)}
         onClose={() => setStatusTarget(null)}
@@ -998,6 +1089,13 @@ export default function VerifikasiLaporDiriAdminPage() {
       />
         </>
       )}
+
+      <DrivePreviewModal
+        open={preview.open}
+        onClose={() => setPreview({ open: false, url: '', title: '' })}
+        url={preview.url}
+        title={preview.title}
+      />
     </PageTransition>
   );
 }

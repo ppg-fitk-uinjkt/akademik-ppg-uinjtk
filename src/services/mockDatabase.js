@@ -26,6 +26,7 @@ const INITIAL_DB = {
     rplRequireLaporDiri: 'Ya',
     rplLockTitle: 'Akses RPL Belum Terbuka — Selesaikan Lapor Diri Terlebih Dahulu',
     rplLockMessage: 'Anda wajib melengkapi dan mengirim formulir Lapor Diri terlebih dahulu sebelum dapat mengakses dan mengisi portofolio RPL.',
+    juknisVerifikasiUrl: JUKNIS_VERIF_URL,
     Serdik_Dist_Form_Open: 'BUKA',
     Serdik_Dist_Pickup_Open: 'BUKA',
     Serdik_Dist_Delivery_Open: 'BUKA',
@@ -1622,7 +1623,7 @@ export async function mockCall(action, payload = {}, token = '') {
     const published = !mod || String(mod.statusLayanan).toLowerCase() === 'buka';
 
     if (!lapor) {
-      return { ok: true, data: { published, found: false, account: targetAkun, juknisUrl: JUKNIS_VERIF_URL } };
+      return { ok: true, data: { published, found: false, account: targetAkun, juknisUrl: db.settings?.juknisVerifikasiUrl || JUKNIS_VERIF_URL } };
     }
     const v = db.verifikasiLaporDiri?.[targetAkun] || null;
     const resultStatus = v?.linearity?.status || '';
@@ -1641,7 +1642,7 @@ export async function mockCall(action, payload = {}, token = '') {
         ktpUrl: lapor.ktp || '',
         resultStatus,
         resultReason,
-        juknisUrl: JUKNIS_VERIF_URL,
+        juknisUrl: db.settings?.juknisVerifikasiUrl || JUKNIS_VERIF_URL,
       },
     };
   }

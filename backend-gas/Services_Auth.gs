@@ -63,6 +63,7 @@ function handlePublicBootstrap_() {
       rplRequireLaporDiri: settings['rplRequireLaporDiri'] || 'Ya',
       rplLockTitle: settings['rplLockTitle'] || 'Akses RPL Belum Terbuka — Selesaikan Lapor Diri Terlebih Dahulu',
       rplLockMessage: settings['rplLockMessage'] || 'Anda wajib melengkapi dan mengirim formulir Lapor Diri terlebih dahulu sebelum dapat mengakses dan mengisi portofolio RPL.',
+      juknisVerifikasiUrl: settings['juknisVerifikasiUrl'] || '',
     }),
     moduls: moduls,
   };

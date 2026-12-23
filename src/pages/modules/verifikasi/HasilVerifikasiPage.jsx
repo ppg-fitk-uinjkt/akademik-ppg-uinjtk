@@ -25,7 +25,7 @@ import DrivePreviewModal from '../../../components/shared/DrivePreviewModal';
 
 export default function HasilVerifikasiPage({ onNavigate }) {
   const { activePeserta, isBypassMode, devPreviewMode, isPesertaNonAktif } = useAuth();
-  const { getModul } = useConfig();
+  const { bootstrap, getModul } = useConfig();
   const { showToast } = useToast();
 
   const [data, setData] = useState(null);
@@ -232,8 +232,11 @@ export default function HasilVerifikasiPage({ onNavigate }) {
                 onClick={() =>
                   setPreview({
                     open: true,
-                    url: data.juknisUrl || 'https://drive.google.com/file/d/1gZKpj8VJGP8r1JcDZgPUzAxkWLbnYhiZ/view',
-                    title: 'Juknis Verifikasi Lapor Diri (PDF)',
+                    url:
+                      bootstrap.settings?.juknisVerifikasiUrl ||
+                      data.juknisUrl ||
+                      'https://drive.google.com/file/d/1gZKpj8VJGP8r1JcDZgPUzAxkWLbnYhiZ/view',
+                    title: 'Juknis Verifikasi Linieritas (PDF)',
                   })
                 }
               >

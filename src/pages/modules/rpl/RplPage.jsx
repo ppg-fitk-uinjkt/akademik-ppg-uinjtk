@@ -1,9 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  ArrowLeft,
   CheckCircle2,
+  Edit3,
+  ExternalLink,
   Eye,
   FileCheck2,
+  FileWarning,
   Info,
   Loader2,
   Lock,
@@ -54,6 +58,7 @@ export default function RplPage({ onBack, onNavigate }) {
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
 
   const modConfig = (bootstrap.moduls || []).find((m) => m.moduleKey === 'rpl');
+  const isFormClosed = !isBypassMode && !devPreviewMode && modConfig?.statusLayanan === 'Tutup Form';
   const requireLaporDiri = String(bootstrap.settings?.rplRequireLaporDiri ?? 'Ya').trim().toLowerCase() !== 'tidak';
 
   const loadRpl = useCallback(async () => {
@@ -224,7 +229,29 @@ export default function RplPage({ onBack, onNavigate }) {
             <Loader2 className="w-8 h-8 animate-spin ppg-text-primary mx-auto mb-2" />
             <p className="text-sm font-semibold">Memuat data RPL...</p>
           </div>
-        ) : !isBypassMode && !devPreviewMode && requireLaporDiri && !hasLaporDiri ? (
+        ) : isFormClosed && !existing ? (
+          <div className="py-10 px-4 text-center max-w-lg mx-auto space-y-4">
+            <div className="w-16 h-16 rounded-2xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center mx-auto">
+              <FileWarning className="w-8 h-8" />
+            </div>
+            <div className="space-y-1.5">
+              <h3 className="text-lg font-extrabold text-slate-900">
+                Pengisian Form RPL Telah Berakhir
+              </h3>
+              <p className="text-sm text-slate-600 leading-relaxed">
+                Anda tercatat <strong>belum mengisi</strong> link portofolio RPL hingga batas waktu pengisian berakhir, sehingga rangkuman data tidak tersedia.
+              </p>
+              {modConfig?.pesanTutup && (
+                <p className="text-xs text-slate-500">{modConfig.pesanTutup}</p>
+              )}
+            </div>
+            <div className="pt-2">
+              <Button variant="outline" icon={ArrowLeft} onClick={onBack}>
+                Kembali ke Beranda
+              </Button>
+            </div>
+          </div>
+        ) : !isFormClosed && !isBypassMode && !devPreviewMode && requireLaporDiri && !hasLaporDiri ? (
           <div className="py-10 px-4 text-center max-w-lg mx-auto space-y-4">
             <div className="w-16 h-16 rounded-2xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center mx-auto">
               <Lock className="w-8 h-8" />
@@ -301,11 +328,11 @@ export default function RplPage({ onBack, onNavigate }) {
 
                   <div className="md:col-span-2 flex gap-3 pt-2">
                     {existing && (
-                      <Button variant="secondary" onClick={() => setStep(4)}>
-                        Lihat Ringkasan Status
+                      <Button variant="outline" onClick={() => setStep(4)}>
+                        Kembali ke Rangkuman RPL
                       </Button>
                     )}
-                    {!isBypassMode && (
+                    {!isBypassMode && !isFormClosed && (
                       <Button
                         type="submit"
                         variant="primary"
@@ -322,53 +349,103 @@ export default function RplPage({ onBack, onNavigate }) {
               </motion.div>
             )}
 
-            {step === 4 && statusScreenOpt && (
+            {(step === 4 || isFormClosed) && statusScreenOpt && (
               <motion.div
                 key="step4"
                 initial={{ opacity: 0, scale: 0.98 }}
                 animate={{ opacity: 1, scale: 1 }}
-                className="max-w-lg mx-auto py-4"
+                className="space-y-5"
               >
-                <div className="border-2 border-slate-200 rounded-2xl p-7 text-center bg-white shadow-sm">
-                  <div className="w-16 h-16 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto mb-4">
-                    <CheckCircle2 className="w-9 h-9" />
-                  </div>
-                  <h3 className="text-2xl font-extrabold text-slate-900 mb-2">{statusScreenOpt.judul}</h3>
-                  <p className="text-sm text-slate-600 mb-6">{statusScreenOpt.pesan}</p>
+                {isFormClosed ? (
+                  <StatusBanner tone="warning" title="Pengisian Form RPL Telah Berakhir">
+                    Periode pengisian &amp; revisi RPL telah ditutup oleh Admin. Di bawah ini adalah rangkuman 5 tautan portofolio RPL yang telah Anda kumpulkan (hanya-baca).
+                  </StatusBanner>
+                ) : (
+                  <StatusBanner tone="success" title={statusScreenOpt.judul}>
+                    {statusScreenOpt.pesan} Kuota revisi terpakai: <strong>{statusScreenOpt.revisiStatus || 0} / 3</strong> (Sisa: <strong>{statusScreenOpt.sisaRevisi}x</strong>).
+                  </StatusBanner>
+                )}
 
-                  <div className="bg-slate-50 rounded-2xl px-5 py-1 mb-6 text-left divide-y divide-slate-200 border border-slate-100">
-                    <div className="py-3 flex justify-between text-sm">
-                      <span className="font-semibold text-slate-600">Revisi Dilakukan</span>
-                      <span className="font-bold text-slate-900">{statusScreenOpt.revisiStatus || 0} kali</span>
-                    </div>
-                    <div className="py-3 flex justify-between text-sm">
-                      <span className="font-semibold text-slate-600">Batas Maksimal Revisi</span>
-                      <span className="font-bold text-slate-900">3 kali</span>
-                    </div>
-                    <div className="py-3 flex justify-between text-sm">
-                      <span className="font-semibold text-slate-600">Total Kuota / Sisa</span>
-                      <span className="font-extrabold text-violet-700">
-                        {statusScreenOpt.sisaRevisi} kali tersisa
-                      </span>
-                    </div>
+                <div className="space-y-3">
+                  <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-700">
+                    Rangkuman 5 Tautan Folder Google Drive RPL
+                  </h3>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {RPL_FIELDS.map((f, idx) => {
+                      const val = (links[f.key] || existing?.[f.key] || '').trim();
+                      return (
+                        <div
+                          key={f.key}
+                          className={`p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-col justify-between gap-2.5 ${
+                            idx === 4 ? 'md:col-span-2' : ''
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <p className="text-[11px] font-bold text-slate-500">{f.label}</p>
+                            <p className="text-xs font-semibold text-slate-800 truncate mt-1">
+                              {val || 'Belum diisi'}
+                            </p>
+                          </div>
+                          {val && (
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                icon={Eye}
+                                onClick={() => setPreview({ open: true, url: val, title: `Preview: ${f.title}` })}
+                              >
+                                Pratinjau
+                              </Button>
+                              <a
+                                href={val}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-xs font-bold text-slate-700 transition"
+                              >
+                                Buka Drive <ExternalLink className="w-3.5 h-3.5" />
+                              </a>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
+                </div>
 
+                <div className="p-5 rounded-2xl bg-slate-50 border-2 border-slate-200 text-center space-y-3">
+                  <div>
+                    <h4 className="font-extrabold text-slate-900 text-base">
+                      {isFormClosed
+                        ? 'Pengisian Form RPL Telah Ditutup'
+                        : isBypassMode
+                        ? 'Mode Inspeksi Rangkuman RPL (Bypass Preview)'
+                        : 'Apakah Anda ingin mengubah data RPL?'}
+                    </h4>
+                    <p className="text-xs sm:text-sm text-slate-500 mt-1">
+                      {isFormClosed
+                        ? 'Hasil isian di atas tersimpan di sistem dan bersifat hanya-baca.'
+                        : isBypassMode
+                        ? 'Anda sedang melihat rangkuman isian peserta dalam mode Bypass Preview.'
+                        : statusScreenOpt.canRevisi
+                        ? `Periksa kembali 5 link folder di atas. Sisa kesempatan revisi Anda: ${statusScreenOpt.sisaRevisi} dari 3 kali.`
+                        : 'Batas maksimal 3x revisi RPL telah tercapai.'}
+                    </p>
+                  </div>
                   <div className="flex flex-wrap justify-center gap-3">
-                    {isBypassMode ? (
-                      <Button variant="cyan" icon={Eye} onClick={() => setStep(3)}>
-                        Lihat Detail 5 Link RPL
-                      </Button>
-                    ) : statusScreenOpt.canRevisi ? (
-                      <Button variant="purple" onClick={() => setConfirmRevisiOpen(true)}>
-                        Lakukan Revisi Lagi
-                      </Button>
-                    ) : (
-                      <Button variant="purple" disabled>
-                        Batas Revisi Tercapai
-                      </Button>
+                    {!isFormClosed && !isBypassMode && (
+                      statusScreenOpt.canRevisi ? (
+                        <Button variant="purple" icon={Edit3} onClick={() => setConfirmRevisiOpen(true)}>
+                          Perbaiki / Ubah Link RPL
+                        </Button>
+                      ) : (
+                        <Button variant="purple" disabled>
+                          Batas Revisi Tercapai
+                        </Button>
+                      )
                     )}
-                    <Button variant="outline" onClick={onBack}>
-                      Kembali ke Beranda
+                    <Button variant="outline" icon={ArrowLeft} onClick={onBack}>
+                      {isFormClosed ? 'Kembali ke Beranda' : 'Tidak, Kembali ke Beranda'}
                     </Button>
                   </div>
                 </div>

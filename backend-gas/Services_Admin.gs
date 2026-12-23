@@ -740,11 +740,12 @@ function handleUpsertModulConfig_(session, payload) {
     }
   }
 
+  const statusVal = ['Tutup', 'Tutup Form', 'Buka'].indexOf(payload.statusLayanan) !== -1 ? payload.statusLayanan : 'Buka';
   const values = [
     key,
     safeSheetText_(payload.namaMenu),
     payload.iconName || 'Link2',
-    payload.statusLayanan === 'Tutup' ? 'Tutup' : 'Buka',
+    statusVal,
     payload.visibilitas === 'Sembunyikan' ? 'Sembunyikan' : 'Muncul',
     payload.tipe || 'inline',
     payload.targetUrl || '',
@@ -1626,6 +1627,7 @@ function runDatabaseSchemaMigration_(preserveDefaultModulsAndSettings) {
       ['rplRequireLaporDiri', 'Ya', 'Wajibkan peserta menyelesaikan Lapor Diri sebelum mengakses RPL (Ya/Tidak)'],
       ['rplLockTitle', 'Akses RPL Belum Terbuka — Selesaikan Lapor Diri Terlebih Dahulu', 'Judul pengumuman saat RPL terkunci sebelum Lapor Diri'],
       ['rplLockMessage', 'Anda wajib melengkapi dan mengirim formulir Lapor Diri terlebih dahulu sebelum dapat mengakses dan mengisi portofolio RPL.', 'Redaksi pengumuman saat RPL terkunci sebelum Lapor Diri'],
+      ['juknisVerifikasiUrl', 'https://drive.google.com/file/d/1gZKpj8VJGP8r1JcDZgPUzAxkWLbnYhiZ/view?usp=sharing', 'Tautan Juknis Verifikasi Linieritas peserta'],
       ['Rpl_Rubrik_JSON', JSON.stringify(getDefaultRplRubrik_()), 'Rubrik penilaian RPL default'],
     ];
     if (setSheet) {

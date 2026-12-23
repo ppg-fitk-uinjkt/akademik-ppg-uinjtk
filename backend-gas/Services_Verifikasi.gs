@@ -311,6 +311,9 @@ function handleGetVerifikasiResult_(session, payload) {
   const v = verifMap[normalizeNoPeserta_(targetAkun)] || null;
   const derived = deriveOverallVerifStatus_(v);
 
+  const sysSettings = getSystemSettingsMap_();
+  const configuredJuknis = String(sysSettings['juknisVerifikasiUrl'] || '').trim() || JUKNIS_VERIF_URL;
+
   if (!lapor) {
     return {
       ok: true,
@@ -318,7 +321,7 @@ function handleGetVerifikasiResult_(session, payload) {
         published: isVerifikasiPublished_(),
         found: false,
         account: targetAkun,
-        juknisUrl: JUKNIS_VERIF_URL,
+        juknisUrl: configuredJuknis,
       },
     };
   }
@@ -338,7 +341,7 @@ function handleGetVerifikasiResult_(session, payload) {
       resultStatus: derived.status,
       resultReason: derived.reason,
       components: v,
-      juknisUrl: JUKNIS_VERIF_URL,
+      juknisUrl: configuredJuknis,
     },
   };
 }

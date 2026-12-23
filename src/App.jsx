@@ -184,7 +184,10 @@ function PortalRouter() {
         );
       }
       if (route === '/admin/verifikasi-lapor-diri' || route === '/admin/verifikasi-lapor-diri/data') {
-        return <VerifikasiLaporDiriAdminPage />;
+        return <VerifikasiLaporDiriAdminPage viewMode="verifikasi" />;
+      }
+      if (route === '/admin/verifikasi-lapor-diri/pengaturan') {
+        return <VerifikasiLaporDiriAdminPage viewMode="pengaturan" />;
       }
       if (route === '/admin/verifikasi-lapor-diri/live') {
         return (

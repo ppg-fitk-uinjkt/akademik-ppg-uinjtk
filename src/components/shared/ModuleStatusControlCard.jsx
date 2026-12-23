@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Power, Save } from 'lucide-react';
+import { Eye, Lock, Power, Save } from 'lucide-react';
 import { callApi } from '../../services/apiClient';
 import { useConfig } from '../../context/ConfigContext';
 import { useToast } from '../../context/ToastContext';
@@ -8,9 +8,11 @@ import Badge from '../ui/Badge';
 import Button from '../ui/Button';
 import { FormField, Input, Select, Textarea } from '../ui/Input';
 
+const FORM_CAPABLE_KEYS = ['lapor-diri', 'rpl', 'pra-ukin'];
+
 /**
- * Kontrol tunggal Aktivasi (Buka/Tutup), Visibilitas Sidebar, Countdown, & Pesan Tutup
- * untuk setiap modul yang memiliki sub-menu Pengaturan.
+ * Kontrol tunggal Aktivasi (Buka / Tutup Form / Tutup Akses), Visibilitas Sidebar,
+ * Countdown, & Pesan Tutup untuk setiap modul yang memiliki sub-menu Pengaturan.
  * Tersinkronisasi dua arah secara langsung dengan halaman Kelola Menu (`Modul_Config`).
  */
 export default function ModuleStatusControlCard({ moduleKey, title, onSaved }) {
@@ -36,7 +38,10 @@ export default function ModuleStatusControlCard({ moduleKey, title, onSaved }) {
 
   if (!mod) return null;
 
-  const modIsOpen = (mod.statusLayanan || 'Buka') === 'Buka';
+  const supportsFormClose = FORM_CAPABLE_KEYS.includes(moduleKey);
+  const currentStatus = mod.statusLayanan || 'Buka';
+  const modIsOpen = currentStatus === 'Buka';
+  const modIsFormClosed = currentStatus === 'Tutup Form';
 
   const commitModuleUpdate = async (patch = {}) => {
     setSaving(true);
@@ -44,7 +49,7 @@ export default function ModuleStatusControlCard({ moduleKey, title, onSaved }) {
       const payload = {
         ...mod,
         ...form,
-        statusLayanan: mod.statusLayanan || 'Buka',
+        statusLayanan: currentStatus,
         ...patch,
       };
       const res = await callApi('admin.upsertModulConfig', payload);
@@ -52,10 +57,15 @@ export default function ModuleStatusControlCard({ moduleKey, title, onSaved }) {
       if (Array.isArray(res.data)) {
         updateModulsLocal(res.data);
       }
-      const nextStatus = payload.statusLayanan === 'Tutup' ? 'Tutup (Non-Aktif)' : 'Buka (Aktif)';
+      const nextStatusLabel =
+        payload.statusLayanan === 'Tutup'
+          ? 'Tutup Akses'
+          : payload.statusLayanan === 'Tutup Form'
+          ? 'Tutup Form (Tampilkan Hasil Isian)'
+          : 'Buka (Aktif)';
       showToast(
         'success',
-        `Status modul "${mod.namaMenu}" disinkronkan (${nextStatus}) ke Kelola Menu.`
+        `Status modul "${mod.namaMenu}" disinkronkan (${nextStatusLabel}) ke Kelola Menu.`
       );
       onSaved?.(payload);
     } catch (err) {
@@ -65,31 +75,89 @@ export default function ModuleStatusControlCard({ moduleKey, title, onSaved }) {
     }
   };
 
+  const accentTone = modIsOpen ? 'emerald' : modIsFormClosed ? 'orange' : 'red';
+  const badgeTone = modIsOpen ? 'success' : modIsFormClosed ? 'warning' : 'danger';
+  const badgeText = modIsOpen
+    ? 'Aktif (Buka)'
+    : modIsFormClosed
+    ? 'Tutup Form (Lihat Hasil)'
+    : 'Tutup Akses';
+
   return (
     <Card
       title={title || `Status Aktif & Pengaturan Tampilan (${mod.namaMenu})`}
       subtitle="1 kontrol terpusat — otomatis sinkron dua arah dengan Kelola Menu"
-      accent={modIsOpen ? 'emerald' : 'red'}
+      accent={accentTone}
       headerRight={
         <div className="flex flex-wrap items-center gap-2">
-          <Badge tone={modIsOpen ? 'success' : 'danger'}>
-            {modIsOpen ? 'Aktif (Buka)' : 'Non-Aktif (Tutup)'}
-          </Badge>
+          <Badge tone={badgeTone}>{badgeText}</Badge>
           <Badge tone="neutral">{mod.visibilitas || 'Muncul'}</Badge>
-          <Button
-            type="button"
-            variant={modIsOpen ? 'danger' : 'emerald'}
-            size="sm"
-            icon={Power}
-            loading={saving}
-            onClick={() => commitModuleUpdate({ statusLayanan: modIsOpen ? 'Tutup' : 'Buka' })}
-          >
-            {modIsOpen ? 'Non-Aktifkan (Tutup)' : 'Aktifkan (Buka)'}
-          </Button>
+          {supportsFormClose ? (
+            <div className="inline-flex flex-wrap p-0.5 rounded-xl bg-white/95 border border-slate-200 gap-1">
+              <Button
+                type="button"
+                variant={modIsOpen ? 'emerald' : 'outline'}
+                size="sm"
+                icon={Power}
+                disabled={saving}
+                onClick={() => commitModuleUpdate({ statusLayanan: 'Buka' })}
+              >
+                Buka
+              </Button>
+              <Button
+                type="button"
+                variant={modIsFormClosed ? 'orange' : 'outline'}
+                size="sm"
+                icon={Eye}
+                disabled={saving}
+                onClick={() => commitModuleUpdate({ statusLayanan: 'Tutup Form' })}
+              >
+                Tutup Form
+              </Button>
+              <Button
+                type="button"
+                variant={currentStatus === 'Tutup' ? 'danger' : 'outline'}
+                size="sm"
+                icon={Lock}
+                disabled={saving}
+                onClick={() => commitModuleUpdate({ statusLayanan: 'Tutup' })}
+              >
+                Tutup Akses
+              </Button>
+            </div>
+          ) : (
+            <Button
+              type="button"
+              variant={modIsOpen ? 'danger' : 'emerald'}
+              size="sm"
+              icon={Power}
+              loading={saving}
+              onClick={() => commitModuleUpdate({ statusLayanan: modIsOpen ? 'Tutup' : 'Buka' })}
+            >
+              {modIsOpen ? 'Non-Aktifkan (Tutup)' : 'Aktifkan (Buka)'}
+            </Button>
+          )}
         </div>
       }
     >
       <div className="space-y-4">
+        {supportsFormClose && (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+            <div className={`p-3 rounded-xl border ${modIsOpen ? 'bg-emerald-50 border-emerald-300 text-emerald-900' : 'bg-slate-50 border-slate-200 text-slate-600'}`}>
+              <p className="font-extrabold">1. Buka</p>
+              <p className="mt-0.5">Peserta dapat mengisi &amp; merevisi formulir atau melihat rangkuman.</p>
+            </div>
+            <div className={`p-3 rounded-xl border ${modIsFormClosed ? 'bg-amber-50 border-amber-300 text-amber-900' : 'bg-slate-50 border-slate-200 text-slate-600'}`}>
+              <p className="font-extrabold">2. Tutup Form (Lihat Hasil)</p>
+              <p className="mt-0.5">Pengisian berakhir; peserta yang sudah isi melihat hasilnya, yang belum isi melihat keterangan belum mengisi.</p>
+            </div>
+            <div className={`p-3 rounded-xl border ${currentStatus === 'Tutup' ? 'bg-rose-50 border-rose-300 text-rose-900' : 'bg-slate-50 border-slate-200 text-slate-600'}`}>
+              <p className="font-extrabold">3. Tutup Akses</p>
+              <p className="mt-0.5">Seluruh halaman modul terkunci dengan layar pesan tutup &amp; countdown.</p>
+            </div>
+          </div>
+        )}
+
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <FormField label="Visibilitas di Sidebar">
             <Select

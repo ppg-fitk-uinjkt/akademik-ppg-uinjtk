@@ -11,7 +11,6 @@ import {
   RefreshCw,
   Search,
   Users,
-  XCircle,
 } from 'lucide-react';
 import { callApi } from '../../services/apiClient';
 import { useMonitoringData } from '../../services/monitoringStore';
@@ -38,7 +37,9 @@ export default function KelasInduksiAdminPage({ forcedTab }) {
   const [resume, setResume] = useState([]);
   const [rows, setRows] = useState([]);
   const [selectedKelas, setSelectedKelas] = useState('ALL');
-  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [mapelFilter, setMapelFilter] = useState('ALL');
+  const [provFilter, setProvFilter] = useState('ALL');
+  const [plotStatusFilter, setPlotStatusFilter] = useState('ALL'); // 'ALL' | 'PLOTTED' | 'UNPLOTTED'
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const pageSize = 25;
@@ -68,47 +69,60 @@ export default function KelasInduksiAdminPage({ forcedTab }) {
     loadData(rows.length > 0);
   }, [loadData]);
 
+  const mapelOptions = useMemo(
+    () =>
+      [...new Set(rows.map((r) => String(r.mapel || '').trim()).filter((v) => v && v !== '-'))].sort((a, b) =>
+        a.localeCompare(b, 'id')
+      ),
+    [rows]
+  );
+
+  const provOptions = useMemo(
+    () =>
+      [...new Set(rows.map((r) => String(r.provinsiTugas || '').trim()).filter((v) => v && v !== '-'))].sort((a, b) =>
+        a.localeCompare(b, 'id')
+      ),
+    [rows]
+  );
+
+  const plottedResume = useMemo(
+    () => resume.filter((r) => r.kelas && r.kelas !== 'BELUM DIPLOT'),
+    [resume]
+  );
+
   const filteredResume = useMemo(() => {
     return selectedKelas === 'ALL'
-      ? resume
-      : resume.filter((r) => r.kelas === selectedKelas);
-  }, [resume, selectedKelas]);
+      ? plottedResume
+      : plottedResume.filter((r) => r.kelas === selectedKelas);
+  }, [plottedResume, selectedKelas]);
 
-  const totals = useMemo(() => {
-    return filteredResume.reduce(
-      (acc, r) => {
-        const sudah = statusFilter === 'ALL' || statusFilter === 'sudah' ? r.sudah : 0;
-        const proses = statusFilter === 'ALL' || statusFilter === 'proses' ? r.proses : 0;
-        const belum = statusFilter === 'ALL' || statusFilter === 'belum' ? r.belum : 0;
-        return {
-          sudah: acc.sudah + sudah,
-          proses: acc.proses + proses,
-          belum: acc.belum + belum,
-          total: acc.total + sudah + proses + belum,
-        };
-      },
-      { total: 0, sudah: 0, proses: 0, belum: 0 }
-    );
-  }, [filteredResume, statusFilter]);
-
-  const radius = 52;
-  const circumference = 2 * Math.PI * radius;
-  const safeTotal = totals.total || 1;
-  const sudahArc = (totals.sudah / safeTotal) * circumference;
-  const prosesArc = (totals.proses / safeTotal) * circumference;
-  const belumArc = (totals.belum / safeTotal) * circumference;
+  const kpi = useMemo(() => {
+    const total = rows.length;
+    const plotted = rows.filter((r) => r.kelasInduksi && r.kelasInduksi !== 'BELUM DIPLOT').length;
+    return {
+      total,
+      plotted,
+      unplotted: total - plotted,
+      totalClasses: plottedResume.length,
+    };
+  }, [rows, plottedResume]);
 
   const filteredRows = useMemo(() => {
     const q = search.trim().toLowerCase();
     return rows.filter((r) => {
+      const isPlotted = Boolean(r.kelasInduksi && r.kelasInduksi !== 'BELUM DIPLOT');
+      if (plotStatusFilter === 'PLOTTED' && !isPlotted) return false;
+      if (plotStatusFilter === 'UNPLOTTED' && isPlotted) return false;
       if (selectedKelas !== 'ALL' && r.kelasInduksi !== selectedKelas) return false;
+      if (mapelFilter !== 'ALL' && r.mapel !== mapelFilter) return false;
+      if (provFilter !== 'ALL' && r.provinsiTugas !== provFilter) return false;
       if (q) {
-        const hay = `${r.noAkun} ${r.nama} ${r.kelasInduksi} ${r.dosenInduksi} ${r.provinsiTugas} ${r.kabupatenTugas}`.toLowerCase();
+        const hay = `${r.noAkun} ${r.nim} ${r.nama} ${r.mapel} ${r.kelasInduksi} ${r.dosenInduksi} ${r.provinsiTugas} ${r.kabupatenTugas}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [rows, selectedKelas, search]);
+  }, [rows, plotStatusFilter, selectedKelas, mapelFilter, provFilter, search]);
 
   const totalPages = Math.max(1, Math.ceil(filteredRows.length / pageSize));
   const safePage = Math.min(page, totalPages);
@@ -119,7 +133,7 @@ export default function KelasInduksiAdminPage({ forcedTab }) {
 
   useEffect(() => {
     setPage(1);
-  }, [search, selectedKelas]);
+  }, [search, selectedKelas, mapelFilter, provFilter, plotStatusFilter]);
 
   const handleSaveGroup = async () => {
     setSavingGroup(true);
@@ -149,7 +163,7 @@ export default function KelasInduksiAdminPage({ forcedTab }) {
           </h2>
           <p className="text-xs sm:text-sm text-slate-500">
             {tab === 'monitoring'
-              ? 'Pantauan progres keikutsertaan grup Kelas Induksi peserta aktif.'
+              ? 'Pantauan data peserta Kelas Induksi yang sudah diplot beserta filter kelas, bidang studi, dan wilayah.'
               : tab === 'plotting'
               ? 'Atur plotting Kelas Induksi, Dosen Pengampu, & Link Grup WhatsApp khusus peserta Aktif.'
               : 'Pratinjau langsung halaman Kelas Induksi sebagaimana dilihat peserta.'}
@@ -199,7 +213,7 @@ export default function KelasInduksiAdminPage({ forcedTab }) {
       {loading && tab !== 'live' && rows.length === 0 && resume.length === 0 && (
         <LoadingBanner
           title="Mengambil data Kelas Induksi awal..."
-          subtitle="Memuat plotting dosen pengampu, link grup, dan status masuk grup peserta aktif."
+          subtitle="Memuat plotting dosen pengampu, kelas induksi, dan daftar peserta aktif."
         />
       )}
 
@@ -304,69 +318,87 @@ export default function KelasInduksiAdminPage({ forcedTab }) {
           </div>
         </div>
       ) : (
-        <>
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <Card bodyClassName="p-4 flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0"><Users className="w-5 h-5" /></div>
+              <div>
+                <p className="text-xs font-semibold text-slate-500">Total Peserta Aktif</p>
+                <p className="text-xl font-extrabold text-slate-900">{kpi.total}</p>
+              </div>
+            </Card>
+            <Card bodyClassName="p-4 flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0"><CheckCircle2 className="w-5 h-5" /></div>
+              <div>
+                <p className="text-xs font-semibold text-slate-500">Sudah Diplot Kelas</p>
+                <p className="text-xl font-extrabold text-emerald-700">{kpi.plotted}</p>
+              </div>
+            </Card>
+            <Card bodyClassName="p-4 flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0"><Clock className="w-5 h-5" /></div>
+              <div>
+                <p className="text-xs font-semibold text-slate-500">Belum Diplot</p>
+                <p className="text-xl font-extrabold text-amber-700">{kpi.unplotted}</p>
+              </div>
+            </Card>
+            <Card bodyClassName="p-4 flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0"><BookMarked className="w-5 h-5" /></div>
+              <div>
+                <p className="text-xs font-semibold text-slate-500">Rombel Kelas Induksi</p>
+                <p className="text-xl font-extrabold text-indigo-700">{kpi.totalClasses}</p>
+              </div>
+            </Card>
+          </div>
+
           <Card>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-center">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-center">
+              <div className="relative lg:col-span-2">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <Input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Cari No. Akun, NIM, nama, dosen, kab/kota..."
+                  className="pl-9"
+                />
+              </div>
               <Select value={selectedKelas} onChange={(e) => setSelectedKelas(e.target.value)}>
-                <option value="ALL">Semua Kelas Induksi ({resume.length} Kelas)</option>
+                <option value="ALL">Semua Kelas Induksi ({plottedResume.length})</option>
                 {resume.map((r) => (
-                  <option key={r.kelas} value={r.kelas}>{r.kelas} — {r.dosen}</option>
+                  <option key={r.kelas} value={r.kelas}>{r.kelas} ({r.total})</option>
                 ))}
               </Select>
-              <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-                <option value="ALL">Semua Status Grup WA</option>
-                <option value="sudah">Sudah Masuk Grup</option>
-                <option value="proses">Proses Pengajuan</option>
-                <option value="belum">Belum Masuk Grup</option>
+              <Select value={mapelFilter} onChange={(e) => setMapelFilter(e.target.value)}>
+                <option value="ALL">Semua Bidang Studi</option>
+                {mapelOptions.map((m) => (
+                  <option key={m} value={m}>{m}</option>
+                ))}
               </Select>
-              <div className="flex justify-end">
-                <Button variant="outline" size="sm" icon={RefreshCw} onClick={loadData}>
-                  Refresh Data
-                </Button>
+              <Select value={provFilter} onChange={(e) => setProvFilter(e.target.value)}>
+                <option value="ALL">Semua Provinsi</option>
+                {provOptions.map((pr) => (
+                  <option key={pr} value={pr}>{pr}</option>
+                ))}
+              </Select>
+              <div className="flex gap-2">
+                <Select value={plotStatusFilter} onChange={(e) => setPlotStatusFilter(e.target.value)}>
+                  <option value="ALL">Semua Plotting</option>
+                  <option value="PLOTTED">Sudah Diplot ({kpi.plotted})</option>
+                  <option value="UNPLOTTED">Belum Diplot ({kpi.unplotted})</option>
+                </Select>
+                <Button variant="outline" size="sm" icon={RefreshCw} onClick={() => loadData()} title="Muat ulang data" />
               </div>
             </div>
           </Card>
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            <Card className="lg:col-span-5" title="Grafik Proporsi Grup Induksi">
-              <div className="flex flex-col sm:flex-row items-center gap-6">
-                <div className="relative w-36 h-36 shrink-0">
-                  <svg viewBox="0 0 140 140" className="w-full h-full -rotate-90">
-                    <circle cx="70" cy="70" r={radius} fill="none" stroke="#e2e8f0" strokeWidth="18" />
-                    <circle cx="70" cy="70" r={radius} fill="none" stroke="#10b981" strokeWidth="18" strokeDasharray={`${sudahArc} ${circumference}`} strokeDashoffset={0} />
-                    <circle cx="70" cy="70" r={radius} fill="none" stroke="#f59e0b" strokeWidth="18" strokeDasharray={`${prosesArc} ${circumference}`} strokeDashoffset={-sudahArc} />
-                    <circle cx="70" cy="70" r={radius} fill="none" stroke="#ef4444" strokeWidth="18" strokeDasharray={`${belumArc} ${circumference}`} strokeDashoffset={-(sudahArc + prosesArc)} />
-                  </svg>
-                  <div className="absolute inset-0 flex flex-col items-center justify-center">
-                    <span className="text-2xl font-extrabold text-slate-900">{totals.total}</span>
-                    <span className="text-[11px] font-bold text-slate-400">PESERTA</span>
-                  </div>
-                </div>
-                <div className="space-y-2.5 flex-1 w-full text-xs">
-                  <div className="flex items-center justify-between p-2 rounded-xl bg-emerald-50 border border-emerald-200">
-                    <span className="flex items-center gap-1.5 font-bold text-emerald-800"><CheckCircle2 className="w-4 h-4" /> Sudah Masuk</span>
-                    <strong>{totals.sudah}</strong>
-                  </div>
-                  <div className="flex items-center justify-between p-2 rounded-xl bg-amber-50 border border-amber-200">
-                    <span className="flex items-center gap-1.5 font-bold text-amber-800"><Clock className="w-4 h-4" /> Proses</span>
-                    <strong>{totals.proses}</strong>
-                  </div>
-                  <div className="flex items-center justify-between p-2 rounded-xl bg-rose-50 border border-rose-200">
-                    <span className="flex items-center gap-1.5 font-bold text-rose-800"><XCircle className="w-4 h-4" /> Belum Masuk</span>
-                    <strong>{totals.belum}</strong>
-                  </div>
-                </div>
-              </div>
-            </Card>
-
-            <Card className="lg:col-span-7" title="Daftar Kelas Induksi">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-80 overflow-y-auto pr-1">
+          {filteredResume.length > 0 && (
+            <Card title="Rekap Kelas Induksi Terplot & Dosen Pengampu">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 max-h-72 overflow-y-auto pr-1">
                 {filteredResume.map((r) => (
                   <div key={r.kelas} className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2">
                     <div className="flex items-start justify-between gap-2">
-                      <div>
+                      <div className="min-w-0">
                         <Badge tone="info" icon={BookMarked}>{r.kelas}</Badge>
-                        <p className="text-xs font-bold text-slate-900 mt-1">{r.dosen}</p>
+                        <p className="text-xs font-bold text-slate-900 mt-1 truncate">{r.dosen}</p>
                         {r.waDosen && <p className="text-[11px] font-mono text-slate-500">{r.waDosen}</p>}
                       </div>
                       <Button
@@ -388,17 +420,102 @@ export default function KelasInduksiAdminPage({ forcedTab }) {
                         Edit Grup
                       </Button>
                     </div>
-                    <div className="flex items-center justify-between text-[11px] font-bold pt-1 border-t border-slate-200">
-                      <span className="text-slate-600 flex items-center gap-1"><Users className="w-3.5 h-3.5" /> {r.total} Aktif</span>
-                      <span className="text-emerald-700">{r.sudah} Masuk</span>
-                      <span className="text-rose-600">{r.belum} Belum</span>
+                    <div className="flex items-center justify-between text-[11px] font-bold pt-1.5 border-t border-slate-200">
+                      <span className="text-slate-700 flex items-center gap-1">
+                        <Users className="w-3.5 h-3.5 text-blue-600" /> {r.total} Peserta Aktif
+                      </span>
+                      {r.linkGrup ? (
+                        <a href={r.linkGrup} target="_blank" rel="noreferrer" className="text-emerald-700 hover:underline inline-flex items-center gap-1">
+                          Link Grup <ExternalLink className="w-3 h-3" />
+                        </a>
+                      ) : (
+                        <span className="text-slate-400">Belum ada link</span>
+                      )}
                     </div>
                   </div>
                 ))}
               </div>
             </Card>
+          )}
+
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
+                  <tr>
+                    <th className="px-4 py-3">No</th>
+                    <th className="px-4 py-3">Nomor Akun &amp; NIM</th>
+                    <th className="px-4 py-3">Nama Lengkap &amp; Bidang Studi</th>
+                    <th className="px-4 py-3">Wilayah Tugas</th>
+                    <th className="px-4 py-3">Kelas Induksi</th>
+                    <th className="px-4 py-3">Dosen Pengampu</th>
+                    <th className="px-4 py-3">Link Grup</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {loading ? (
+                    <tr><td colSpan={7} className="px-4 py-8 text-center text-slate-500">Memuat data Kelas Induksi...</td></tr>
+                  ) : pagedRows.length === 0 ? (
+                    <tr><td colSpan={7} className="px-4 py-8 text-center text-slate-500">Tidak ada data Kelas Induksi sesuai filter.</td></tr>
+                  ) : (
+                    pagedRows.map((p, idx) => (
+                      <tr key={p.noAkun} className="hover:bg-slate-50">
+                        <td className="px-4 py-3 text-slate-500">{(safePage - 1) * pageSize + idx + 1}</td>
+                        <td className="px-4 py-3 font-mono">
+                          <p className="font-bold text-slate-900">{p.noAkun}</p>
+                          <p className="text-[11px] text-slate-500">NIM: {p.nim || '-'}</p>
+                        </td>
+                        <td className="px-4 py-3">
+                          <p className="font-bold text-slate-900">{p.nama}</p>
+                          <p className="text-[11px] text-slate-500">{p.mapel || '-'}</p>
+                        </td>
+                        <td className="px-4 py-3">
+                          <p className="font-semibold text-slate-800">{p.provinsiTugas || '-'}</p>
+                          <p className="text-[11px] text-slate-500">{p.kabupatenTugas || '-'}</p>
+                        </td>
+                        <td className="px-4 py-3">
+                          <Badge tone={p.kelasInduksi === 'BELUM DIPLOT' ? 'warning' : 'info'}>
+                            {p.kelasInduksi}
+                          </Badge>
+                        </td>
+                        <td className="px-4 py-3">
+                          <p className="font-semibold text-slate-800">{p.dosenInduksi}</p>
+                          {p.waDosen && (
+                            <p className="font-mono text-[11px] text-emerald-700 flex items-center gap-1">
+                              <Phone className="w-3 h-3" /> {p.waDosen}
+                            </p>
+                          )}
+                        </td>
+                        <td className="px-4 py-3">
+                          {p.linkGrup ? (
+                            <a
+                              href={p.linkGrup}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 text-xs font-bold ppg-text-primary hover:underline"
+                            >
+                              Buka Link <ExternalLink className="w-3 h-3" />
+                            </a>
+                          ) : (
+                            <span className="text-slate-400">Belum ada link</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+            <PaginationBar
+              page={safePage}
+              totalPages={totalPages}
+              totalItems={filteredRows.length}
+              pageSize={pageSize}
+              onPageChange={setPage}
+              label="data Kelas Induksi"
+            />
           </div>
-        </>
+        </div>
       )}
 
       <Modal
