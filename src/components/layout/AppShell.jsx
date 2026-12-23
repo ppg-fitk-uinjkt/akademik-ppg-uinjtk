@@ -119,17 +119,14 @@ export default function AppShell({ activeRoute, isNavigating = false, onNavigate
     const tr = (mod.targetRole || 'peserta').toLowerCase();
     if (tr === 'peserta') return false;
     if (tr === 'staff_all') return true;
-    if (tr === 'verifikator') return role === 'verifikator' || userPerms.includes('verifikasi_lapor_diri');
+    if (tr === 'verifikator') return userPerms.includes('verifikasi_lapor_diri');
     if (tr === 'penilai') {
-      return (
-        role === 'verifikator' ||
-        role === 'wali_kelas' ||
-        userPerms.includes('penilaian_rpl') ||
-        userPerms.includes('verifikasi_pra_ukin')
-      );
+      return userPerms.includes('penilaian_rpl') || userPerms.includes('verifikasi_pra_ukin');
     }
-    if (tr === 'dosen') return role === 'wali_kelas';
-    if (tr === 'petugas') return role === 'petugas' || userPerms.includes('isi_distribusi_serdik');
+    if (tr === 'dosen') {
+      return userPerms.includes('kelola_grup_walas') || userPerms.includes('lihat_monitoring');
+    }
+    if (tr === 'petugas') return userPerms.includes('isi_distribusi_serdik');
     return false;
   };
 
@@ -281,9 +278,11 @@ export default function AppShell({ activeRoute, isNavigating = false, onNavigate
       : role === 'wali_kelas'
       ? [
           { type: 'section', label: 'Layanan Dosen / Penilai' },
-          { key: '/wali-kelas', label: 'Kelas Binaan', icon: GraduationCap },
+          ...(userPerms.includes('lihat_monitoring')
+            ? [{ key: '/wali-kelas', label: 'Kelas Binaan', icon: GraduationCap }]
+            : []),
           ...[
-            ...(isStaffCoreVisible('staff-walas-grup')
+            ...(userPerms.includes('kelola_grup_walas') && isStaffCoreVisible('staff-walas-grup')
               ? [{
                   key: '/wali-kelas/grup',
                   label: getStaffModulStatus('staff-walas-grup')?.namaMenu || 'Data dan Konfirmasi Mahasiswa Kelas',
@@ -292,7 +291,7 @@ export default function AppShell({ activeRoute, isNavigating = false, onNavigate
                   _order: Number(getStaffModulStatus('staff-walas-grup')?.urutan ?? 21),
                 }]
               : []),
-            ...(isStaffCoreVisible('staff-verif-ukin')
+            ...(userPerms.includes('verifikasi_pra_ukin') && isStaffCoreVisible('staff-verif-ukin')
               ? [{
                   key: '/wali-kelas/pra-ukin',
                   label: getStaffModulStatus('staff-verif-ukin')?.namaMenu || 'Verifikasi Pra UKIN',
@@ -374,6 +373,15 @@ export default function AppShell({ activeRoute, isNavigating = false, onNavigate
                   icon: resolveIcon(getStaffModulStatus('staff-penilai-rpl')?.iconName || 'BookOpenCheck'),
                   closed: getStaffModulStatus('staff-penilai-rpl')?.statusLayanan === 'Tutup',
                   _order: Number(getStaffModulStatus('staff-penilai-rpl')?.urutan ?? 23),
+                }]
+              : []),
+            ...(userPerms.includes('kelola_grup_walas') && isStaffCoreVisible('staff-walas-grup')
+              ? [{
+                  key: '/wali-kelas/grup',
+                  label: getStaffModulStatus('staff-walas-grup')?.namaMenu || 'Data dan Konfirmasi Mahasiswa Kelas',
+                  icon: resolveIcon(getStaffModulStatus('staff-walas-grup')?.iconName || 'UsersRound'),
+                  closed: getStaffModulStatus('staff-walas-grup')?.statusLayanan === 'Tutup',
+                  _order: Number(getStaffModulStatus('staff-walas-grup')?.urutan ?? 21),
                 }]
               : []),
             ...(userPerms.includes('verifikasi_pra_ukin') && isStaffCoreVisible('staff-verif-ukin')

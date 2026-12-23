@@ -537,7 +537,7 @@ export async function mockCall(action, payload = {}, token = '') {
         : s.role === 'petugas'
           ? ['isi_distribusi_serdik']
           : ['ALL'];
-    const permissions = Array.isArray(s.permissions) && s.permissions.length ? s.permissions : defaultPerms;
+    const permissions = Array.isArray(s.permissions) ? s.permissions : defaultPerms;
     const newToken = makeSession({
       role: s.role,
       userId: s.staffId,
@@ -957,8 +957,8 @@ export async function mockCall(action, payload = {}, token = '') {
   }
 
   if (action === 'praUkin.verify') {
-    if (session.role !== 'admin' && session.role !== 'wali_kelas' && !hasPermission(session, 'verifikasi_pra_ukin')) {
-      return { ok: false, message: 'Akses ditolak.' };
+    if (session.role !== 'admin' && !hasPermission(session, 'verifikasi_pra_ukin')) {
+      return { ok: false, message: 'Akses ditolak. Diperlukan izin Verifikasi Pra UKIN.' };
     }
     const p = db.peserta.find((x) => x.noAkun === payload.noAkun);
     const existing = db.praUkin[payload.noAkun] || {
@@ -1875,7 +1875,9 @@ export async function mockCall(action, payload = {}, token = '') {
   }
 
   if (action === 'kelas.getDosenStudents') {
-    if (session.role !== 'admin' && session.role !== 'wali_kelas') return { ok: false, message: 'Akses ditolak.' };
+    if (session.role !== 'admin' && !hasPermission(session, 'kelola_grup_walas') && !hasPermission(session, 'lihat_monitoring')) {
+      return { ok: false, message: 'Akses ditolak.' };
+    }
     const list = db.peserta
       .filter((p) => p.statusAktif !== 'Non-Aktif')
       .filter((p) => session.role === 'admin' || session.kelasBinaan === 'ALL' || p.kelas === session.kelasBinaan)
@@ -1904,7 +1906,9 @@ export async function mockCall(action, payload = {}, token = '') {
   }
 
   if (action === 'kelas.updateGroupLink') {
-    if (session.role !== 'admin' && session.role !== 'wali_kelas') return { ok: false, message: 'Akses ditolak.' };
+    if (session.role !== 'admin' && !hasPermission(session, 'kelola_grup_walas')) {
+      return { ok: false, message: 'Akses ditolak. Diperlukan izin Kelola Grup WA & Perwalian.' };
+    }
     const targetKelas = String(payload.kelas || session.kelasBinaan || '').trim();
     const newLink = String(payload.linkGrup || '').trim();
     if (!newLink) return { ok: false, message: 'Link Grup WA wajib diisi.' };
@@ -1926,7 +1930,9 @@ export async function mockCall(action, payload = {}, token = '') {
   }
 
   if (action === 'kelas.updateMhsGroupStatus') {
-    if (session.role !== 'admin' && session.role !== 'wali_kelas') return { ok: false, message: 'Akses ditolak.' };
+    if (session.role !== 'admin' && !hasPermission(session, 'kelola_grup_walas')) {
+      return { ok: false, message: 'Akses ditolak. Diperlukan izin Kelola Grup WA & Perwalian.' };
+    }
     const p = db.peserta.find((x) => x.noAkun === payload.noAkun);
     if (!p) return { ok: false, message: 'Peserta tidak ditemukan.' };
     if (session.role === 'wali_kelas' && session.kelasBinaan !== 'ALL' && p.kelas !== session.kelasBinaan) {
@@ -1946,7 +1952,9 @@ export async function mockCall(action, payload = {}, token = '') {
   }
 
   if (action === 'kelas.getResume') {
-    if (session.role !== 'admin' && session.role !== 'wali_kelas') return { ok: false, message: 'Akses ditolak.' };
+    if (session.role !== 'admin' && !hasPermission(session, 'kelola_grup_walas') && !hasPermission(session, 'lihat_monitoring')) {
+      return { ok: false, message: 'Akses ditolak.' };
+    }
     const summaryMap = {};
     db.peserta.forEach((p) => {
       if (p.statusAktif === 'Non-Aktif') return;

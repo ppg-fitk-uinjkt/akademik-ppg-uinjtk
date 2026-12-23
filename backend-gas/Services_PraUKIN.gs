@@ -120,7 +120,7 @@ function handleUpdatePraUkinLinks_(session, payload) {
 }
 
 function handleVerifyPraUkin_(session, payload) {
-  if (session.role !== 'admin' && session.role !== 'wali_kelas' && !hasPermission_(session, 'verifikasi_pra_ukin')) {
+  if (session.role !== 'admin' && !hasPermission_(session, 'verifikasi_pra_ukin')) {
     return { ok: false, message: 'Akses ditolak. Diperlukan izin Verifikasi Pra UKIN.' };
   }
   const noAkun = cleanNoPeserta_(payload.noAkun || '');

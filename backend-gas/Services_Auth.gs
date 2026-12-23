@@ -154,7 +154,7 @@ function handleLoginStaff_(payload) {
         kelasBinaan: String(r[5] || ''),
         statusAkun: String(r[6] || 'Aktif'),
         scopeBidang: String(r[8] || 'ALL'),
-        permissions: Array.isArray(permsRaw) && permsRaw.length ? permsRaw : defaultPerms,
+        permissions: Array.isArray(permsRaw) ? permsRaw : defaultPerms,
       };
       const token = createSessionToken_({
         role: staff.role,
@@ -226,7 +226,7 @@ function handleGetMe_(session) {
               kelasBinaan: String(r[5] || ''),
               statusAkun: String(r[6] || 'Aktif'),
               scopeBidang: String(r[8] || 'ALL'),
-              permissions: Array.isArray(permsRaw) && permsRaw.length ? permsRaw : defaultPerms,
+              permissions: Array.isArray(permsRaw) ? permsRaw : defaultPerms,
             },
             bootstrap: handlePublicBootstrap_(),
           },

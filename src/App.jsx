@@ -63,16 +63,28 @@ function PortalRouter() {
     } else if (role === 'admin') {
       setRoute('/admin');
     } else if (role === 'wali_kelas') {
-      setRoute('/wali-kelas');
+      const perms = Array.isArray(user?.permissions) ? user.permissions : [];
+      if (perms.includes('lihat_monitoring')) setRoute('/wali-kelas');
+      else if (perms.includes('kelola_grup_walas')) setRoute('/wali-kelas/grup');
+      else if (perms.includes('verifikasi_pra_ukin')) setRoute('/wali-kelas/pra-ukin');
+      else if (perms.includes('penilaian_rpl')) setRoute('/wali-kelas/penilaian-rpl');
+      else if (perms.includes('verifikasi_lapor_diri')) setRoute('/wali-kelas/linieritas');
+      else if (perms.includes('isi_distribusi_serdik')) setRoute('/admin/distribusi-serdik/isi');
+      else setRoute('/wali-kelas/grup');
     } else if (role === 'verifikator') {
       const perms = Array.isArray(user?.permissions) ? user.permissions : [];
       if (perms.includes('penilaian_rpl')) setRoute('/verifikator/rpl');
       else if (perms.includes('verifikasi_lapor_diri')) setRoute('/verifikator');
       else if (perms.includes('verifikasi_pra_ukin')) setRoute('/verifikator/pra-ukin');
+      else if (perms.includes('kelola_grup_walas')) setRoute('/wali-kelas/grup');
       else if (perms.includes('isi_distribusi_serdik')) setRoute('/petugas/distribusi/isi');
       else setRoute('/verifikator/monitoring');
     } else if (role === 'petugas') {
-      setRoute('/petugas/distribusi/isi');
+      const perms = Array.isArray(user?.permissions) ? user.permissions : [];
+      if (perms.includes('isi_distribusi_serdik')) setRoute('/petugas/distribusi/isi');
+      else if (perms.includes('kelola_grup_walas')) setRoute('/wali-kelas/grup');
+      else if (perms.includes('lihat_monitoring')) setRoute('/verifikator/monitoring');
+      else setRoute('/petugas/distribusi/isi');
     }
   }, [isAuthenticated, role, user, isBypassMode]);
 
@@ -233,7 +245,14 @@ function PortalRouter() {
 
     if (role === 'wali_kelas') {
       const perms = Array.isArray(user?.permissions) ? user.permissions : [];
-      const checkClosed = (key, fallbackHome = '/wali-kelas') => {
+      const fallbackHome = perms.includes('lihat_monitoring')
+        ? '/wali-kelas'
+        : perms.includes('kelola_grup_walas')
+        ? '/wali-kelas/grup'
+        : perms.includes('verifikasi_pra_ukin')
+        ? '/wali-kelas/pra-ukin'
+        : '/wali-kelas/grup';
+      const checkClosed = (key) => {
         const m = getModul(key);
         if (m?.statusLayanan === 'Tutup') {
           return (
@@ -248,12 +267,12 @@ function PortalRouter() {
         return null;
       };
       if (route.startsWith('/embed/')) {
-        return <EmbeddedModuleView moduleKey={route.replace('/embed/', '')} onBack={() => setRoute('/wali-kelas')} />;
+        return <EmbeddedModuleView moduleKey={route.replace('/embed/', '')} onBack={() => setRoute(fallbackHome)} />;
       }
       if (route === '/wali-kelas/penilaian-rpl' && perms.includes('penilaian_rpl')) {
         return checkClosed('staff-penilai-rpl') || <PenilaianRplPage />;
       }
-      if (route === '/wali-kelas/pra-ukin') {
+      if (route === '/wali-kelas/pra-ukin' && perms.includes('verifikasi_pra_ukin')) {
         return checkClosed('staff-verif-ukin') || <AdminPraUkinPage />;
       }
       if (route === '/wali-kelas/linieritas' && perms.includes('verifikasi_lapor_diri')) {
@@ -265,9 +284,17 @@ function PortalRouter() {
       if (route === '/admin/distribusi-serdik/monitoring' && perms.includes('isi_distribusi_serdik')) {
         return <AdminDistribusiSerdikPage forcedTab="monitoring" />;
       }
-      if (route === '/wali-kelas/grup') return checkClosed('staff-walas-grup') || <PembagianKelasDosenPage />;
+      if (route === '/wali-kelas/grup' && perms.includes('kelola_grup_walas')) {
+        return checkClosed('staff-walas-grup') || <PembagianKelasDosenPage />;
+      }
       if (route === '/admin/logs') return <AuditLogPage />;
-      return <WaliKelasDashboardPage onNavigate={setRoute} />;
+      if (perms.includes('lihat_monitoring')) return <WaliKelasDashboardPage onNavigate={setRoute} />;
+      if (perms.includes('kelola_grup_walas')) return checkClosed('staff-walas-grup') || <PembagianKelasDosenPage />;
+      if (perms.includes('verifikasi_pra_ukin')) return checkClosed('staff-verif-ukin') || <AdminPraUkinPage />;
+      if (perms.includes('penilaian_rpl')) return checkClosed('staff-penilai-rpl') || <PenilaianRplPage />;
+      if (perms.includes('verifikasi_lapor_diri')) return checkClosed('staff-verif-linieritas') || <VerifikasiLaporDiriAdminPage />;
+      if (perms.includes('isi_distribusi_serdik')) return checkClosed('staff-distribusi-serdik') || <AdminDistribusiSerdikPage forcedTab="isi" />;
+      return <AuditLogPage />;
     }
 
     if (role === 'verifikator' || role === 'petugas') {
@@ -290,6 +317,9 @@ function PortalRouter() {
       if (route.startsWith('/embed/')) {
         return <EmbeddedModuleView moduleKey={route.replace('/embed/', '')} onBack={() => setRoute(fallbackStaff)} />;
       }
+      if (route === '/wali-kelas/grup' && perms.includes('kelola_grup_walas')) {
+        return checkClosed('staff-walas-grup') || <PembagianKelasDosenPage />;
+      }
       if (route === '/verifikator/rpl' && perms.includes('penilaian_rpl')) {
         return checkClosed('staff-penilai-rpl') || <PenilaianRplPage />;
       }
@@ -310,7 +340,9 @@ function PortalRouter() {
       if (perms.includes('penilaian_rpl')) return checkClosed('staff-penilai-rpl') || <PenilaianRplPage />;
       if (perms.includes('verifikasi_lapor_diri')) return checkClosed('staff-verif-linieritas') || <VerifikasiLaporDiriAdminPage />;
       if (perms.includes('verifikasi_pra_ukin')) return checkClosed('staff-verif-ukin') || <AdminPraUkinPage />;
-      return <WaliKelasDashboardPage onNavigate={setRoute} />;
+      if (perms.includes('kelola_grup_walas')) return checkClosed('staff-walas-grup') || <PembagianKelasDosenPage />;
+      if (perms.includes('lihat_monitoring')) return <WaliKelasDashboardPage onNavigate={setRoute} />;
+      return <AuditLogPage />;
     }
 
     return <ProfilePage />;

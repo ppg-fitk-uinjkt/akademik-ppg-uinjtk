@@ -17,6 +17,8 @@ import StatusKeaktifanCell from '../../components/shared/StatusKeaktifanCell';
 export default function WaliKelasDashboardPage({ onNavigate }) {
   const { user, enterBypassPreview } = useAuth();
   const { showToast } = useToast();
+  const userPerms = Array.isArray(user?.permissions) ? user.permissions : [];
+  const canVerifUkin = user?.role === 'admin' || userPerms.includes('verifikasi_pra_ukin');
 
   const { peserta, loading, forceRefresh: loadData } = useMonitoringData();
   const [verifTarget, setVerifTarget] = useState(null);
@@ -102,9 +104,11 @@ export default function WaliKelasDashboardPage({ onNavigate }) {
           >
             Bypass Preview
           </Button>
-          <Button variant="outline" size="sm" icon={ClipboardCheck} onClick={() => setVerifTarget(r)}>
-            Verif UKIN
-          </Button>
+          {canVerifUkin && (
+            <Button variant="outline" size="sm" icon={ClipboardCheck} onClick={() => setVerifTarget(r)}>
+              Verif UKIN
+            </Button>
+          )}
         </div>
       ),
     },

@@ -55,8 +55,8 @@ function handleGetKelasMhs_(session, payload) {
 }
 
 function handleGetKelasDosenStudents_(session) {
-  if (session.role !== 'admin' && session.role !== 'wali_kelas') {
-    return { ok: false, message: 'Akses ditolak.' };
+  if (session.role !== 'admin' && !hasPermission_(session, 'kelola_grup_walas') && !hasPermission_(session, 'lihat_monitoring')) {
+    return { ok: false, message: 'Akses ditolak. Diperlukan izin Kelola Grup WA & Perwalian atau Monitoring.' };
   }
   const ss = getMasterSpreadsheet_();
   const tz = ss.getSpreadsheetTimeZone();
@@ -118,8 +118,8 @@ function handleGetKelasDosenStudents_(session) {
 }
 
 function handleUpdateKelasGroupLink_(session, payload) {
-  if (session.role !== 'admin' && session.role !== 'wali_kelas') {
-    return { ok: false, message: 'Akses ditolak.' };
+  if (session.role !== 'admin' && !hasPermission_(session, 'kelola_grup_walas')) {
+    return { ok: false, message: 'Akses ditolak. Diperlukan izin Kelola Grup WA & Perwalian.' };
   }
   const targetKelas = String(payload.kelas || session.kelasBinaan || '').trim();
   const newLink = String(payload.linkGrup || '').trim();
@@ -160,8 +160,8 @@ function handleUpdateKelasGroupLink_(session, payload) {
 }
 
 function handleUpdateKelasMhsStatus_(session, payload) {
-  if (session.role !== 'admin' && session.role !== 'wali_kelas') {
-    return { ok: false, message: 'Akses ditolak.' };
+  if (session.role !== 'admin' && !hasPermission_(session, 'kelola_grup_walas')) {
+    return { ok: false, message: 'Akses ditolak. Diperlukan izin Kelola Grup WA & Perwalian.' };
   }
   const noAkun = cleanNoPeserta_(payload.noAkun || '');
   const statusGrup = String(payload.statusGrup || '').trim();
@@ -201,7 +201,7 @@ function handleUpdateKelasMhsStatus_(session, payload) {
 }
 
 function handleGetKelasResume_(session) {
-  if (session.role !== 'admin' && session.role !== 'wali_kelas') {
+  if (session.role !== 'admin' && !hasPermission_(session, 'kelola_grup_walas') && !hasPermission_(session, 'lihat_monitoring')) {
     return { ok: false, message: 'Akses ditolak.' };
   }
   const ss = getMasterSpreadsheet_();
