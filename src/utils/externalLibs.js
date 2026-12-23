@@ -38,6 +38,13 @@ export async function loadXlsx() {
   return window.XLSX;
 }
 
+export async function loadExcelJs() {
+  if (window.ExcelJS) return window.ExcelJS;
+  await loadScriptOnce('https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js');
+  if (!window.ExcelJS) throw new Error('Pustaka ExcelJS belum tersedia.');
+  return window.ExcelJS;
+}
+
 export async function loadPptxGen() {
   let ctor = window.pptxgen || window.PptxGenJS;
   if (ctor) return ctor;

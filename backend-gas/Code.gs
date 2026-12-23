@@ -338,6 +338,8 @@ function doPost(e) {
         return jsonOut_(handleDeleteModulConfig_(session, payload));
       case 'admin.upsertStaff':
         return jsonOut_(handleUpsertStaff_(session, payload));
+      case 'admin.importStaffBatch':
+        return jsonOut_(handleImportStaffBatch_(session, payload));
       case 'admin.updateSettings':
         return jsonOut_(handleUpdateSystemSettings_(session, payload));
       case 'admin.resetRevisi':

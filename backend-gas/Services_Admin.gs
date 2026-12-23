@@ -848,6 +848,175 @@ function handleUpsertStaff_(session, payload) {
   return { ok: true };
 }
 
+function handleImportStaffBatch_(session, payload) {
+  if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin yang dapat mengimpor akun & petugas.' };
+  const rowsInput = Array.isArray(payload && payload.rows) ? payload.rows : [];
+  if (!rowsInput.length) return { ok: false, message: 'Tidak ada baris akun staf/petugas untuk diimpor.' };
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const ss = getMasterSpreadsheet_();
+    const sheet = ensureSheet_(ss, SHEETS.STAFF, [
+      'Staff_ID', 'Username', 'Password_Hash', 'Nama', 'Role',
+      'Kelas_Binaan', 'Status_Akun', 'Created_At', 'Scope_Bidang', 'Permissions_JSON'
+    ]);
+    const S_COLS = 10;
+    const lastRow = sheet.getLastRow();
+    const sMatrix = lastRow >= 2
+      ? sheet.getRange(2, 1, lastRow - 1, Math.max(sheet.getLastColumn(), S_COLS)).getValues().map(function(r) {
+          return padMatrixRow_(r, S_COLS);
+        })
+      : [];
+
+    const byId = {};
+    const byUser = {};
+    const byPendingNama = {};
+    const usedIds = {};
+
+    for (let i = 0; i < sMatrix.length; i++) {
+      const id = String(sMatrix[i][0] || '').trim();
+      const uname = String(sMatrix[i][1] || '').trim().toLowerCase();
+      const nama = String(sMatrix[i][3] || '').trim().toLowerCase().replace(/\s+/g, ' ');
+      const stAkun = String(sMatrix[i][6] || '').trim().toLowerCase();
+      if (id) {
+        usedIds[id] = true;
+        byId[id.toLowerCase()] = i;
+      }
+      if (uname) byUser[uname] = i;
+      if (nama && stAkun === 'belum aktivasi') byPendingNama[nama] = i;
+    }
+
+    const defaultPermsByRole = {
+      admin: ['ALL'],
+      wali_kelas: ['lihat_monitoring', 'verifikasi_pra_ukin', 'kelola_grup_walas'],
+      verifikator: ['verifikasi_lapor_diri'],
+      petugas: ['isi_distribusi_serdik'],
+    };
+
+    const newRows = [];
+    let inserted = 0;
+    let updated = 0;
+    let skipped = 0;
+    const now = new Date();
+
+    const makeUniqueId = function(roleVal) {
+      const prefix = roleVal === 'admin' ? 'ADM-' : roleVal === 'verifikator' ? 'VER-' : roleVal === 'petugas' ? 'PTG-' : 'WL-';
+      let seq = 101;
+      while (usedIds[prefix + seq]) seq++;
+      const candidate = prefix + seq;
+      usedIds[candidate] = true;
+      return candidate;
+    };
+
+    for (let idx = 0; idx < rowsInput.length; idx++) {
+      const item = rowsInput[idx];
+      const staffIdIn = String(item.staffId || '').trim();
+      const usernameIn = String(item.username || '').trim();
+      const namaIn = String(item.nama || '').trim().replace(/\s+/g, ' ');
+      if (!usernameIn || !namaIn) {
+        skipped++;
+        continue;
+      }
+
+      const normUser = usernameIn.toLowerCase();
+      const normNama = namaIn.toLowerCase();
+      let targetIdx = -1;
+      if (staffIdIn && byId[staffIdIn.toLowerCase()] !== undefined) {
+        targetIdx = byId[staffIdIn.toLowerCase()];
+      } else if (byUser[normUser] !== undefined) {
+        targetIdx = byUser[normUser];
+      } else if (byPendingNama[normNama] !== undefined) {
+        targetIdx = byPendingNama[normNama];
+      }
+
+      // Cek bentrok username dengan baris staf lain
+      if (byUser[normUser] !== undefined && byUser[normUser] !== targetIdx) {
+        skipped++;
+        continue;
+      }
+
+      const rawRole = String(item.role || 'wali_kelas').trim().toLowerCase();
+      const roleVal = ['admin', 'wali_kelas', 'verifikator', 'petugas'].indexOf(rawRole) !== -1 ? rawRole : 'wali_kelas';
+      const statusAkun = String(item.statusAkun || 'Aktif').trim() || 'Aktif';
+      const kelasBinaan = String(item.kelasBinaan || (roleVal === 'wali_kelas' ? '' : 'ALL')).trim() || 'ALL';
+      const scopeBidang = String(item.scopeBidang || 'ALL').trim() || 'ALL';
+      const perms = Array.isArray(item.permissions) && item.permissions.length
+        ? item.permissions
+        : (defaultPermsByRole[roleVal] || []);
+      const permsJson = JSON.stringify(perms);
+
+      if (targetIdx !== -1) {
+        const curRow = targetIdx < sMatrix.length ? sMatrix[targetIdx] : newRows[targetIdx - sMatrix.length];
+        if (String(curRow[0]) === String(session.userId) && (roleVal !== 'admin' || statusAkun.toLowerCase() === 'non-aktif')) {
+          skipped++;
+          continue;
+        }
+        const prevUserLower = String(curRow[1] || '').trim().toLowerCase();
+        if (prevUserLower && prevUserLower !== normUser && byUser[prevUserLower] === targetIdx) {
+          delete byUser[prevUserLower];
+        }
+        curRow[1] = usernameIn;
+        if (item.password && String(item.password).trim()) {
+          curRow[2] = hashPassword_(String(item.password).trim());
+        }
+        curRow[3] = safeSheetText_(namaIn);
+        curRow[4] = roleVal;
+        curRow[5] = safeSheetText_(kelasBinaan);
+        curRow[6] = statusAkun;
+        curRow[7] = curRow[7] || now;
+        curRow[8] = safeSheetText_(scopeBidang);
+        curRow[9] = permsJson;
+        byUser[normUser] = targetIdx;
+        if (targetIdx < sMatrix.length) updated++;
+      } else {
+        const newId = staffIdIn && !usedIds[staffIdIn] ? staffIdIn : makeUniqueId(roleVal);
+        usedIds[newId] = true;
+        const passHash = hashPassword_(String(item.password || '').trim() || '123456');
+        const rowData = [
+          newId,
+          usernameIn,
+          passHash,
+          safeSheetText_(namaIn),
+          roleVal,
+          safeSheetText_(kelasBinaan),
+          statusAkun,
+          now,
+          safeSheetText_(scopeBidang),
+          permsJson,
+        ];
+        const newPos = sMatrix.length + newRows.length;
+        newRows.push(rowData);
+        byId[newId.toLowerCase()] = newPos;
+        byUser[normUser] = newPos;
+        inserted++;
+      }
+    }
+
+    if (updated > 0 && sMatrix.length > 0) {
+      sheet.getRange(2, 1, sMatrix.length, S_COLS).setValues(sMatrix);
+    }
+    if (newRows.length > 0) {
+      sheet.getRange(2 + sMatrix.length, 1, newRows.length, S_COLS).setValues(newRows);
+    }
+
+    appendAuditLog_({
+      actorRole: session.role,
+      actorId: session.userId,
+      actorName: session.nama,
+      targetSheet: SHEETS.STAFF,
+      actionType: 'STAFF_BATCH_IMPORT',
+      summary: 'Import Akun & Petugas: ' + inserted + ' baru, ' + updated + ' diperbarui' + (skipped ? ', ' + skipped + ' dilewati' : ''),
+      afterData: { inserted: inserted, updated: updated, skipped: skipped },
+    });
+    bumpDataVersion_();
+
+    return { ok: true, data: { inserted: inserted, updated: updated, skipped: skipped } };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 function saveSettingImageIfOversized_(key, val) {
   const s = String(val || '');
   if (s.indexOf('data:image/') !== 0 || s.length <= 40000) return val;

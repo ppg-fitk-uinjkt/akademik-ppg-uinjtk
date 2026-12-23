@@ -1,9 +1,29 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { BadgeCheck, Edit2, Eye, EyeOff, KeyRound, Plus, ShieldCheck } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import {
+  BadgeCheck,
+  CheckCircle2,
+  Download,
+  Edit2,
+  Eye,
+  EyeOff,
+  FileSpreadsheet,
+  KeyRound,
+  Plus,
+  ShieldCheck,
+  Upload,
+} from 'lucide-react';
 import { callApi } from '../../services/apiClient';
 import { useMonitoringData } from '../../services/monitoringStore';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
+import { parseDelimitedText, parseExcelFile } from '../../utils/excelTemplateUtils';
+import {
+  DEFAULT_PERMS_BY_ROLE,
+  collectStaffSystemOptions,
+  downloadStaffExportXlsx,
+  downloadStaffTemplateXlsx,
+  mapRowsToStaffImport,
+} from '../../utils/staffExcelUtils';
 import Card from '../../components/ui/Card';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
@@ -11,7 +31,8 @@ import DataTable from '../../components/ui/DataTable';
 import Modal from '../../components/ui/Modal';
 import PageTransition from '../../components/ui/PageTransition';
 import StatusBanner from '../../components/ui/StatusBanner';
-import { FormField, Input, Select } from '../../components/ui/Input';
+import SearchableSelect from '../../components/ui/SearchableSelect';
+import { FormField, Input, Select, Textarea } from '../../components/ui/Input';
 
 const PERMISSION_OPTIONS = [
   { key: 'penilaian_rpl', label: 'Penilaian RPL (Laman Penilai RPL)' },
@@ -22,31 +43,75 @@ const PERMISSION_OPTIONS = [
   { key: 'kelola_grup_walas', label: 'Kelola Grup WA & Perwalian' },
 ];
 
-const DEFAULT_PERMS_BY_ROLE = {
-  admin: ['ALL'],
-  wali_kelas: ['lihat_monitoring', 'verifikasi_pra_ukin', 'kelola_grup_walas'],
-  verifikator: ['verifikasi_lapor_diri'],
-  petugas: ['isi_distribusi_serdik'],
-};
-
 export default function StaffManagementPage() {
   const { user, refreshSession } = useAuth();
   const { showToast } = useToast();
-  const { staff, forceRefresh: loadStaff } = useMonitoringData();
+  const { peserta, staff, forceRefresh: loadStaff } = useMonitoringData();
   const [modal, setModal] = useState({ open: false, isEdit: false, form: {} });
   const [showPassword, setShowPassword] = useState(false);
   const [saving, setSaving] = useState(false);
 
+  // Import/Export Excel state
+  const [importModalOpen, setImportModalOpen] = useState(false);
+  const [parsedRows, setParsedRows] = useState([]);
+  const [rawText, setRawText] = useState('');
+  const [importing, setImporting] = useState(false);
+
+  const sysOptions = useMemo(
+    () => collectStaffSystemOptions(peserta, staff),
+    [peserta, staff]
+  );
+
+  const kelasSelectOptions = useMemo(
+    () =>
+      sysOptions.kelas.map((k) => ({
+        value: k,
+        label: k === 'ALL' ? 'ALL (Semua Kelas)' : k,
+      })),
+    [sysOptions.kelas]
+  );
+
+  const bidangSelectOptions = useMemo(
+    () =>
+      sysOptions.bidang.map((b) => ({
+        value: b,
+        label: b === 'ALL' ? 'ALL (Semua Bidang Studi)' : b,
+      })),
+    [sysOptions.bidang]
+  );
+
+  const importSourceRows = useMemo(() => {
+    if (parsedRows.length > 0) return parsedRows;
+    if (!rawText.trim()) return [];
+    return parseDelimitedText(rawText).rows;
+  }, [parsedRows, rawText]);
+
+  const importPreview = useMemo(
+    () => (importSourceRows.length ? mapRowsToStaffImport(importSourceRows, staff) : []),
+    [importSourceRows, staff]
+  );
+
+  const validImportRows = useMemo(
+    () => importPreview.filter((r) => r.__statusTag !== 'GANDA_FILE'),
+    [importPreview]
+  );
+
   const handleRoleChange = (nextRole) => {
     setModal((p) => {
       const defaults = DEFAULT_PERMS_BY_ROLE[nextRole] || [];
+      const defaultKelas = sysOptions.kelas.find((k) => k !== 'ALL') || 'PAI-A';
       return {
         ...p,
         form: {
           ...p.form,
           role: nextRole,
-          kelasBinaan: nextRole === 'wali_kelas' ? (p.form.kelasBinaan && p.form.kelasBinaan !== 'ALL' ? p.form.kelasBinaan : 'PAI-A') : 'ALL',
-          scopeBidang: nextRole === 'verifikator' ? (p.form.scopeBidang || 'ALL') : (nextRole === 'admin' ? 'ALL' : ''),
+          kelasBinaan:
+            nextRole === 'wali_kelas'
+              ? p.form.kelasBinaan && p.form.kelasBinaan !== 'ALL'
+                ? p.form.kelasBinaan
+                : defaultKelas
+              : 'ALL',
+          scopeBidang: nextRole === 'verifikator' ? p.form.scopeBidang || 'ALL' : nextRole === 'admin' ? 'ALL' : '',
           permissions: defaults,
         },
       };
@@ -77,6 +142,59 @@ export default function StaffManagementPage() {
       showToast('error', err?.message || 'Gagal menyimpan.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleImportFileUpload = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const lower = file.name.toLowerCase();
+      if (lower.endsWith('.xlsx') || lower.endsWith('.xls')) {
+        const { rows } = await parseExcelFile(file);
+        setParsedRows(rows);
+        setRawText('');
+        showToast('info', `File Excel "${file.name}" terbaca (${rows.length} baris).`);
+      } else {
+        const reader = new FileReader();
+        reader.onload = () => {
+          setParsedRows([]);
+          setRawText(String(reader.result || ''));
+          showToast('info', `File "${file.name}" terbaca.`);
+        };
+        reader.readAsText(file);
+      }
+    } catch (err) {
+      showToast('error', err?.message || 'Gagal membaca file Excel.');
+    }
+  };
+
+  const handleExecuteImport = async () => {
+    if (!validImportRows.length) {
+      showToast('error', 'Belum ada baris akun valid untuk diimpor.');
+      return;
+    }
+    setImporting(true);
+    try {
+      const cleanPayloadRows = validImportRows.map(({ __statusTag, ...rest }) => rest);
+      const res = await callApi('admin.importStaffBatch', { rows: cleanPayloadRows });
+      if (!res?.ok) throw new Error(res?.message || 'Gagal mengimpor akun & petugas.');
+      const d = res.data || {};
+      showToast(
+        'success',
+        `Import Akun & Petugas selesai: ${d.inserted || 0} baru, ${d.updated || 0} diperbarui${
+          d.skipped ? `, ${d.skipped} dilewati` : ''
+        }.`
+      );
+      setImportModalOpen(false);
+      setParsedRows([]);
+      setRawText('');
+      await loadStaff();
+    } catch (err) {
+      showToast('error', err?.message || 'Gagal mengimpor akun & petugas.');
+    } finally {
+      setImporting(false);
     }
   };
 
@@ -166,12 +284,47 @@ export default function StaffManagementPage() {
         <div>
           <h2 className="text-xl font-extrabold text-slate-900">Manajemen Admin, Wali Kelas &amp; Verifikator Dinamis</h2>
           <p className="text-xs sm:text-sm text-slate-500">
-            Kelola akun Admin, Wali Kelas, dan Verifikator secara dinamis beserta plot kelas/bidang studi &amp; hak aksesnya.
+            Kelola akun Admin, Wali Kelas, Verifikator, &amp; Petugas beserta template import/export Excel dengan dropdown sistem tertanam.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button
+            variant="outline"
+            size="sm"
+            icon={Download}
+            onClick={async () => {
+              await downloadStaffTemplateXlsx(peserta, staff);
+              showToast('success', 'Template Import Akun & Petugas (.xlsx) beserta dropdown Referensi Sistem diunduh.');
+            }}
+          >
+            Template Import (.xlsx)
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            icon={Download}
+            onClick={async () => {
+              const total = await downloadStaffExportXlsx(staff, peserta);
+              showToast('success', `Export Akun & Petugas (.xlsx) diunduh (${total} akun).`);
+            }}
+          >
+            Export Akun (.xlsx)
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            icon={FileSpreadsheet}
+            onClick={() => {
+              setParsedRows([]);
+              setRawText('');
+              setImportModalOpen(true);
+            }}
+          >
+            Import Excel
+          </Button>
+          <Button
             variant="emerald"
+            size="sm"
             icon={BadgeCheck}
             onClick={() => {
               setShowPassword(false);
@@ -195,9 +348,11 @@ export default function StaffManagementPage() {
           </Button>
           <Button
             variant="primary"
+            size="sm"
             icon={Plus}
             onClick={() => {
               setShowPassword(false);
+              const defaultKelas = sysOptions.kelas.find((k) => k !== 'ALL') || 'PAI-A';
               setModal({
                 open: true,
                 isEdit: false,
@@ -206,8 +361,8 @@ export default function StaffManagementPage() {
                   password: '',
                   nama: '',
                   role: 'wali_kelas',
-                  kelasBinaan: 'PAI-A',
-                  scopeBidang: '',
+                  kelasBinaan: defaultKelas,
+                  scopeBidang: 'ALL',
                   permissions: DEFAULT_PERMS_BY_ROLE.wali_kelas,
                   statusAkun: 'Aktif',
                 },
@@ -224,7 +379,7 @@ export default function StaffManagementPage() {
           Terdapat{' '}
           <strong>{staff.filter((s) => s.statusAkun === 'Belum Aktivasi').length}</strong>{' '}
           nama penilai hasil impor plotting RPL yang sudah terdaftar di sistem namun belum memiliki Username/Password aktif. Klik tombol{' '}
-          <strong>Buat Akun</strong> pada baris berstatus <em>Belum Aktivasi</em> di bawah ini.
+          <strong>Buat Akun</strong> pada baris berstatus <em>Belum Aktivasi</em> atau gunakan <strong>Import Excel</strong>.
         </StatusBanner>
       )}
 
@@ -272,6 +427,7 @@ export default function StaffManagementPage() {
 
       <DataTable columns={columns} data={staff} searchKeys={['username', 'nama', 'kelasBinaan', 'scopeBidang', 'role']} />
 
+      {/* Modal Tambah / Edit Staf dengan Dropdown Trigger Terdata di Sistem */}
       <Modal
         open={modal.open}
         onClose={() => setModal({ open: false, isEdit: false, form: {} })}
@@ -327,7 +483,7 @@ export default function StaffManagementPage() {
               value={modal.form.role || 'wali_kelas'}
               onChange={(e) => handleRoleChange(e.target.value)}
             >
-              <option value="verifikator">Verifikator (Linieritas / Pra UKIN)</option>
+              <option value="verifikator">Verifikator (Linieritas / Pra UKIN / RPL)</option>
               <option value="wali_kelas">Wali Kelas (Perwalian &amp; Pra UKIN)</option>
               <option value="petugas">Petugas (Isi Distribusi Serdik)</option>
               <option value="admin">Admin Sistem</option>
@@ -345,24 +501,41 @@ export default function StaffManagementPage() {
           </FormField>
 
           {(modal.form.role === 'wali_kelas' || modal.form.role === 'verifikator') && (
-            <FormField label="Plot Kelas (untuk Wali Kelas / Penilai Pra UKIN, isi PAI-A atau ALL)" className="sm:col-span-2">
-              <Input
+            <FormField
+              label="Plot Kelas (Pilih kelas yang terdata di sistem, ALL, atau ketik manual)"
+              className="sm:col-span-2"
+            >
+              <SearchableSelect
+                options={kelasSelectOptions}
                 value={modal.form.kelasBinaan || ''}
-                placeholder="PAI-A atau ALL"
-                onChange={(e) => setModal((p) => ({ ...p, form: { ...p.form, kelasBinaan: e.target.value } }))}
+                valueLabel={modal.form.kelasBinaan || ''}
+                onChange={(val) => setModal((p) => ({ ...p, form: { ...p.form, kelasBinaan: val } }))}
+                placeholder="Pilih kelas yang sudah terdata atau ALL..."
+                allowManual={true}
+                alwaysShowOtherOption={true}
+                otherOptionLabel="Kelas lainnya (ketik manual)"
+                otherPrefixLabel="Kelas manual"
+                manualInputPlaceholder="Contoh: PAI-A atau SKI-B..."
               />
             </FormField>
           )}
 
           {(modal.form.role === 'verifikator' || (modal.form.permissions || []).includes('verifikasi_lapor_diri')) && (
             <FormField
-              label="Plot Bidang Studi (untuk Verifikasi Linieritas: ALL atau Pendidikan Agama Islam)"
+              label="Plot Bidang Studi (Pilih bidang studi di sistem, ALL, atau ketik manual)"
               className="sm:col-span-2"
             >
-              <Input
+              <SearchableSelect
+                options={bidangSelectOptions}
                 value={modal.form.scopeBidang || ''}
-                placeholder="ALL atau Pendidikan Agama Islam"
-                onChange={(e) => setModal((p) => ({ ...p, form: { ...p.form, scopeBidang: e.target.value } }))}
+                valueLabel={modal.form.scopeBidang || ''}
+                onChange={(val) => setModal((p) => ({ ...p, form: { ...p.form, scopeBidang: val } }))}
+                placeholder="Pilih bidang studi yang terdata atau ALL..."
+                allowManual={true}
+                alwaysShowOtherOption={true}
+                otherOptionLabel="Bidang studi lainnya (ketik manual)"
+                otherPrefixLabel="Bidang studi"
+                manualInputPlaceholder="Contoh: Pendidikan Agama Islam..."
               />
             </FormField>
           )}
@@ -390,6 +563,135 @@ export default function StaffManagementPage() {
                     </label>
                   );
                 })}
+              </div>
+            </div>
+          )}
+        </div>
+      </Modal>
+
+      {/* Modal Import & Export Akun & Petugas */}
+      <Modal
+        open={importModalOpen}
+        onClose={() => setImportModalOpen(false)}
+        title="Import & Export Akun & Petugas (.XLSX)"
+        subtitle="Dilengkapi 3 baris contoh & dropdown pilihan terdata di sistem (Peran, Status, Plot Kelas, Plot Bidang Studi)."
+        size="xl"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setImportModalOpen(false)}>
+              Tutup
+            </Button>
+            <Button
+              variant="primary"
+              icon={CheckCircle2}
+              loading={importing}
+              disabled={!validImportRows.length}
+              onClick={handleExecuteImport}
+            >
+              Simpan {validImportRows.length} Akun ke Database
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <StatusBanner tone="info" title="Template Excel dengan Dropdown Referensi Sistem Tertanam">
+            Template dan Export Akun &amp; Petugas sudah menyertakan sheet <code>Referensi_Sistem</code> dan dropdown otomatis di kolom{' '}
+            <strong>Peran Akun</strong>, <strong>Status Akun</strong>, <strong>Plot Kelas</strong> ({sysOptions.kelas.length} opsi terdata), serta{' '}
+            <strong>Plot Bidang Studi</strong> ({sysOptions.bidang.length} opsi terdata).
+          </StatusBanner>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-xl border border-slate-200 bg-slate-50">
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                icon={Download}
+                onClick={async () => {
+                  await downloadStaffTemplateXlsx(peserta, staff);
+                  showToast('success', 'Template Import Akun & Petugas (3 Contoh + Dropdown Sistem) diunduh.');
+                }}
+              >
+                Unduh Template (3 Contoh + Dropdown)
+              </Button>
+              <Button
+                variant="emerald"
+                size="sm"
+                icon={Download}
+                onClick={async () => {
+                  const total = await downloadStaffExportXlsx(staff, peserta);
+                  showToast('success', `Export Akun & Petugas (.xlsx) diunduh (${total} baris).`);
+                }}
+              >
+                Export Semua Akun (.xlsx)
+              </Button>
+            </div>
+            <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl ppg-btn-theme text-xs font-bold cursor-pointer transition shadow-sm">
+              <Upload className="w-3.5 h-3.5" />
+              Upload File Excel (.xlsx)
+              <input type="file" accept=".xlsx,.xls,.csv,.tsv" className="hidden" onChange={handleImportFileUpload} />
+            </label>
+          </div>
+
+          {parsedRows.length === 0 && (
+            <FormField label="Atau Copy-Paste Tabel dari Excel (termasuk Header)">
+              <Textarea
+                rows={4}
+                value={rawText}
+                onChange={(e) => setRawText(e.target.value)}
+                placeholder="Tempel langsung sel dari Microsoft Excel atau unggah file .xlsx di atas..."
+                className="font-mono text-xs"
+              />
+            </FormField>
+          )}
+
+          {importPreview.length > 0 && (
+            <div className="border border-slate-200 rounded-xl overflow-hidden">
+              <div className="bg-slate-50 px-3 py-2 border-b border-slate-200 flex items-center justify-between gap-2 text-xs">
+                <span className="font-bold text-slate-700">Pratinjau Data Terbaca</span>
+                <Badge tone="success">{validImportRows.length} akun siap diproses</Badge>
+              </div>
+              <div className="max-h-60 overflow-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                    <tr>
+                      <th className="px-3 py-2">Username</th>
+                      <th className="px-3 py-2">Nama Lengkap</th>
+                      <th className="px-3 py-2">Peran &amp; Status</th>
+                      <th className="px-3 py-2">Plot Kelas &amp; Bidang</th>
+                      <th className="px-3 py-2">Aksi Impor</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {importPreview.slice(0, 50).map((row, idx) => (
+                      <tr key={`${row.username}-${idx}`}>
+                        <td className="px-3 py-2 font-mono">{row.username}</td>
+                        <td className="px-3 py-2 font-semibold text-slate-900">{row.nama}</td>
+                        <td className="px-3 py-2">
+                          <Badge tone="info">{row.role}</Badge>{' '}
+                          <Badge tone={row.statusAkun === 'Aktif' ? 'success' : 'warning'}>{row.statusAkun}</Badge>
+                        </td>
+                        <td className="px-3 py-2 text-slate-600">
+                          Kelas: <strong>{row.kelasBinaan}</strong> · Bidang: <strong>{row.scopeBidang}</strong>
+                        </td>
+                        <td className="px-3 py-2">
+                          <Badge
+                            tone={
+                              row.__statusTag === 'GANDA_FILE'
+                                ? 'danger'
+                                : row.__statusTag === 'AKTIVASI'
+                                ? 'warning'
+                                : row.__statusTag === 'UPDATE'
+                                ? 'info'
+                                : 'success'
+                            }
+                          >
+                            {row.__statusTag}
+                          </Badge>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             </div>
           )}

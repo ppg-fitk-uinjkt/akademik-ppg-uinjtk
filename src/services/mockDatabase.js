@@ -1434,6 +1434,98 @@ export async function mockCall(action, payload = {}, token = '') {
     return { ok: true };
   }
 
+  if (action === 'admin.importStaffBatch') {
+    if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+    const rowsInput = Array.isArray(payload?.rows) ? payload.rows : [];
+    if (!rowsInput.length) return { ok: false, message: 'Tidak ada data akun staf/petugas untuk diimpor.' };
+
+    const defaultPerms = {
+      admin: ['ALL'],
+      wali_kelas: ['lihat_monitoring', 'verifikasi_pra_ukin', 'kelola_grup_walas'],
+      verifikator: ['verifikasi_lapor_diri'],
+      petugas: ['isi_distribusi_serdik'],
+    };
+    let inserted = 0;
+    let updated = 0;
+    let skipped = 0;
+
+    rowsInput.forEach((item) => {
+      const cleanUser = String(item.username || '').trim();
+      const cleanNama = String(item.nama || '').trim().replace(/\s+/g, ' ');
+      if (!cleanUser || !cleanNama) {
+        skipped++;
+        return;
+      }
+      const staffIdIn = String(item.staffId || '').trim();
+      let idx = -1;
+      if (staffIdIn) idx = db.staff.findIndex((s) => s.staffId.toLowerCase() === staffIdIn.toLowerCase());
+      if (idx === -1) idx = db.staff.findIndex((s) => s.username.toLowerCase() === cleanUser.toLowerCase());
+      if (idx === -1) {
+        idx = db.staff.findIndex(
+          (s) => s.statusAkun === 'Belum Aktivasi' && s.nama.trim().toLowerCase().replace(/\s+/g, ' ') === cleanNama.toLowerCase()
+        );
+      }
+
+      const dup = db.staff.some((s, i) => i !== idx && s.username.toLowerCase() === cleanUser.toLowerCase());
+      if (dup) {
+        skipped++;
+        return;
+      }
+
+      const roleVal = ['admin', 'wali_kelas', 'verifikator', 'petugas'].includes(String(item.role || '').toLowerCase())
+        ? String(item.role).toLowerCase()
+        : 'wali_kelas';
+      const statusAkun = item.statusAkun || 'Aktif';
+      if (idx !== -1 && db.staff[idx].staffId === session.userId && (roleVal !== 'admin' || statusAkun === 'Non-Aktif')) {
+        skipped++;
+        return;
+      }
+      const perms = Array.isArray(item.permissions) && item.permissions.length
+        ? item.permissions
+        : (defaultPerms[roleVal] || []);
+      const kelasBinaan = String(item.kelasBinaan || (roleVal === 'wali_kelas' ? '' : 'ALL')).trim() || 'ALL';
+      const scopeBidang = String(item.scopeBidang || 'ALL').trim() || 'ALL';
+
+      if (idx !== -1) {
+        db.staff[idx] = {
+          ...db.staff[idx],
+          username: cleanUser,
+          nama: cleanNama,
+          role: roleVal,
+          statusAkun,
+          kelasBinaan,
+          scopeBidang,
+          permissions: perms,
+          password: item.password ? String(item.password).trim() : db.staff[idx].password,
+        };
+        updated++;
+      } else {
+        const prefix = roleVal === 'admin' ? 'ADM-' : roleVal === 'verifikator' ? 'VER-' : roleVal === 'petugas' ? 'PTG-' : 'WL-';
+        db.staff.push({
+          staffId: staffIdIn || `${prefix}${Math.floor(Math.random() * 900 + 100)}`,
+          username: cleanUser,
+          password: item.password ? String(item.password).trim() : '123456',
+          nama: cleanNama,
+          role: roleVal,
+          kelasBinaan,
+          scopeBidang,
+          permissions: perms,
+          statusAkun,
+        });
+        inserted++;
+      }
+    });
+
+    appendLog(db, {
+      actorRole: session.role, actorId: session.userId, actorName: session.nama,
+      targetSheet: 'Users_Staff', actionType: 'STAFF_BATCH_IMPORT',
+      summary: `Import Batch Akun & Petugas: ${inserted} baru, ${updated} diperbarui${skipped ? `, ${skipped} dilewati` : ''}`,
+      afterData: { inserted, updated, skipped },
+    });
+    writeDb(db);
+    return { ok: true, data: { inserted, updated, skipped } };
+  }
+
   if (action === 'admin.updateSettings') {
     if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
     const prev = { ...db.settings };
