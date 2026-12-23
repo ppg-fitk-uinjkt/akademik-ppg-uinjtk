@@ -1680,7 +1680,9 @@ export async function mockCall(action, payload = {}, token = '') {
         if (!matchPlot && !matchScope) { skipped++; return; }
       }
       const st = (typeof rawItem === 'object' && rawItem?.status) || defaultStatus;
-      const rs = st === 'Tidak Sesuai' ? ((typeof rawItem === 'object' && rawItem?.reason) || defaultReason) : '';
+      const rs = st === 'Tidak Sesuai'
+        ? ((typeof rawItem === 'object' && rawItem?.reason) || defaultReason || 'Tidak Sesuai (Impor Excel Verifikasi Linieritas)')
+        : '';
       db.verifikasiLaporDiri[noAkun] = {
         linearity: { status: st, reason: rs },
         updatedAt: nowIso,

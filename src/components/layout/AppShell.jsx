@@ -41,7 +41,7 @@ import { resolveIcon } from '../../utils/iconResolver';
 import Badge from '../ui/Badge';
 import Button from '../ui/Button';
 
-export default function AppShell({ activeRoute, onNavigate, children }) {
+export default function AppShell({ activeRoute, isNavigating = false, onNavigate, children }) {
   const {
     role,
     user,
@@ -359,7 +359,7 @@ export default function AppShell({ activeRoute, onNavigate, children }) {
   const handleNavClick = (route, mod = null) => {
     setSidebarOpen(false);
     if (typeof window !== 'undefined') {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      window.scrollTo(0, 0);
     }
     if (mod?.tipe === 'tab' && mod?.targetUrl) {
       window.open(mod.targetUrl, '_blank', 'noopener,noreferrer');
@@ -368,7 +368,7 @@ export default function AppShell({ activeRoute, onNavigate, children }) {
     onNavigate(route, mod);
   };
 
-  const SidebarContent = () => (
+  const sidebarBody = (
     <div className="flex flex-col h-full py-4">
       <div className="px-5 pb-3 border-b border-white/15">
         <p className="text-[11px] font-bold uppercase tracking-widest text-blue-100/80">
@@ -689,12 +689,16 @@ export default function AppShell({ activeRoute, onNavigate, children }) {
       </header>
 
       {/* Floating Bottom-Right Process Indicator (hanya tampil saat pengambilan/proses awal & tidak menghalangi header atas) */}
-      {apiBusy && (
+      {(apiBusy || isNavigating) && (
         <div className="fixed bottom-4 right-4 z-50 max-w-xs sm:max-w-sm rounded-2xl bg-slate-900/95 text-white px-4 py-3 shadow-2xl border border-slate-700/80 flex items-center gap-3 backdrop-blur-sm">
           <Loader2 className="w-5 h-5 animate-spin text-amber-300 shrink-0" />
           <div className="min-w-0">
-            <p className="text-xs font-extrabold text-amber-200">Proses Pengambilan Data</p>
-            <p className="text-[11px] text-slate-200 truncate">{apiBusyLabel}</p>
+            <p className="text-xs font-extrabold text-amber-200">
+              {apiBusy ? 'Proses Pengambilan Data' : 'Membuka Halaman'}
+            </p>
+            <p className="text-[11px] text-slate-200 truncate">
+              {apiBusy ? apiBusyLabel : 'Menyiapkan tampilan modul...'}
+            </p>
           </div>
         </div>
       )}
@@ -702,7 +706,7 @@ export default function AppShell({ activeRoute, onNavigate, children }) {
       <div className="flex-1 flex min-h-0">
         {/* Desktop Sidebar */}
         <aside className="hidden lg:block w-64 shrink-0 ppg-sidebar-bg text-white shadow-inner">
-          <SidebarContent />
+          {sidebarBody}
         </aside>
 
         {/* Mobile Drawer Sidebar */}
@@ -730,7 +734,7 @@ export default function AppShell({ activeRoute, onNavigate, children }) {
                 >
                   <X className="w-4 h-4" />
                 </button>
-                <SidebarContent />
+                {sidebarBody}
               </motion.aside>
             </div>
           )}

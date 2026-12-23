@@ -172,7 +172,7 @@ export default function MasterAndPlottingModal({
     if (mode === 'nim_io') return enrich(mapRowsToNimImport(sourceRows, peserta));
     if (mode === 'lapor_diri_io') return enrich(mapRowsToLaporDiriImport(sourceRows));
     if (mode === 'induksi_io') return enrich(mapRowsToInduksiImport(sourceRows));
-    if (mode === 'linieritas_io') return enrich(mapRowsToLinieritasPlotting(sourceRows, staff));
+    if (mode === 'linieritas_io') return enrich(mapRowsToLinieritasPlotting(sourceRows, staff, peserta));
     if (mode === 'rpl_io') return enrich(mapRowsToRplImport(sourceRows, staff));
     if (mode === 'ukin_io') return enrich(mapRowsToPraUkinImport(sourceRows, staff));
     if (mode === 'serdik_io') return enrich(mapRowsToSerdikImport(sourceRows));
@@ -323,6 +323,72 @@ export default function MasterAndPlottingModal({
           : 'admin.importPlottingBatch';
 
       const CHUNK_SIZE = 400;
+      if (mode === 'linieritas_io') {
+        const verifRows = cleanRows.filter((r) => r.hasilVerifikasi === 'Sesuai' || r.hasilVerifikasi === 'Tidak Sesuai');
+        const plotRows = cleanRows.filter((r) => String(r.verifikatorLinieritas || '').trim());
+        if (!verifRows.length && !plotRows.length) {
+          throw new Error('Isi kolom Hasil Verifikasi ("Sesuai" / "Tidak Sesuai") atau Verifikator Linieritas minimal 1 baris.');
+        }
+
+        let totalSavedVerif = 0;
+        if (verifRows.length > 0) {
+          const vChunks = Math.ceil(verifRows.length / CHUNK_SIZE);
+          for (let i = 0; i < vChunks; i++) {
+            const start = i * CHUNK_SIZE;
+            const chunk = verifRows.slice(start, start + CHUNK_SIZE);
+            setImportProgress({
+              currentChunk: i + 1,
+              totalChunks: vChunks,
+              processed: start,
+              totalRows: verifRows.length,
+              label: `Mengesahkan Hasil Verifikasi Linieritas batch ${i + 1}/${vChunks}...`,
+            });
+            const res = await callApi('verifikasi.saveBatch', {
+              items: chunk.map((r) => ({
+                noAkun: r.noAkun,
+                status: r.hasilVerifikasi,
+                reason:
+                  r.hasilVerifikasi === 'Tidak Sesuai'
+                    ? r.alasan || 'Tidak Sesuai (Impor Excel Verifikasi Linieritas)'
+                    : '',
+              })),
+              status: 'Sesuai',
+              reason: 'Impor Excel Verifikasi Linieritas',
+            });
+            if (!res?.ok) throw new Error(res?.message || 'Gagal mengimpor hasil verifikasi linieritas.');
+            totalSavedVerif += Number(res.data?.saved || chunk.length);
+          }
+        }
+
+        if (plotRows.length > 0) {
+          const pChunks = Math.ceil(plotRows.length / CHUNK_SIZE);
+          for (let i = 0; i < pChunks; i++) {
+            const start = i * CHUNK_SIZE;
+            const chunk = plotRows.slice(start, start + CHUNK_SIZE);
+            await callApi('admin.importPlottingBatch', {
+              rows: chunk,
+              isChunk: pChunks > 1,
+              chunkIndex: i,
+              totalChunks: pChunks,
+              totalRows: plotRows.length,
+              isFinalChunk: i === pChunks - 1,
+            });
+          }
+        }
+
+        invalidateMonitoringCache();
+        const summaryParts = [];
+        if (totalSavedVerif > 0) summaryParts.push(`${totalSavedVerif.toLocaleString('id-ID')} hasil verifikasi disimpan`);
+        if (plotRows.length > 0) summaryParts.push(`${plotRows.length.toLocaleString('id-ID')} plotting verifikator diperbarui`);
+        showToast('success', `Impor Verifikasi Linieritas selesai: ${summaryParts.join(' & ')}.`);
+        setParsedRows([]);
+        setRawText('');
+        setImportProgress(null);
+        onSuccess?.();
+        onClose?.();
+        return;
+      }
+
       const totalRows = cleanRows.length;
       const totalChunks = Math.ceil(totalRows / CHUNK_SIZE);
       let totalInserted = 0;
@@ -457,8 +523,8 @@ export default function MasterAndPlottingModal({
             Untuk ekspor monitoring distribusi maupun impor massal status pengambilan / pengiriman (<code>Tanggal Distribusi</code>, <code>Status Distribusi</code>, <code>Nomor Resi (Pos)</code>).
           </StatusBanner>
         ) : mode === 'linieritas_io' ? (
-          <StatusBanner tone="info" title="Plotting Khusus Verifikator Linieritas (.XLSX — Peserta Aktif)">
-            Khusus memplot <strong>Verifikator Linieritas</strong> berdasarkan Nomor Akun, Mapel, &amp; Program Studi S1 peserta aktif.
+          <StatusBanner tone="info" title="Template & Impor Verifikasi Linieritas (.XLSX)">
+            Format contoh template cukup 2 kolom: <code>Nomor Akun</code> dan <code>Hasil Verifikasi</code> (<code>Sesuai</code> / <code>Tidak Sesuai</code>). Ekspor lengkap menyertakan identitas, prodi, dan verifikator.
           </StatusBanner>
         ) : mode === 'rpl_io' ? (
           <StatusBanner tone="info" title="Export & Import RPL + Plotting Penilai RPL (.XLSX)">
@@ -961,7 +1027,12 @@ export default function MasterAndPlottingModal({
                         <th className="px-3 py-2">Status Lapor Diri</th>
                       </>
                     )}
-                    {mode === 'linieritas_io' && <th className="px-3 py-2">Verifikator Linieritas</th>}
+                    {mode === 'linieritas_io' && (
+                      <>
+                        <th className="px-3 py-2">Hasil Verifikasi</th>
+                        <th className="px-3 py-2">Verifikator</th>
+                      </>
+                    )}
                     {mode === 'rpl_io' && (
                       <>
                         <th className="px-3 py-2">5 Link RPL</th>
@@ -1054,7 +1125,18 @@ export default function MasterAndPlottingModal({
                         </>
                       )}
                       {mode === 'linieritas_io' && (
-                        <td className="px-3 py-1.5 font-mono">{row.verifikatorLinieritas || '-'}</td>
+                        <>
+                          <td className="px-3 py-1.5">
+                            {row.hasilVerifikasi ? (
+                              <Badge tone={row.hasilVerifikasi === 'Sesuai' ? 'success' : 'danger'}>
+                                {row.hasilVerifikasi}
+                              </Badge>
+                            ) : (
+                              '-'
+                            )}
+                          </td>
+                          <td className="px-3 py-1.5 font-mono">{row.verifikatorLinieritas || '-'}</td>
+                        </>
                       )}
                       {mode === 'rpl_io' && (
                         <>

@@ -12,6 +12,7 @@ const ACTION_LABELS = {
   'verifikasi.list': 'Memuat & mengevaluasi data Verifikasi Linieritas...',
   'laporDiri.submit': 'Mengirim formulir & mengunggah berkas Lapor Diri...',
   'laporDiri.get': 'Memuat data formulir Lapor Diri...',
+  'kelas.getResume': 'Memuat rekap & status Pembagian Kelas...',
   'induksi.getResume': 'Memuat data Kelas Induksi peserta aktif...',
   'serdik.listAdmin': 'Memuat data Sertifikat Pendidik...',
   'distribusi.listAdmin': 'Memuat data Distribusi Sertifikat Pendidik...',

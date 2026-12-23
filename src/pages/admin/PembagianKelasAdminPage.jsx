@@ -39,10 +39,14 @@ export default function PembagianKelasAdminPage({ viewMode = 'monitoring' }) {
   const pageSize = 25;
   const [plottingOpen, setPlottingOpen] = useState(false);
 
+  const hasLoadedResumeRef = React.useRef(false);
   const loadResume = useCallback(async () => {
     try {
-      const resResume = await callApi('kelas.getResume', {}, { silent: true });
-      if (resResume?.ok && resResume.data) setResume(resResume.data);
+      const resResume = await callApi('kelas.getResume', {}, { silent: hasLoadedResumeRef.current });
+      if (resResume?.ok && resResume.data) {
+        setResume(resResume.data);
+        hasLoadedResumeRef.current = true;
+      }
     } catch (err) {
       showToast('error', err?.message || 'Gagal memuat resume pembagian kelas.');
     }

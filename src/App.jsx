@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useTransition } from 'react';
 import { Loader2 } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ConfigProvider, useConfig } from './context/ConfigContext';
@@ -42,10 +42,17 @@ function PortalRouter() {
   const { initializing, isAuthenticated, role, user, isBypassMode } = useAuth();
   const { selectedPeriodId, getModul } = useConfig();
   const [route, setRoute] = useState('/dashboard');
+  const [isRouting, startRouting] = useTransition();
+
+  const navigateRoute = (nextRoute) => {
+    startRouting(() => {
+      setRoute(nextRoute);
+    });
+  };
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      window.scrollTo(0, 0);
     }
   }, [route]);
 
@@ -307,7 +314,7 @@ function PortalRouter() {
   };
 
   return (
-    <AppShell activeRoute={route} onNavigate={(nextRoute) => setRoute(nextRoute)}>
+    <AppShell activeRoute={route} isNavigating={isRouting} onNavigate={navigateRoute}>
       <React.Fragment key={role === 'admin' ? (selectedPeriodId || 'ACTIVE') : 'USER'}>
         {renderContent()}
       </React.Fragment>

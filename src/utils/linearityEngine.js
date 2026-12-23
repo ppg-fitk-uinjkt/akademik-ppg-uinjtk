@@ -267,36 +267,131 @@ function sameProdi(a, b) {
   return na === nb;
 }
 
-export function getDeduplicatedProdiList(master = DEFAULT_LINEARITY_MASTER) {
-  const seen = new Map();
-  (master?.bidangStudi || []).forEach((b) => {
-    [...(b.prodiS1 || []), ...(b.prodiS2 || []), ...((b.prodiKhusus || []).map((k) => k.prodi))].forEach((name) => {
+const MASTER_INDEX_CACHE = new WeakMap();
+
+function registerKeyNames(map, rawName, item) {
+  const n = normalizeProdiText(rawName);
+  const c = canonicalProdi(rawName);
+  if (n) {
+    if (!map.has(n)) map.set(n, []);
+    const arr = map.get(n);
+    if (!arr.includes(item)) arr.push(item);
+  }
+  if (c && c !== n) {
+    if (!map.has(c)) map.set(c, []);
+    const arr = map.get(c);
+    if (!arr.includes(item)) arr.push(item);
+  }
+}
+
+function getCompiledMasterIndex(master = DEFAULT_LINEARITY_MASTER) {
+  const target = master && typeof master === 'object' ? master : DEFAULT_LINEARITY_MASTER;
+  const cached = MASTER_INDEX_CACHE.get(target);
+  if (cached) return cached;
+
+  const dedupMap = new Map();
+  const knownKeys = new Set();
+  const bidangLookup = new Map();
+  const prodiToBidangNames = new Map();
+  const perBidang = new Map();
+
+  (target?.bidangStudi || []).forEach((b) => {
+    const bNames = [b.nama, b.kode, ...(b.aliases || [])];
+    bNames.forEach((bn) => {
+      const k = normalizeProdiText(bn);
+      if (k && !bidangLookup.has(k)) bidangLookup.set(k, b);
+    });
+
+    const s1Keys = new Set();
+    const s2Keys = new Set();
+    const khususMap = new Map();
+    let allowMahadAly = false;
+
+    const addS1Key = (name) => {
       const clean = String(name || '').trim();
       if (!clean) return;
-      const key = normalizeProdiText(clean);
-      if (!seen.has(key)) seen.set(key, clean);
+      const n = normalizeProdiText(clean);
+      const c = canonicalProdi(clean);
+      if (!dedupMap.has(n)) dedupMap.set(n, clean);
+      if (n) {
+        knownKeys.add(n);
+        s1Keys.add(n);
+      }
+      if (c) {
+        knownKeys.add(c);
+        s1Keys.add(c);
+      }
+      if (clean.toLowerCase().includes("ma'had aly")) allowMahadAly = true;
+      registerKeyNames(prodiToBidangNames, clean, b.nama);
+    };
+
+    (b.prodiS1 || []).forEach(addS1Key);
+
+    (b.prodiS2 || []).forEach((name) => {
+      const clean = String(name || '').trim();
+      if (!clean) return;
+      const n = normalizeProdiText(clean);
+      const c = canonicalProdi(clean);
+      if (!dedupMap.has(n)) dedupMap.set(n, clean);
+      if (n) {
+        knownKeys.add(n);
+        s2Keys.add(n);
+      }
+      if (c) {
+        knownKeys.add(c);
+        s2Keys.add(c);
+      }
     });
+
+    (b.prodiKhusus || []).forEach((rule) => {
+      const clean = String(rule?.prodi || '').trim();
+      if (!clean) return;
+      const n = normalizeProdiText(clean);
+      const c = canonicalProdi(clean);
+      if (!dedupMap.has(n)) dedupMap.set(n, clean);
+      if (n) {
+        knownKeys.add(n);
+        khususMap.set(n, rule);
+      }
+      if (c) {
+        knownKeys.add(c);
+        khususMap.set(c, rule);
+      }
+      registerKeyNames(prodiToBidangNames, clean, b.nama);
+    });
+
+    perBidang.set(b, { s1Keys, s2Keys, khususMap, allowMahadAly });
   });
-  return [...seen.values()].sort((a, b) => a.localeCompare(b, 'id'));
+
+  const mahadAlyBidangs = (target?.bidangStudi || [])
+    .filter((b) => perBidang.get(b)?.allowMahadAly)
+    .map((b) => b.nama);
+
+  const compiled = {
+    dedupList: [...dedupMap.values()].sort((a, b) => a.localeCompare(b, 'id')),
+    knownKeys,
+    bidangLookup,
+    perBidang,
+    prodiToBidangNames,
+    mahadAlyBidangs,
+  };
+  MASTER_INDEX_CACHE.set(target, compiled);
+  return compiled;
+}
+
+export function getDeduplicatedProdiList(master = DEFAULT_LINEARITY_MASTER) {
+  return getCompiledMasterIndex(master).dedupList;
 }
 
 export function findBidangStudiEntry(bidangName, master = DEFAULT_LINEARITY_MASTER) {
   const q = normalizeProdiText(bidangName);
   if (!q) return null;
-  return (
-    (master?.bidangStudi || []).find(
-      (b) =>
-        normalizeProdiText(b.nama) === q ||
-        (b.aliases || []).some((al) => normalizeProdiText(al) === q) ||
-        normalizeProdiText(b.kode) === q
-    ) || null
-  );
+  return getCompiledMasterIndex(master).bidangLookup.get(q) || null;
 }
 
 /**
  * Evaluasi otomatis linieritas Program Studi + Jenjang + PT + TMT terhadap Bidang Studi PPG Terdaftar.
- * Mengembalikan:
- * { status: 'LINIER' | 'TIDAK LINIER' | 'PERLU VERIFIKASI', tone: 'success'|'danger'|'warning', reason, recommendations, isCustomProdi }
+ * Menggunakan indeks terkompilasi O(1) (WeakMap) agar ribuan peserta dievaluasi dalam hitungan milidetik.
  */
 export function evaluateLinearity(
   {
@@ -338,42 +433,43 @@ export function evaluateLinearity(
     };
   }
 
-  const allKnownProdi = getDeduplicatedProdiList(master);
-  const isKnownS1 = isMahadAly || allKnownProdi.some((x) => sameProdi(x, p1));
+  const idx = getCompiledMasterIndex(master);
+  const p1Norm = normalizeProdiText(p1);
+  const p1Canon = canonicalProdi(p1);
+  const isKnownS1 = isMahadAly || idx.knownKeys.has(p1Canon) || idx.knownKeys.has(p1Norm);
 
-  // Cari seluruh bidang studi yang cocok untuk prodi S1 ini (untuk rekomendasi)
-  const matchingBidangs = (master?.bidangStudi || []).filter((b) => {
-    if (isMahadAly && (b.prodiS1 || []).some((x) => x.toLowerCase().includes("ma'had aly"))) return true;
-    const inS1 = (b.prodiS1 || []).some((x) => sameProdi(x, p1));
-    const inKhusus = (b.prodiKhusus || []).some((k) => sameProdi(k.prodi, p1));
-    return inS1 || inKhusus;
-  });
+  // Cari seluruh bidang studi yang cocok untuk prodi S1 ini dalam O(1)
+  const matchingBidangNames = isMahadAly
+    ? [...new Set([...(idx.prodiToBidangNames.get(p1Canon) || idx.prodiToBidangNames.get(p1Norm) || []), ...idx.mahadAlyBidangs])]
+    : (idx.prodiToBidangNames.get(p1Canon) || idx.prodiToBidangNames.get(p1Norm) || []);
 
-  const targetBidang = findBidangStudiEntry(bidangStudi, master);
+  const targetBidang = idx.bidangLookup.get(normalizeProdiText(bidangStudi)) || null;
   if (!targetBidang) {
     return {
       status: 'PERLU VERIFIKASI',
       tone: 'warning',
       reason: `Bidang studi terdaftar ("${bidangStudi || '-'}") belum dipetakan pada master edaran.`,
-      recommendations: matchingBidangs.map((b) => b.nama),
+      recommendations: matchingBidangNames,
       isCustomProdi: !isKnownS1,
     };
   }
 
+  const bIdx = idx.perBidang.get(targetBidang);
+
   // 2. Cek S2 khusus PAI (127): S2 Pendidikan Agama Islam & S2 Pendidikan Islam
   const s2TargetProdi = j === 'S2' ? (p2 || p1) : p2;
-  if (
-    targetBidang.kode === '127' &&
-    s2TargetProdi &&
-    (targetBidang.prodiS2 || []).some((x) => sameProdi(x, s2TargetProdi))
-  ) {
-    return {
-      status: 'LINIER',
-      tone: 'success',
-      reason: `Sesuai referensi PPG PAI (127): Program Studi S2 "${s2TargetProdi}" diakomodasi linier.`,
-      recommendations: [],
-      isCustomProdi: false,
-    };
+  if (targetBidang.kode === '127' && s2TargetProdi) {
+    const s2N = normalizeProdiText(s2TargetProdi);
+    const s2C = canonicalProdi(s2TargetProdi);
+    if (bIdx.s2Keys.has(s2C) || bIdx.s2Keys.has(s2N)) {
+      return {
+        status: 'LINIER',
+        tone: 'success',
+        reason: `Sesuai referensi PPG PAI (127): Program Studi S2 "${s2TargetProdi}" diakomodasi linier.`,
+        recommendations: [],
+        isCustomProdi: false,
+      };
+    }
   }
 
   // Jika user memilih jenjang S2 atau S3 sebagai jenjang utama tapi bukan S2 referensi PAI
@@ -382,7 +478,7 @@ export function evaluateLinearity(
       status: 'PERLU VERIFIKASI',
       tone: 'warning',
       reason: `Jenjang terpilih adalah ${j}. Verifikasi linieritas PPG mengacu pada ijazah S1/D-IV (kecuali S2 PAI/Pendidikan Islam pada Kode 127). Mohon pemeriksaan manual Tim Verifikasi.`,
-      recommendations: matchingBidangs.map((b) => b.nama),
+      recommendations: matchingBidangNames,
       isCustomProdi: !isKnownS1,
     };
   }
@@ -399,7 +495,7 @@ export function evaluateLinearity(
   }
 
   // 4. Cek syarat khusus untuk targetBidang (TMT atau PTKI)
-  const specialRule = (targetBidang.prodiKhusus || []).find((k) => sameProdi(k.prodi, p1));
+  const specialRule = bIdx.khususMap.get(p1Canon) || bIdx.khususMap.get(p1Norm);
   if (specialRule) {
     if (specialRule.maxTmt) {
       if (!tmt) {
@@ -412,9 +508,7 @@ export function evaluateLinearity(
         };
       }
       if (tmt > specialRule.maxTmt) {
-        const altRecs = matchingBidangs
-          .filter((b) => b.nama !== targetBidang.nama)
-          .map((b) => b.nama);
+        const altRecs = matchingBidangNames.filter((name) => name !== targetBidang.nama);
         return {
           status: 'TIDAK LINIER',
           tone: 'danger',
@@ -453,7 +547,7 @@ export function evaluateLinearity(
   }
 
   // 5. Cek Ma'had Aly
-  if (isMahadAly && (targetBidang.prodiS1 || []).some((x) => x.toLowerCase().includes("ma'had aly"))) {
+  if (isMahadAly && bIdx.allowMahadAly) {
     return {
       status: 'LINIER',
       tone: 'success',
@@ -464,8 +558,7 @@ export function evaluateLinearity(
   }
 
   // 6. Cek kecocokan standar S1/D4 pada targetBidang
-  const matchesTargetStandard = (targetBidang.prodiS1 || []).some((x) => sameProdi(x, p1));
-  if (matchesTargetStandard) {
+  if (bIdx.s1Keys.has(p1Canon) || bIdx.s1Keys.has(p1Norm)) {
     return {
       status: 'LINIER',
       tone: 'success',
@@ -480,7 +573,7 @@ export function evaluateLinearity(
     status: 'TIDAK LINIER',
     tone: 'danger',
     reason: `Program Studi "${p1}" tidak terdaftar sebagai prodi linier untuk Bidang Studi "${targetBidang.nama}".`,
-    recommendations: matchingBidangs.map((b) => b.nama),
+    recommendations: matchingBidangNames,
     isCustomProdi: false,
   };
 }

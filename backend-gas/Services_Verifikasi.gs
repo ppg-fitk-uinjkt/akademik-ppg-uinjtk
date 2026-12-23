@@ -669,7 +669,7 @@ function handleSaveVerifikasiBatchAdmin_(session, payload) {
 
       const st = (rawItem && rawItem.status) || defaultStatus;
       const rs = st === 'Tidak Sesuai'
-        ? safeSheetText_((rawItem && rawItem.reason) || defaultReason)
+        ? safeSheetText_((rawItem && rawItem.reason) || defaultReason || 'Tidak Sesuai (Impor Excel Verifikasi Linieritas)')
         : '';
       const rowData = ["'" + noAkun, st, rs, now, session.nama];
 
@@ -723,7 +723,7 @@ function handleSaveVerifikasiBatchAdmin_(session, payload) {
             pModified = true;
           }
         } else if (st === 'Tidak Sesuai') {
-          const rs = (rawItem && rawItem.reason) || defaultReason;
+          const rs = (rawItem && rawItem.reason) || defaultReason || 'Tidak Sesuai (Impor Excel Verifikasi Linieritas)';
           pAll[pPos][20] = 'Non-Aktif';
           pAll[pPos][21] = safeSheetText_('Tidak Linier — ' + rs);
           pAll[pPos][23] = now;
@@ -745,6 +745,7 @@ function handleSaveVerifikasiBatchAdmin_(session, payload) {
       summary: 'Pengesahan Massal Linieritas (' + defaultStatus + '): ' + saved + ' peserta' + (skipped ? ', ' + skipped + ' dilewati' : ''),
       afterData: { status: defaultStatus, saved: saved, skipped: skipped },
     });
+    bumpDataVersion_();
 
     return { ok: true, data: { saved: saved, skipped: skipped } };
   } finally {

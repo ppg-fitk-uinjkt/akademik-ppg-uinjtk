@@ -59,6 +59,11 @@ export const PLOTTING_COLUMNS = [
   'Link Grup Kelas',
 ];
 
+export const LINIERITAS_TEMPLATE_COLUMNS = [
+  'Nomor Akun',
+  'Hasil Verifikasi',
+];
+
 export const LINIERITAS_PLOTTING_COLUMNS = [
   'Nomor Akun',
   'Nama Lengkap',
@@ -66,6 +71,8 @@ export const LINIERITAS_PLOTTING_COLUMNS = [
   'Perguruan Tinggi S1',
   'Program Studi S1',
   'Deteksi Linieritas',
+  'Hasil Verifikasi',
+  'Alasan Ketidaksesuaian',
   'Verifikator Linieritas (ID/Username/Nama)',
 ];
 
@@ -391,20 +398,12 @@ export async function downloadActivePlottingExportXlsx(pesertaList = []) {
 export async function downloadLinieritasPlottingTemplateXlsx(pesertaList = [], verifikasiRecords = [], templateOnly = true) {
   if (templateOnly) {
     const sampleRows = [
-      [
-        '91000090199001',
-        'CONTOH PESERTA, S.Pd.I',
-        'Pendidikan Agama Islam',
-        'UIN SYARIF HIDAYATULLAH JAKARTA',
-        'Pendidikan Agama Islam',
-        'LINIER',
-        'VER-01',
-      ],
+      ['91000090199001', 'Sesuai'],
     ];
     await triggerXlsxDownload(
-      'Template_Import_Plotting_Verif_Linieritas.xlsx',
-      'Plot_Verif_Linieritas',
-      LINIERITAS_PLOTTING_COLUMNS,
+      'Template_Import_Verif_Linieritas.xlsx',
+      'Verif_Linieritas',
+      LINIERITAS_TEMPLATE_COLUMNS,
       sampleRows
     );
     return sampleRows.length;
@@ -425,13 +424,15 @@ export async function downloadLinieritasPlottingTemplateXlsx(pesertaList = [], v
       ld.s1Univ || v.bachelorInstitution || '',
       ld.s1Prodi || v.bachelorProgram || '',
       v.autoLinearity?.status || ld.autoLinearityStatus || '',
+      v.overallStatus || v.linearity?.status || '',
+      v.linearity?.reason || v.overallReason || '',
       p.verifikatorLinieritas || '',
     ];
   });
   const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
   await triggerXlsxDownload(
-    `Export_Plotting_Verifikator_Linieritas_${stamp}.xlsx`,
-    'Plot_Verif_Linieritas',
+    `Export_Verif_Linieritas_${stamp}.xlsx`,
+    'Verif_Linieritas',
     LINIERITAS_PLOTTING_COLUMNS,
     rows
   );
@@ -995,18 +996,41 @@ export function mapRowsToPlottingWalas(parsedRows) {
     .filter((x) => x.noAkun);
 }
 
-export function mapRowsToLinieritasPlotting(parsedRows, staffList = []) {
+export function mapRowsToLinieritasPlotting(parsedRows, staffList = [], pesertaList = []) {
+  const nameByAkun = new Map();
+  (pesertaList || []).forEach((p) => {
+    const ak = String(p.noAkun || '').trim();
+    if (ak) nameByAkun.set(ak, p.nama || '');
+  });
   return parsedRows
-    .map((r) => ({
-      __links: extractRowLinks(r),
-      noAkun: r['nomor akun'] || r['no akun'] || r['no_akun'] || '',
-      nama: r['nama lengkap'] || r['nama'] || '',
-      verifikatorLinieritas: resolveStaffId(
-        r['verifikator linieritas (id/username/nama)'] ?? r['verifikator linieritas'] ?? r['verifikator_linieritas'],
-        staffList
-      ),
-    }))
-    .filter((x) => x.noAkun);
+    .map((r) => {
+      const noAkun = cleanAkunImport(r['nomor akun'] || r['no akun'] || r['no_akun'] || '');
+      const rawVerif = String(
+        r['hasil verifikasi'] ??
+          r['status verifikasi'] ??
+          r['verifikasi linieritas'] ??
+          r['hasil'] ??
+          ''
+      ).trim();
+      let hasilVerifikasi = '';
+      if (/^(tidak sesuai|tidak linier|ditolak|non-?aktif)$/i.test(rawVerif)) {
+        hasilVerifikasi = 'Tidak Sesuai';
+      } else if (/^(sesuai|linier|acc|disetujui|valid)$/i.test(rawVerif)) {
+        hasilVerifikasi = 'Sesuai';
+      }
+      return {
+        __links: extractRowLinks(r),
+        noAkun,
+        nama: r['nama lengkap'] || r['nama'] || nameByAkun.get(noAkun) || '',
+        hasilVerifikasi,
+        alasan: String(r['alasan ketidaksesuaian'] ?? r['alasan'] ?? r['catatan'] ?? '').trim(),
+        verifikatorLinieritas: resolveStaffId(
+          r['verifikator linieritas (id/username/nama)'] ?? r['verifikator linieritas'] ?? r['verifikator_linieritas'],
+          staffList
+        ),
+      };
+    })
+    .filter((x) => x.noAkun && (x.hasilVerifikasi || x.verifikatorLinieritas));
 }
 
 export function mapRowsToRplImport(parsedRows, staffList = []) {

@@ -110,8 +110,15 @@ export default function AnalisisMahasiswaPage() {
   const [filters, setFilters] = useState({ mapel: '', dana: '', prov: '', kab: '', laporStatus: '', statusAktif: '' });
   const [sortState, setSortState] = useState({ prov: 'count', kab: 'count' });
   const [exploreCol, setExploreCol] = useState('');
+  const [scopeMode, setScopeMode] = useState('aktif'); // 'aktif' | 'total'
   const { peserta, loading: loadingInitial, refreshing: refreshingPortal, forceRefresh: forceRefreshMonitoring } = useMonitoringData();
   const loadingPortal = loadingInitial || refreshingPortal;
+  const totalPesertaCount = (peserta || []).length;
+  const aktifPesertaCount = useMemo(
+    () => (peserta || []).filter((p) => p.statusAktif !== 'Non-Aktif').length,
+    [peserta]
+  );
+  const nonAktifPesertaCount = Math.max(0, totalPesertaCount - aktifPesertaCount);
   const [verRecords, setVerRecords] = useState([]);
   const [viewMode, setViewMode] = useState('both'); // 'both' | 'massal' | 'individu'
   const [individuSearch, setIndividuSearch] = useState('');
@@ -200,7 +207,10 @@ export default function AnalisisMahasiswaPage() {
 
   useEffect(() => {
     try {
-      const list = (peserta || []).filter((p) => p.statusAktif !== 'Non-Aktif');
+      const list =
+        scopeMode === 'total'
+          ? peserta || []
+          : (peserta || []).filter((p) => p.statusAktif !== 'Non-Aktif');
       const verMap = new Map();
       verRecords.forEach((v) => {
         verMap.set(String(v.noAkun || '').trim(), v);
@@ -272,7 +282,7 @@ export default function AnalisisMahasiswaPage() {
     } catch (err) {
       showToast('error', err?.message || 'Gagal menyinkronkan data analisis.');
     }
-  }, [peserta, verRecords, ingestDataset, showToast]);
+  }, [peserta, verRecords, scopeMode, ingestDataset, showToast]);
 
   const getFilterMap = (except = null) => {
     const out = {};
@@ -319,24 +329,56 @@ export default function AnalisisMahasiswaPage() {
   const crossDana = useMemo(() => {
     const labels = mapelEntries.map((x) => x.label);
     const danaNames = uniqueValues(filtered, fields.dana);
+    const grid = new Map();
+    if (fields.mapel && fields.dana) {
+      filtered.forEach((r) => {
+        const m = norm(r[fields.mapel]);
+        const d = norm(r[fields.dana]);
+        let rowMap = grid.get(d);
+        if (!rowMap) {
+          rowMap = new Map();
+          grid.set(d, rowMap);
+        }
+        rowMap.set(m, (rowMap.get(m) || 0) + 1);
+      });
+    }
     return {
       labels,
-      series: danaNames.map((name) => ({
-        label: name,
-        data: labels.map((lbl) => filtered.filter((r) => norm(r[fields.mapel]) === lbl && norm(r[fields.dana]) === name).length),
-      })),
+      series: danaNames.map((name) => {
+        const rowMap = grid.get(name);
+        return {
+          label: name,
+          data: labels.map((lbl) => (rowMap ? rowMap.get(lbl) || 0 : 0)),
+        };
+      }),
     };
   }, [filtered, mapelEntries, fields]);
 
   const crossProv = useMemo(() => {
     const labels = mapelEntries.map((x) => x.label);
     const provNames = uniqueValues(filtered, fields.prov);
+    const grid = new Map();
+    if (fields.mapel && fields.prov) {
+      filtered.forEach((r) => {
+        const m = norm(r[fields.mapel]);
+        const p = norm(r[fields.prov]);
+        let rowMap = grid.get(p);
+        if (!rowMap) {
+          rowMap = new Map();
+          grid.set(p, rowMap);
+        }
+        rowMap.set(m, (rowMap.get(m) || 0) + 1);
+      });
+    }
     return {
       labels,
-      series: provNames.map((name) => ({
-        label: name,
-        data: labels.map((lbl) => filtered.filter((r) => norm(r[fields.mapel]) === lbl && norm(r[fields.prov]) === name).length),
-      })),
+      series: provNames.map((name) => {
+        const rowMap = grid.get(name);
+        return {
+          label: name,
+          data: labels.map((lbl) => (rowMap ? rowMap.get(lbl) || 0 : 0)),
+        };
+      }),
     };
   }, [filtered, mapelEntries, fields]);
 
@@ -389,7 +431,8 @@ export default function AnalisisMahasiswaPage() {
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Analisis_Mahasiswa');
     const stamp = new Date().toISOString().slice(0, 10);
-    XLSX.writeFile(wb, `Analisis_Mahasiswa_PPG_${stamp}.xlsx`);
+    const scopeSlug = scopeMode === 'total' ? 'Total_Peserta' : 'Peserta_Aktif';
+    XLSX.writeFile(wb, `Analisis_Mahasiswa_${scopeSlug}_${stamp}.xlsx`);
     showToast('success', `Berhasil mengekspor ${individuFiltered.length.toLocaleString('id-ID')} data mahasiswa (.xlsx).`);
   };
 
@@ -407,37 +450,450 @@ export default function AnalisisMahasiswaPage() {
       const PptxGen = await loadPptxGen();
       const pptx = new PptxGen();
       pptx.layout = 'LAYOUT_WIDE';
-      pptx.title = 'Laporan Analisis Data Peserta PPG';
+      const scopeLabel =
+        scopeMode === 'total'
+          ? 'Berdasarkan Total Peserta (Aktif + Non-Aktif)'
+          : 'Berdasarkan Peserta Aktif';
+      pptx.title = `Laporan Analisis Data Mahasiswa PPG (${scopeLabel})`;
+
+      const activeFilterNotes = [];
+      if (filters.mapel) activeFilterNotes.push(`Bidang: ${filters.mapel}`);
+      if (filters.dana) activeFilterNotes.push(`Dana: ${filters.dana}`);
+      if (filters.prov) activeFilterNotes.push(`Provinsi: ${filters.prov}`);
+      if (filters.kab) activeFilterNotes.push(`Kab/Kota: ${filters.kab}`);
+      if (filters.laporStatus) activeFilterNotes.push(`Lapor Diri: ${filters.laporStatus}`);
+      if (filters.statusAktif) activeFilterNotes.push(`Status: ${filters.statusAktif}`);
+      const filterSubtitle = activeFilterNotes.length
+        ? `${scopeLabel} · Filter: ${activeFilterNotes.join(' | ')}`
+        : `${scopeLabel} · Tanpa Filter Tambahan`;
 
       const makeSlide = (title, subtitle) => {
         const slide = pptx.addSlide();
         slide.background = { color: 'F5F7FB' };
-        slide.addText(title, { x: 0.5, y: 0.35, w: 12.2, h: 0.5, fontSize: 22, bold: true, color: '17243A' });
-        slide.addText(subtitle, { x: 0.5, y: 0.88, w: 12.2, h: 0.35, fontSize: 10, color: '65758B' });
+        slide.addShape(pptx.ShapeType.rect, {
+          x: 0,
+          y: 0,
+          w: 13.33,
+          h: 0.14,
+          fill: { color: '1D4ED8' },
+          line: { transparency: 100 },
+        });
+        slide.addText(title, {
+          x: 0.5,
+          y: 0.3,
+          w: 12.3,
+          h: 0.45,
+          fontSize: 21,
+          bold: true,
+          color: '0F172A',
+        });
+        slide.addText(subtitle, {
+          x: 0.5,
+          y: 0.78,
+          w: 12.3,
+          h: 0.32,
+          fontSize: 10,
+          color: '64748B',
+        });
         return slide;
       };
 
-      const addEntriesSlide = (title, subtitle, entries, colorHex) => {
-        const slide = makeSlide(title, subtitle);
-        const top = entries.slice(0, 16);
-        const maxVal = Math.max(1, ...top.map((e) => e.count));
-        top.forEach((item, i) => {
-          const y = 1.45 + i * 0.34;
-          slide.addText(item.label, { x: 0.55, y, w: 3.6, h: 0.28, fontSize: 10, color: '34445A' });
-          const bw = Math.max(0.05, 7.2 * (item.count / maxVal));
-          slide.addShape(pptx.ShapeType.rect, { x: 4.3, y: y + 0.05, w: bw, h: 0.18, fill: { color: colorHex }, line: { transparency: 100 } });
-          slide.addText(`${fmt(item.count)} (${pct(item.count, filtered.length)})`, { x: 11.6, y, w: 1.3, h: 0.28, fontSize: 10, bold: true, align: 'right', color: '17243A' });
+      // Slide 1: Cover Ringkasan KPI & Temuan Otomatis
+      {
+        const cover = makeSlide(
+          'Analisis Data Mahasiswa PPG Terintegrasi',
+          `${filterSubtitle} · Dicetak ${new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' })}`
+        );
+        const kpis = [
+          { label: 'TOTAL PESERTA', val: fmt(filtered.length), sub: scopeLabel, col: '1D4ED8' },
+          { label: 'BIDANG STUDI', val: fmt(uniqueValues(filtered, fields.mapel).length), sub: 'Mapel berbeda', col: '0284C7' },
+          { label: 'SUMBER DANA', val: fmt(uniqueValues(filtered, fields.dana).length), sub: 'Kategori dana', col: '0D9488' },
+          { label: 'PROVINSI TUGAS', val: fmt(uniqueValues(filtered, fields.prov).length), sub: 'Provinsi terwakili', col: '7C3AED' },
+          { label: 'KABUPATEN / KOTA', val: fmt(uniqueValues(filtered, fields.kab).length), sub: 'Wilayah terwakili', col: 'D97706' },
+        ];
+        kpis.forEach((k, idx) => {
+          const x = 0.5 + idx * 2.52;
+          cover.addShape(pptx.ShapeType.roundRect, {
+            x,
+            y: 1.35,
+            w: 2.34,
+            h: 1.55,
+            rectRadius: 0.08,
+            fill: { color: 'FFFFFF' },
+            line: { color: 'E2E8F0', pt: 1 },
+          });
+          cover.addText(k.label, { x: x + 0.16, y: 1.5, w: 2.0, h: 0.25, fontSize: 9, bold: true, color: '64748B' });
+          cover.addText(k.val, { x: x + 0.16, y: 1.82, w: 2.0, h: 0.55, fontSize: 24, bold: true, color: k.col });
+          cover.addText(k.sub, { x: x + 0.16, y: 2.45, w: 2.02, h: 0.3, fontSize: 8.5, color: '64748B' });
         });
+
+        cover.addText('Temuan Otomatis Utama', {
+          x: 0.5,
+          y: 3.25,
+          w: 12.3,
+          h: 0.35,
+          fontSize: 14,
+          bold: true,
+          color: '0F172A',
+        });
+
+        const topFindings = [
+          { tag: 'MAPEL TERBANYAK', top: mapelEntries[0] },
+          { tag: 'SUMBER DANA DOMINAN', top: danaEntries[0] },
+          { tag: 'PROVINSI TERBANYAK', top: sortEntries(countBy(filtered, fields.prov), 'count')[0] },
+          { tag: 'KABUPATEN / KOTA TERBANYAK', top: sortEntries(countBy(filtered, fields.kab), 'count')[0] },
+        ];
+        topFindings.forEach((ins, idx) => {
+          const x = 0.5 + idx * 3.12;
+          cover.addShape(pptx.ShapeType.roundRect, {
+            x,
+            y: 3.72,
+            w: 2.94,
+            h: 1.75,
+            rectRadius: 0.08,
+            fill: { color: 'FFFFFF' },
+            line: { color: 'CBD5E1', pt: 1 },
+          });
+          cover.addText(ins.tag, { x: x + 0.18, y: 3.9, w: 2.58, h: 0.25, fontSize: 9, bold: true, color: '64748B' });
+          cover.addText(ins.top ? ins.top.label : 'Belum tersedia', {
+            x: x + 0.18,
+            y: 4.22,
+            w: 2.58,
+            h: 0.65,
+            fontSize: 12,
+            bold: true,
+            color: '0F172A',
+            valign: 'top',
+          });
+          cover.addText(
+            ins.top ? `${fmt(ins.top.count)} peserta (${pct(ins.top.count, filtered.length)})` : '-',
+            { x: x + 0.18, y: 5.02, w: 2.58, h: 0.28, fontSize: 10, bold: true, color: '1D4ED8' }
+          );
+        });
+      }
+
+      // Helper Diagram Batang Horizontal + Tabel Rincian (Native Chart PPTX)
+      const addBarDiagramSlides = (baseTitle, subtitle, entries, colorHex, maxChartSlides = 3) => {
+        if (!entries.length) {
+          const s = makeSlide(baseTitle, subtitle);
+          s.addText('Tidak ada data untuk ditampilkan.', { x: 0.5, y: 2.5, w: 12, h: 0.5, fontSize: 13, color: '64748B', align: 'center' });
+          return;
+        }
+        const chunkSize = 14;
+        const maxChartItems = maxChartSlides * chunkSize;
+        const chartEntries = entries.slice(0, maxChartItems);
+        const totalChunks = Math.ceil(chartEntries.length / chunkSize);
+
+        for (let c = 0; c < totalChunks; c++) {
+          const chunk = chartEntries.slice(c * chunkSize, (c + 1) * chunkSize);
+          const slideTitle = totalChunks > 1 ? `${baseTitle} (Bagian ${c + 1}/${totalChunks})` : baseTitle;
+          const slide = makeSlide(slideTitle, `${subtitle} · Total ${fmt(filtered.length)} peserta`);
+
+          // Urutan dibalik agar item #1 berada di posisi paling atas pada barDir: 'bar'
+          const reversed = [...chunk].reverse();
+          slide.addChart(
+            pptx.ChartType.bar,
+            [
+              {
+                name: 'Jumlah Peserta',
+                labels: reversed.map((e) => (e.label.length > 34 ? `${e.label.slice(0, 32)}…` : e.label)),
+                values: reversed.map((e) => e.count),
+              },
+            ],
+            {
+              x: 0.45,
+              y: 1.25,
+              w: 7.45,
+              h: 5.75,
+              barDir: 'bar',
+              chartColors: [colorHex],
+              showLegend: false,
+              showTitle: false,
+              showValue: true,
+              dataLabelPosition: 'outEnd',
+              dataLabelColor: '0F172A',
+              dataLabelFontSize: 9,
+              dataLabelFontBold: true,
+              catAxisLabelFontSize: 8.5,
+              catAxisLabelColor: '334155',
+              valAxisLabelFontSize: 8.5,
+              valAxisLabelColor: '64748B',
+              valGridLine: { color: 'E2E8F0', size: 0.5 },
+              catGridLine: { style: 'none' },
+            }
+          );
+
+          const tableRows = [
+            [
+              { text: 'No', options: { bold: true, fill: { color: colorHex }, color: 'FFFFFF', align: 'center', fontSize: 9 } },
+              { text: 'Kategori', options: { bold: true, fill: { color: colorHex }, color: 'FFFFFF', fontSize: 9 } },
+              { text: 'Jml', options: { bold: true, fill: { color: colorHex }, color: 'FFFFFF', align: 'right', fontSize: 9 } },
+              { text: '%', options: { bold: true, fill: { color: colorHex }, color: 'FFFFFF', align: 'right', fontSize: 9 } },
+            ],
+            ...chunk.map((item, i) => [
+              { text: String(c * chunkSize + i + 1), options: { align: 'center', fontSize: 8.5, color: '475569' } },
+              { text: item.label, options: { fontSize: 8.5, color: '0F172A' } },
+              { text: fmt(item.count), options: { align: 'right', bold: true, fontSize: 8.5, color: '0F172A' } },
+              { text: pct(item.count, filtered.length), options: { align: 'right', fontSize: 8.5, color: '475569' } },
+            ]),
+          ];
+          slide.addTable(tableRows, {
+            x: 8.05,
+            y: 1.25,
+            w: 4.85,
+            colW: [0.45, 2.75, 0.85, 0.8],
+            border: { type: 'solid', color: 'CBD5E1', pt: 0.5 },
+            fill: { color: 'FFFFFF' },
+            margin: [3, 5, 3, 5],
+            rowH: 0.34,
+          });
+        }
+
+        // Jika masih ada sisa kategori (misal ratusan Kabupaten/Kota), tambahkan slide tabel lanjutan
+        if (entries.length > maxChartItems) {
+          const remaining = entries.slice(maxChartItems);
+          const perTableSlide = 36;
+          for (let start = 0; start < remaining.length; start += perTableSlide) {
+            const batch = remaining.slice(start, start + perTableSlide);
+            const left = batch.slice(0, 18);
+            const right = batch.slice(18, 36);
+            const slide = makeSlide(
+              `${baseTitle} — Lanjutan Data (${maxChartItems + start + 1}–${maxChartItems + start + batch.length})`,
+              subtitle
+            );
+            const renderHalf = (items, xPos, offsetIdx) => {
+              if (!items.length) return;
+              const rows = [
+                [
+                  { text: 'No', options: { bold: true, fill: { color: colorHex }, color: 'FFFFFF', align: 'center', fontSize: 8.5 } },
+                  { text: 'Wilayah / Kategori', options: { bold: true, fill: { color: colorHex }, color: 'FFFFFF', fontSize: 8.5 } },
+                  { text: 'Jumlah', options: { bold: true, fill: { color: colorHex }, color: 'FFFFFF', align: 'right', fontSize: 8.5 } },
+                  { text: '%', options: { bold: true, fill: { color: colorHex }, color: 'FFFFFF', align: 'right', fontSize: 8.5 } },
+                ],
+                ...items.map((item, idx) => [
+                  { text: String(offsetIdx + idx + 1), options: { align: 'center', fontSize: 8, color: '475569' } },
+                  { text: item.label, options: { fontSize: 8, color: '0F172A' } },
+                  { text: fmt(item.count), options: { align: 'right', bold: true, fontSize: 8, color: '0F172A' } },
+                  { text: pct(item.count, filtered.length), options: { align: 'right', fontSize: 8, color: '475569' } },
+                ]),
+              ];
+              slide.addTable(rows, {
+                x: xPos,
+                y: 1.25,
+                w: 6.05,
+                colW: [0.55, 3.6, 1.0, 0.9],
+                border: { type: 'solid', color: 'CBD5E1', pt: 0.5 },
+                fill: { color: 'FFFFFF' },
+                margin: [2, 4, 2, 4],
+                rowH: 0.3,
+              });
+            };
+            renderHalf(left, 0.45, maxChartItems + start);
+            renderHalf(right, 6.8, maxChartItems + start + 18);
+          }
+        }
       };
 
-      addEntriesSlide('Distribusi Bidang Studi / Mapel', `Total peserta filter aktif: ${fmt(filtered.length)}`, mapelEntries, '2865D7');
-      addEntriesSlide('Komposisi Sumber Dana', 'Sumber pembiayaan peserta PPG', danaEntries, '1C9B91');
-      addEntriesSlide('Distribusi Provinsi Tempat Tugas', `Urutan: ${sortState.prov === 'count' ? 'Terbanyak' : 'A-Z'}`, provEntries, '8068C8');
-      addEntriesSlide('Distribusi Kabupaten / Kota Tempat Tugas', `Urutan: ${sortState.kab === 'count' ? 'Terbanyak' : 'A-Z'}`, kabEntries, 'E5A33A');
+      // Slide 2+: Distribusi Bidang Studi
+      addBarDiagramSlides('Distribusi Bidang Studi', filterSubtitle, mapelEntries, '2865D7', 3);
+
+      // Slide 3: Distribusi Sumber Dana (Diagram Donat Native + Tabel)
+      {
+        const slide = makeSlide('Distribusi Sumber Dana', `${filterSubtitle} · Diagram Donat Komposisi Pembiayaan`);
+        if (!danaEntries.length) {
+          slide.addText('Tidak ada data Sumber Dana.', { x: 0.5, y: 2.5, w: 12, h: 0.5, fontSize: 13, color: '64748B', align: 'center' });
+        } else {
+          slide.addChart(
+            pptx.ChartType.doughnut,
+            [
+              {
+                name: 'Sumber Dana',
+                labels: danaEntries.map((d) => d.label),
+                values: danaEntries.map((d) => d.count),
+              },
+            ],
+            {
+              x: 0.5,
+              y: 1.3,
+              w: 6.3,
+              h: 5.65,
+              holeSize: 55,
+              chartColors: danaEntries.map((_, idx) => COLORS[idx % COLORS.length].replace('#', '')),
+              showLegend: true,
+              legendPos: 'b',
+              legendFontSize: 9.5,
+              showPercent: true,
+              showValue: false,
+              dataLabelColor: 'FFFFFF',
+              dataLabelFontSize: 10,
+              dataLabelFontBold: true,
+            }
+          );
+
+          const danaRows = [
+            [
+              { text: 'Sumber Dana', options: { bold: true, fill: { color: '1C9B91' }, color: 'FFFFFF', fontSize: 9.5 } },
+              { text: 'Jumlah', options: { bold: true, fill: { color: '1C9B91' }, color: 'FFFFFF', align: 'right', fontSize: 9.5 } },
+              { text: 'Persentase', options: { bold: true, fill: { color: '1C9B91' }, color: 'FFFFFF', align: 'right', fontSize: 9.5 } },
+            ],
+            ...danaEntries.map((d) => [
+              { text: d.label, options: { fontSize: 9.5, color: '0F172A' } },
+              { text: fmt(d.count), options: { align: 'right', bold: true, fontSize: 9.5, color: '0F172A' } },
+              { text: pct(d.count, danaTotal), options: { align: 'right', fontSize: 9.5, color: '475569' } },
+            ]),
+            [
+              { text: 'TOTAL', options: { bold: true, fill: { color: 'F1F5F9' }, fontSize: 9.5, color: '0F172A' } },
+              { text: fmt(filtered.length), options: { align: 'right', bold: true, fill: { color: 'F1F5F9' }, fontSize: 9.5, color: '0F172A' } },
+              { text: '100,0%', options: { align: 'right', bold: true, fill: { color: 'F1F5F9' }, fontSize: 9.5, color: '0F172A' } },
+            ],
+          ];
+          slide.addTable(danaRows, {
+            x: 7.1,
+            y: 1.45,
+            w: 5.75,
+            colW: [3.2, 1.3, 1.25],
+            border: { type: 'solid', color: 'CBD5E1', pt: 0.5 },
+            fill: { color: 'FFFFFF' },
+            margin: [5, 6, 5, 6],
+            rowH: 0.42,
+          });
+        }
+      }
+
+      // Slide 4+: Distribusi Provinsi Tugas
+      addBarDiagramSlides(
+        'Distribusi Provinsi Tugas',
+        `${filterSubtitle} · Urutan: ${sortState.prov === 'count' ? 'Terbanyak' : 'A–Z'}`,
+        provEntries,
+        '1C9B91',
+        3
+      );
+
+      // Slide 5+: Distribusi Kabupaten / Kota
+      addBarDiagramSlides(
+        'Distribusi Kabupaten / Kota Tugas',
+        `${filterSubtitle} · Urutan: ${sortState.kab === 'count' ? 'Terbanyak' : 'A–Z'}`,
+        kabEntries,
+        'D97706',
+        3
+      );
+
+      // Slide 6: Bidang Studi × Sumber Dana (Diagram Batang Bertumpuk + Tabel Silang)
+      if (crossDana.labels.length && crossDana.series.length) {
+        const slide = makeSlide('Hubungan: Bidang Studi × Sumber Dana', filterSubtitle);
+        const topLabelsIdx = crossDana.labels.slice(0, 12).map((_, idx) => idx);
+        const revIdx = [...topLabelsIdx].reverse();
+        const chartSeries = crossDana.series.map((s) => ({
+          name: s.label,
+          labels: revIdx.map((i) => {
+            const lbl = crossDana.labels[i];
+            return lbl.length > 28 ? `${lbl.slice(0, 26)}…` : lbl;
+          }),
+          values: revIdx.map((i) => s.data[i]),
+        }));
+        slide.addChart(pptx.ChartType.bar, chartSeries, {
+          x: 0.45,
+          y: 1.25,
+          w: 7.0,
+          h: 5.75,
+          barDir: 'bar',
+          barGrouping: 'stacked',
+          chartColors: crossDana.series.map((_, idx) => COLORS[idx % COLORS.length].replace('#', '')),
+          showLegend: true,
+          legendPos: 'b',
+          legendFontSize: 8.5,
+          showValue: true,
+          dataLabelColor: 'FFFFFF',
+          dataLabelFontSize: 8,
+          catAxisLabelFontSize: 8.5,
+          valAxisLabelFontSize: 8.5,
+          valGridLine: { color: 'E2E8F0', size: 0.5 },
+          catGridLine: { style: 'none' },
+        });
+
+        const colSeries = crossDana.series.slice(0, 5);
+        const xTableRows = [
+          [
+            { text: 'Bidang Studi', options: { bold: true, fill: { color: '1E293B' }, color: 'FFFFFF', fontSize: 8.5 } },
+            ...colSeries.map((s) => ({ text: s.label, options: { bold: true, fill: { color: '1E293B' }, color: 'FFFFFF', align: 'right', fontSize: 8 } })),
+          ],
+          ...crossDana.labels.slice(0, 15).map((lbl, rIdx) => [
+            { text: lbl, options: { fontSize: 8, color: '0F172A' } },
+            ...colSeries.map((s) => ({ text: fmt(s.data[rIdx]), options: { align: 'right', bold: true, fontSize: 8, color: '0F172A' } })),
+          ]),
+        ];
+        const sColW = 3.2 / Math.max(1, colSeries.length);
+        slide.addTable(xTableRows, {
+          x: 7.6,
+          y: 1.25,
+          w: 5.3,
+          colW: [2.1, ...colSeries.map(() => sColW)],
+          border: { type: 'solid', color: 'CBD5E1', pt: 0.5 },
+          fill: { color: 'FFFFFF' },
+          margin: [3, 4, 3, 4],
+          rowH: 0.34,
+        });
+      }
+
+      // Slide 7: Bidang Studi × Provinsi Tugas (Top 8 Provinsi)
+      if (crossProv.labels.length && crossProv.series.length) {
+        const slide = makeSlide(
+          'Hubungan: Bidang Studi × Provinsi Tugas',
+          `${filterSubtitle} · Top 8 Provinsi Tugas Terbanyak`
+        );
+        const topProvNames = sortEntries(countBy(filtered, fields.prov), 'count')
+          .slice(0, 8)
+          .map((p) => p.label);
+        const topProvSeries = topProvNames
+          .map((name) => crossProv.series.find((s) => s.label === name))
+          .filter(Boolean);
+
+        if (topProvSeries.length) {
+          const pRows = [
+            [
+              { text: 'Bidang Studi', options: { bold: true, fill: { color: '1E293B' }, color: 'FFFFFF', fontSize: 8.5 } },
+              ...topProvSeries.map((s) => ({
+                text: s.label.length > 14 ? `${s.label.slice(0, 12)}…` : s.label,
+                options: { bold: true, fill: { color: '1E293B' }, color: 'FFFFFF', align: 'right', fontSize: 7.5 },
+              })),
+            ],
+            ...crossProv.labels.slice(0, 16).map((lbl, rIdx) => [
+              { text: lbl, options: { fontSize: 8, color: '0F172A' } },
+              ...topProvSeries.map((s) => ({
+                text: fmt(s.data[rIdx]),
+                options: { align: 'right', bold: true, fontSize: 8, color: '0F172A' },
+              })),
+            ]),
+          ];
+          const pColW = 9.4 / Math.max(1, topProvSeries.length);
+          slide.addTable(pRows, {
+            x: 0.45,
+            y: 1.25,
+            w: 12.4,
+            colW: [3.0, ...topProvSeries.map(() => pColW)],
+            border: { type: 'solid', color: 'CBD5E1', pt: 0.5 },
+            fill: { color: 'FFFFFF' },
+            margin: [3, 4, 3, 4],
+            rowH: 0.34,
+          });
+        }
+      }
+
+      // Slide 8: Eksplorasi Variabel Lainnya (jika sedang dipilih di halaman analisis)
+      if (exploreCol && exploreEntries.length) {
+        addBarDiagramSlides(
+          `Eksplorasi Variabel: ${exploreCol}`,
+          `${filterSubtitle} · Distribusi kategori kolom ${exploreCol}`,
+          exploreEntries.slice(0, 28),
+          '8068C8',
+          2
+        );
+      }
 
       const stamp = new Date().toISOString().slice(0, 10);
-      await pptx.writeFile({ fileName: `Laporan_Analisis_Peserta_${stamp}.pptx` });
-      showToast('success', 'Ringkasan PPT berhasil diunduh.');
+      const scopeSlug = scopeMode === 'total' ? 'Total_Peserta' : 'Peserta_Aktif';
+      await pptx.writeFile({ fileName: `Laporan_Analisis_${scopeSlug}_${stamp}.pptx` });
+      showToast('success', 'PPT lengkap dengan seluruh diagram analisis berhasil diunduh.');
     } catch (err) {
       showToast('error', err?.message || 'Gagal membuat PPT.');
     } finally {
@@ -460,7 +916,7 @@ export default function AnalisisMahasiswaPage() {
           </p>
           <h2 className="text-xl sm:text-2xl font-extrabold mt-1">Analisis Data Mahasiswa PPG</h2>
           <p className="text-xs sm:text-sm text-white/85 mt-1">
-            Bersumber langsung dari data Progres Lapor Diri &amp; Database Peserta (Khusus Peserta Aktif): bidang studi, sumber dana, wilayah tugas, linieritas, &amp; ekspor PPT.
+            Bersumber langsung dari data Progres Lapor Diri &amp; Database Peserta ({scopeMode === 'total' ? 'Total Keseluruhan Peserta: Aktif + Non-Aktif' : 'Khusus Peserta Aktif'}): bidang studi, sumber dana, wilayah tugas, linieritas, &amp; ekspor PPT lengkap berdiagram.
           </p>
         </div>
         <div className="flex flex-wrap gap-2 shrink-0">
@@ -507,23 +963,47 @@ export default function AnalisisMahasiswaPage() {
             {allRows.length ? `${fmt(allRows.length)} peserta • ${fmt(allHeaders.length)} header` : loadingPortal ? 'Memuat...' : 'Data kosong'}
           </span>
         </div>
-        <div className="inline-flex p-1 bg-slate-200/70 rounded-xl gap-1">
-          {[
-            { id: 'both', label: 'Massal & Individu' },
-            { id: 'massal', label: 'Data Massal (Grafik)' },
-            { id: 'individu', label: 'Data Individu' },
-          ].map((m) => (
-            <button
-              key={m.id}
-              type="button"
-              onClick={() => setViewMode(m.id)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
-                viewMode === m.id ? 'bg-white ppg-text-primary shadow-sm' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              {m.label}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex p-1 bg-slate-200/70 rounded-xl gap-1" role="group" aria-label="Cakupan data visual">
+            {[
+              { id: 'aktif', label: `Peserta Aktif (${fmt(aktifPesertaCount)})` },
+              { id: 'total', label: `Total Peserta (${fmt(totalPesertaCount)})` },
+            ].map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => setScopeMode(s.id)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                  scopeMode === s.id ? 'bg-white ppg-text-primary shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {s.label}
+              </button>
+            ))}
+          </div>
+          {nonAktifPesertaCount > 0 && scopeMode === 'aktif' && (
+            <span className="text-[11px] font-semibold text-slate-500">
+              ({fmt(nonAktifPesertaCount)} Non-Aktif dikecualikan)
+            </span>
+          )}
+          <div className="inline-flex p-1 bg-slate-200/70 rounded-xl gap-1">
+            {[
+              { id: 'both', label: 'Massal & Individu' },
+              { id: 'massal', label: 'Data Massal (Grafik)' },
+              { id: 'individu', label: 'Data Individu' },
+            ].map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => setViewMode(m.id)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                  viewMode === m.id ? 'bg-white ppg-text-primary shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -542,9 +1022,13 @@ export default function AnalisisMahasiswaPage() {
           {/* 5 KPI */}
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
             <Card className="p-4">
-              <p className="text-[11px] font-bold text-slate-500 uppercase">Total Peserta</p>
+              <p className="text-[11px] font-bold text-slate-500 uppercase">
+                {scopeMode === 'total' ? 'Total Peserta (Semua)' : 'Total Peserta Aktif'}
+              </p>
               <p className="text-2xl font-extrabold text-slate-900 mt-1">{fmt(filtered.length)}</p>
-              <p className="text-[11px] text-slate-400 mt-0.5">Sesuai filter aktif</p>
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                {scopeMode === 'total' ? 'Cakupan: Aktif + Non-Aktif' : 'Cakupan: Khusus Aktif'}
+              </p>
             </Card>
             <Card className="p-4">
               <p className="text-[11px] font-bold text-slate-500 uppercase">Bidang Studi</p>
@@ -589,7 +1073,11 @@ export default function AnalisisMahasiswaPage() {
                 { key: 'prov', label: 'Provinsi Tugas', empty: 'Semua Provinsi Tugas' },
                 { key: 'kab', label: 'Kabupaten/Kota', empty: 'Semua Kabupaten/Kota' },
                 { key: 'laporStatus', label: 'Status Lapor Diri', empty: 'Semua Status Lapor Diri' },
-                { key: 'statusAktif', label: 'Status Aktif', empty: 'Aktif & Non-Aktif' },
+                {
+                  key: 'statusAktif',
+                  label: 'Status Aktif',
+                  empty: scopeMode === 'total' ? 'Aktif & Non-Aktif' : 'Hanya Peserta Aktif',
+                },
               ].map((f) => (
                 <div key={f.key}>
                   <label className="block text-[11px] font-bold text-slate-600 mb-1">{f.label}</label>

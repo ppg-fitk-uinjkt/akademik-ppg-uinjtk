@@ -160,6 +160,7 @@ export default function AdminLaporDiriPage({ onNavigate, viewMode = 'monitoring'
   }, [semQuery, semMapelFilter, semAutoFilter, semFinalFilter]);
 
   const sementaraRows = useMemo(() => {
+    if (tab !== 'sementara') return [];
     return activePeserta
       .filter((p) => p.laporDiri?.filled)
       .map((p) => {
@@ -185,7 +186,7 @@ export default function AdminLaporDiriPage({ onNavigate, viewMode = 'monitoring'
           finalReason: ver?.linearity?.reason || '',
         };
       });
-  }, [activePeserta, linMaster, verifMap]);
+  }, [tab, activePeserta, linMaster, verifMap]);
 
   const semStats = useMemo(() => {
     const total = sementaraRows.length;
