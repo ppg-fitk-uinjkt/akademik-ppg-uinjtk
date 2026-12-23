@@ -1,9 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Loader2, Search } from 'lucide-react';
 
 export default function DataTable({
   columns = [],
   data = [],
+  loading = false,
+  loadingText = 'Sedang mengambil & memproses data dari database...',
   searchPlaceholder = 'Cari data...',
   searchKeys = [],
   pageSize = 10,
@@ -46,6 +48,12 @@ export default function DataTable({
       </div>
 
       <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
+        {loading && data.length > 0 && (
+          <div className="px-4 py-2 bg-blue-50 border-b border-blue-100 flex items-center gap-2 text-xs font-bold text-blue-800">
+            <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+            <span>{loadingText}</span>
+          </div>
+        )}
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
@@ -61,7 +69,19 @@ export default function DataTable({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {paged.length === 0 ? (
+              {loading && data.length === 0 ? (
+                <tr>
+                  <td colSpan={columns.length} className="px-4 py-12 text-center">
+                    <div className="inline-flex flex-col items-center gap-2.5 text-slate-600">
+                      <Loader2 className="w-7 h-7 animate-spin ppg-text-primary" />
+                      <p className="text-sm font-bold text-slate-800">{loadingText}</p>
+                      <div className="w-48 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                        <div className="h-full w-2/3 ppg-header-grad animate-pulse rounded-full" />
+                      </div>
+                    </div>
+                  </td>
+                </tr>
+              ) : paged.length === 0 ? (
                 <tr>
                   <td colSpan={columns.length} className="px-4 py-10 text-center text-sm text-slate-400">
                     {emptyText}

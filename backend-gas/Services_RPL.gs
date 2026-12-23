@@ -253,6 +253,7 @@ function handleListRplForAssessor_(session) {
   if (pSheet && pSheet.getLastRow() >= 2) {
     pSheet.getRange(2, 1, pSheet.getLastRow() - 1, Math.max(pSheet.getLastColumn(), 32)).getValues().forEach(function(r) {
       const akun = cleanNoPeserta_(r[1]);
+      if (String(r[20] || '') === 'Non-Aktif') return;
       const plotted = String(r[31] || '');
       const rpl = rplMap[akun];
       if (!rpl) return;

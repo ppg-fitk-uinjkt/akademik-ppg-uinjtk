@@ -81,9 +81,11 @@ export default function PembagianKelasPage({ onNavigate }) {
               </p>
             </div>
           </div>
-          <Badge tone="neutral" className="bg-white/20 text-white border-0">
-            No Akun: {activePeserta?.noAkun}
-          </Badge>
+          <div className="flex flex-wrap gap-1.5">
+            <Badge tone="neutral" className="bg-white/20 text-white border-0">
+              No Akun: {activePeserta?.noAkun} · {activePeserta?.nama} · {activePeserta?.mapel || '-'}
+            </Badge>
+          </div>
         </div>
       </div>
 

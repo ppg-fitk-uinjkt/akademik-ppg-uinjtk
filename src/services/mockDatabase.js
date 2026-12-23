@@ -136,6 +136,67 @@ const INITIAL_DB = {
       targetUrl: '/distribusi-serdik',
       pesanTutup: 'Konfirmasi distribusi Sertifikat Pendidik saat ini sedang ditutup.',
       urutan: 8,
+      targetRole: 'peserta',
+    },
+    {
+      moduleKey: 'staff-verif-linieritas',
+      namaMenu: 'Verifikasi Linieritas',
+      iconName: 'BadgeCheck',
+      statusLayanan: 'Buka',
+      visibilitas: 'Muncul',
+      tipe: 'internal',
+      targetUrl: '/verifikator',
+      pesanTutup: 'Laman Verifikator Linieritas sedang ditutup.',
+      urutan: 20,
+      targetRole: 'verifikator',
+    },
+    {
+      moduleKey: 'staff-penilai-rpl',
+      namaMenu: 'Penilaian RPL',
+      iconName: 'BookOpenCheck',
+      statusLayanan: 'Buka',
+      visibilitas: 'Muncul',
+      tipe: 'internal',
+      targetUrl: '/verifikator/rpl',
+      pesanTutup: 'Laman Penilai RPL sedang ditutup.',
+      urutan: 21,
+      targetRole: 'penilai',
+    },
+    {
+      moduleKey: 'staff-verif-ukin',
+      namaMenu: 'Verifikasi Pra UKIN',
+      iconName: 'Video',
+      statusLayanan: 'Buka',
+      visibilitas: 'Muncul',
+      tipe: 'internal',
+      targetUrl: '/verifikator/pra-ukin',
+      pesanTutup: 'Laman Verifikator Pra UKIN sedang ditutup.',
+      urutan: 22,
+      targetRole: 'penilai',
+    },
+    {
+      moduleKey: 'staff-walas-grup',
+      namaMenu: 'Perwalian & Grup WA',
+      iconName: 'UsersRound',
+      statusLayanan: 'Buka',
+      visibilitas: 'Muncul',
+      tipe: 'internal',
+      targetUrl: '/wali-kelas/grup',
+      pesanTutup: 'Laman Wali Kelas sedang ditutup.',
+      urutan: 23,
+      targetRole: 'dosen',
+    },
+    {
+      moduleKey: 'staff-distribusi-serdik',
+      namaMenu: 'Isi Distribusi Serdik',
+      iconName: 'PackageCheck',
+      statusLayanan: 'Buka',
+      visibilitas: 'Muncul',
+      tipe: 'internal',
+      targetUrl: '/petugas/distribusi/isi',
+      pesanTutup: 'Laman Petugas Distribusi Serdik sedang ditutup.',
+      urutan: 24,
+      targetRole: 'petugas',
     },
   ],
   peserta: [],
@@ -1163,7 +1224,9 @@ export async function mockCall(action, payload = {}, token = '') {
     }
     if (idx !== -1) {
       const prev = db.peserta[idx];
-      db.peserta[idx] = { ...prev, ...payload };
+      // Bidang studi (mapel) bersifat permanen & tidak boleh diubah saat edit
+      const { mapel: _ignoredMapel, ...restPayload } = payload;
+      db.peserta[idx] = { ...prev, ...restPayload, mapel: prev.mapel };
       appendLog(db, {
         actorRole: session.role, actorId: session.userId, actorName: session.nama,
         targetNoAkun: payload.noAkun, targetNama: payload.nama, targetSheet: 'Data_Peserta',
@@ -1208,9 +1271,17 @@ export async function mockCall(action, payload = {}, token = '') {
     const idx = db.moduls.findIndex((m) => m.moduleKey === payload.moduleKey);
     const prev = idx !== -1 ? db.moduls[idx] : null;
     if (idx !== -1) {
-      db.moduls[idx] = { ...db.moduls[idx], ...payload };
+      db.moduls[idx] = {
+        ...db.moduls[idx],
+        ...payload,
+        targetRole: payload.targetRole || db.moduls[idx].targetRole || 'peserta',
+      };
     } else {
-      db.moduls.push({ ...payload, urutan: Number(payload.urutan || db.moduls.length + 1) });
+      db.moduls.push({
+        ...payload,
+        targetRole: payload.targetRole || 'peserta',
+        urutan: Number(payload.urutan || db.moduls.length + 1),
+      });
     }
     appendLog(db, {
       actorRole: session.role, actorId: session.userId, actorName: session.nama,
@@ -1405,18 +1476,38 @@ export async function mockCall(action, payload = {}, token = '') {
     if (!hasPermission(session, 'verifikasi_lapor_diri')) {
       return { ok: false, message: 'Akses ditolak. Diperlukan izin Verifikasi Linieritas dari Admin.' };
     }
+    const normKey = (v) => {
+      const s = String(v == null ? '' : v).trim().replace(/^'+/, '').replace(/\s+/g, '').toUpperCase();
+      return /^\d+$/.test(s) ? String(Number(s)) : s;
+    };
+    const laporNormMap = {};
+    Object.entries(db.laporDiri || {}).forEach(([k, val]) => {
+      if (val) laporNormMap[normKey(k)] = val;
+    });
+    Object.entries(db.laporDiriExtraMeta || {}).forEach(([k, val]) => {
+      const nk = normKey(k);
+      if (val && !laporNormMap[nk]) laporNormMap[nk] = val;
+    });
+    const verifNormMap = {};
+    Object.entries(db.verifikasiLaporDiri || {}).forEach(([k, val]) => {
+      if (val) verifNormMap[normKey(k)] = val;
+    });
+
     const mod = db.moduls.find((m) => m.moduleKey === 'verifikasi-lapor-diri');
     const published = !mod || String(mod.statusLayanan).toLowerCase() === 'buka';
     const records = [];
+    const seenNorm = {};
     db.peserta.forEach((p) => {
+      const nk = normKey(p.noAkun);
+      seenNorm[nk] = true;
       if (session.role !== 'admin') {
         const matchPlot = p.verifikatorLinieritas && p.verifikatorLinieritas === session.userId;
         const matchScope = !p.verifikatorLinieritas && matchesScopeBidang(session, p.mapel);
         if (!matchPlot && !matchScope) return;
       }
-      const lapor = db.laporDiri[p.noAkun] || db.laporDiriExtraMeta?.[p.noAkun];
+      const lapor = laporNormMap[nk];
       if (!lapor) return;
-      const v = db.verifikasiLaporDiri?.[p.noAkun] || {
+      const v = verifNormMap[nk] || {
         linearity: { status: '', reason: '' },
       };
       const overallStatus = v.linearity?.status || '';
@@ -1460,6 +1551,54 @@ export async function mockCall(action, payload = {}, token = '') {
         updatedBy: v.updatedBy || '',
       });
     });
+
+    if (session.role === 'admin') {
+      Object.entries(laporNormMap).forEach(([nk, lapor]) => {
+        if (seenNorm[nk]) return;
+        const v = verifNormMap[nk] || { linearity: { status: '', reason: '' } };
+        const overallStatus = v.linearity?.status || '';
+        const noAkunRaw = lapor.noAkun || nk;
+        records.push({
+          noAkun: noAkunRaw,
+          nim: '-',
+          nama: lapor.namaLengkap || lapor.namaIjazah || noAkunRaw,
+          namaIjazah: lapor.namaIjazah || lapor.namaLengkap || noAkunRaw,
+          studyField: lapor.mapel || '-',
+          kelas: '-',
+          verifikatorLinieritas: '',
+          statusAktif: 'Aktif',
+          provinsiLms: lapor.dom_prov_nama || lapor.provinsiLms || '-',
+          kotaLms: lapor.dom_kab_nama || lapor.kotaLms || '-',
+          bachelorInstitution: lapor.s1Univ || lapor.ptS1 || '-',
+          bachelorProgram: lapor.s1Prodi || lapor.prodiS1 || '-',
+          s2Prodi: lapor.s2Prodi || '',
+          jenjangPendidikan: lapor.jenjangPendidikan || 'S1',
+          jenisPt: lapor.jenisPt || 'Umum',
+          tmtMengajar: lapor.tmtMengajar || '',
+          recommendedBidang: lapor.recommendedBidang || '',
+          autoLinearity: evaluateLinearity(
+            {
+              bidangStudi: lapor.mapel || '-',
+              jenjang: lapor.jenjangPendidikan || 'S1',
+              prodiS1: lapor.s1Prodi || lapor.prodiS1 || '',
+              prodiS2: lapor.s2Prodi || '',
+              tmtPendidik: lapor.tmtMengajar || '',
+              jenisPt: lapor.jenisPt || 'Umum',
+              ptName: lapor.s1Univ || lapor.ptS1 || '',
+            },
+            db.linieritasMaster || DEFAULT_LINEARITY_MASTER
+          ),
+          graduationDate: lapor.s1Lulus || '-',
+          diplomaNumber: lapor.s1NoIjazah || '-',
+          diplomaUrl: lapor.ijazahS1 || '',
+          ktpUrl: lapor.ktp || '',
+          linearity: v.linearity,
+          overallStatus,
+          updatedAt: v.updatedAt || '',
+          updatedBy: v.updatedBy || '',
+        });
+      });
+    }
     return { ok: true, data: { published, juknisUrl: JUKNIS_VERIF_URL, records } };
   }
 
@@ -2759,6 +2898,47 @@ export async function mockCall(action, payload = {}, token = '') {
     });
     writeDb(db);
     return { ok: true, data: { inserted, updated, skipped } };
+  }
+
+  if (action === 'admin.importNimBatch') {
+    if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+    const rows = Array.isArray(payload.rows) ? payload.rows : [];
+    if (!rows.length) return { ok: false, message: 'Data NIM kosong.' };
+    const normAkun = (v) => {
+      const cleaned = String(v || '').trim().replace(/^'/, '').replace(/\s+/g, '');
+      return /^\d+$/.test(cleaned) ? cleaned.replace(/^0+(?=\d)/, '') : cleaned.toUpperCase();
+    };
+    const byNorm = new Map();
+    db.peserta.forEach((p) => {
+      const k = normAkun(p.noAkun);
+      if (k) byNorm.set(k, p);
+    });
+    let updated = 0;
+    let skipped = 0;
+    rows.forEach((item) => {
+      const k = normAkun(item.noAkun);
+      const nim = String(item.nim || '').trim();
+      const target = k ? byNorm.get(k) : null;
+      if (!target || !nim) {
+        skipped++;
+        return;
+      }
+      target.nim = nim;
+      if (db.serdik[target.noAkun]) {
+        db.serdik[target.noAkun].nim = nim;
+      }
+      updated++;
+    });
+    appendLog(db, {
+      actorRole: session.role,
+      actorId: session.userId,
+      actorName: session.nama,
+      targetSheet: 'Data_Peserta',
+      actionType: 'NIM_IMPORT',
+      summary: `Upload Batch NIM Peserta (kunci Nomor Akun): ${updated} diperbarui, ${skipped} dilewati.`,
+    });
+    writeDb(db);
+    return { ok: true, data: { inserted: 0, updated, skipped } };
   }
 
   return { ok: false, message: `Action mock tidak dikenal: ${action}` };

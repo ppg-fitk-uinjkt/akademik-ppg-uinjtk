@@ -9,7 +9,7 @@ function getModulConfigList_() {
   const ss = getMasterSpreadsheet_();
   const sheet = ss.getSheetByName(SHEETS.MODUL_CONFIG);
   if (!sheet || sheet.getLastRow() < 2) return [];
-  const cols = Math.max(sheet.getLastColumn(), 11);
+  const cols = Math.max(sheet.getLastColumn(), 12);
   const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, cols).getValues();
   return rows.map(function(r) {
     return {
@@ -23,6 +23,7 @@ function getModulConfigList_() {
       pesanTutup: String(r[7] || 'Layanan sedang ditutup.'),
       urutan: Number(r[8] || 0),
       countdownTarget: String(r[10] || ''),
+      targetRole: String(r[11] || 'peserta').trim().toLowerCase() || 'peserta',
     };
   }).sort(function(a, b) { return a.urutan - b.urutan; });
 }
@@ -502,8 +503,9 @@ function handleUpsertPeserta_(session, payload) {
 
   if (rowIdx !== -1) {
     const prev = padMatrixRow_(sheet.getRange(rowIdx, 1, 1, Math.max(sheet.getLastColumn(), 48)).getValues()[0], 48);
+    // Bidang Studi (col 8 / prev[7]) bersifat permanen & tidak boleh diubah saat edit
     sheet.getRange(rowIdx, 3, 1, 2).setValues([[safeSheetText_(payload.nim || prev[2]), safeSheetText_(payload.nama)]]);
-    sheet.getRange(rowIdx, 7, 1, 2).setValues([[safeSheetText_(payload.instansi || prev[6]), safeSheetText_(payload.mapel || prev[7])]]);
+    sheet.getRange(rowIdx, 7).setValue(safeSheetText_(payload.instansi || prev[6]));
     sheet.getRange(rowIdx, 11, 1, 2).setValues([[safeSheetText_(payload.email || prev[10]), "'" + cleanNoPeserta_(payload.telp || prev[11])]]);
     sheet.getRange(rowIdx, 20).setValue(safeSheetText_(payload.kelas || prev[19]));
     if (payload.provinsiTugas !== undefined) sheet.getRange(rowIdx, 42).setValue(safeSheetText_(payload.provinsiTugas).toUpperCase());
@@ -564,7 +566,7 @@ function handleUpsertModulConfig_(session, payload) {
   const ss = getMasterSpreadsheet_();
   const sheet = ensureSheet_(ss, SHEETS.MODUL_CONFIG, [
     'Module_Key', 'Nama_Menu', 'Icon_Name', 'Status_Layanan', 'Visibilitas',
-    'Tipe', 'Target_Route_Or_URL', 'Pesan_Tutup', 'Urutan', 'Updated_At', 'Countdown_Target'
+    'Tipe', 'Target_Route_Or_URL', 'Pesan_Tutup', 'Urutan', 'Updated_At', 'Countdown_Target', 'Target_Role'
   ]);
   const rows = sheet.getDataRange().getValues();
   let targetRow = -1;
@@ -589,6 +591,7 @@ function handleUpsertModulConfig_(session, payload) {
     Number(payload.urutan || 99),
     new Date(),
     safeSheetText_(payload.countdownTarget || ''),
+    safeSheetText_(String(payload.targetRole || 'peserta').trim().toLowerCase() || 'peserta'),
   ];
 
   if (targetRow !== -1) {
@@ -992,7 +995,7 @@ function getCanonicalDatabaseSchemas_() {
       name: SHEETS.MODUL_CONFIG,
       headers: [
         'Module_Key', 'Nama_Menu', 'Icon_Name', 'Status_Layanan', 'Visibilitas',
-        'Tipe', 'Target_Route_Or_URL', 'Pesan_Tutup', 'Urutan', 'Updated_At', 'Countdown_Target'
+        'Tipe', 'Target_Route_Or_URL', 'Pesan_Tutup', 'Urutan', 'Updated_At', 'Countdown_Target', 'Target_Role'
       ],
       aliases: {},
       textIdHeaders: ['Module_Key'],
@@ -1252,15 +1255,20 @@ function runDatabaseSchemaMigration_(preserveDefaultModulsAndSettings) {
     // Tambahkan hanya modul inti yang belum ada (tidak menimpa pengaturan modul yang sudah diubah admin)
     const modSheet = ss.getSheetByName(SHEETS.MODUL_CONFIG);
     const defaultMods = [
-      ['dashboard', 'Portal Dashboard', 'LayoutDashboard', 'Buka', 'Sembunyikan', 'internal', '/dashboard', 'Layanan portal sedang ditutup sementara.', 0, new Date(), ''],
-      ['lapor-diri', 'Lapor Diri', 'FileCheck2', 'Buka', 'Muncul', 'internal', '/lapor-diri', 'Lapor Diri ditutup sementara.', 1, new Date(), ''],
-      ['verifikasi-lapor-diri', 'Verifikasi Linieritas', 'BadgeCheck', 'Buka', 'Muncul', 'internal', '/verifikasi-lapor-diri', 'Hasil verifikasi linieritas belum dipublikasikan.', 2, new Date(), ''],
-      ['rpl', 'Akses RPL', 'BookOpenCheck', 'Buka', 'Muncul', 'internal', '/rpl', 'Portal RPL belum dibuka atau sedang ditutup.', 3, new Date(), ''],
-      ['pra-ukin', 'Pra UKIN', 'Video', 'Buka', 'Muncul', 'internal', '/pra-ukin', 'Pra UKIN belum dibuka.', 4, new Date(), ''],
-      ['pembagian-kelas', 'Pembagian Kelas & Walas', 'UsersRound', 'Buka', 'Muncul', 'internal', '/pembagian-kelas', 'Pengumuman pembagian kelas sedang ditutup sementara.', 5, new Date(), ''],
-      ['kelas-induksi', 'Kelas Induksi', 'BookMarked', 'Buka', 'Muncul', 'internal', '/kelas-induksi', 'Informasi Kelas Induksi belum dibuka.', 6, new Date(), ''],
-      ['sertifikat-pendidik', 'Sertifikat Pendidik', 'Award', 'Buka', 'Muncul', 'internal', '/sertifikat-pendidik', 'Layanan Sertifikat Pendidik belum dibuka.', 7, new Date(), ''],
-      ['distribusi-serdik', 'Distribusi Serdik', 'PackageCheck', 'Buka', 'Muncul', 'internal', '/distribusi-serdik', 'Konfirmasi distribusi Sertifikat Pendidik sedang ditutup.', 8, new Date(), ''],
+      ['dashboard', 'Portal Dashboard', 'LayoutDashboard', 'Buka', 'Sembunyikan', 'internal', '/dashboard', 'Layanan portal sedang ditutup sementara.', 0, new Date(), '', 'peserta'],
+      ['lapor-diri', 'Lapor Diri', 'FileCheck2', 'Buka', 'Muncul', 'internal', '/lapor-diri', 'Lapor Diri ditutup sementara.', 1, new Date(), '', 'peserta'],
+      ['verifikasi-lapor-diri', 'Verifikasi Linieritas', 'BadgeCheck', 'Buka', 'Muncul', 'internal', '/verifikasi-lapor-diri', 'Hasil verifikasi linieritas belum dipublikasikan.', 2, new Date(), '', 'peserta'],
+      ['rpl', 'Akses RPL', 'BookOpenCheck', 'Buka', 'Muncul', 'internal', '/rpl', 'Portal RPL belum dibuka atau sedang ditutup.', 3, new Date(), '', 'peserta'],
+      ['pra-ukin', 'Pra UKIN', 'Video', 'Buka', 'Muncul', 'internal', '/pra-ukin', 'Pra UKIN belum dibuka.', 4, new Date(), '', 'peserta'],
+      ['pembagian-kelas', 'Pembagian Kelas & Walas', 'UsersRound', 'Buka', 'Muncul', 'internal', '/pembagian-kelas', 'Pengumuman pembagian kelas sedang ditutup sementara.', 5, new Date(), '', 'peserta'],
+      ['kelas-induksi', 'Kelas Induksi', 'BookMarked', 'Buka', 'Muncul', 'internal', '/kelas-induksi', 'Informasi Kelas Induksi belum dibuka.', 6, new Date(), '', 'peserta'],
+      ['sertifikat-pendidik', 'Sertifikat Pendidik', 'Award', 'Buka', 'Muncul', 'internal', '/sertifikat-pendidik', 'Layanan Sertifikat Pendidik belum dibuka.', 7, new Date(), '', 'peserta'],
+      ['distribusi-serdik', 'Distribusi Serdik', 'PackageCheck', 'Buka', 'Muncul', 'internal', '/distribusi-serdik', 'Konfirmasi distribusi Sertifikat Pendidik sedang ditutup.', 8, new Date(), '', 'peserta'],
+      ['staff-verif-linieritas', 'Verifikasi Linieritas', 'BadgeCheck', 'Buka', 'Muncul', 'internal', '/verifikator', 'Laman Verifikator Linieritas sedang ditutup.', 20, new Date(), '', 'verifikator'],
+      ['staff-penilai-rpl', 'Penilaian RPL', 'BookOpenCheck', 'Buka', 'Muncul', 'internal', '/verifikator/rpl', 'Laman Penilai RPL sedang ditutup.', 21, new Date(), '', 'penilai'],
+      ['staff-verif-ukin', 'Verifikasi Pra UKIN', 'Video', 'Buka', 'Muncul', 'internal', '/verifikator/pra-ukin', 'Laman Verifikator Pra UKIN sedang ditutup.', 22, new Date(), '', 'penilai'],
+      ['staff-walas-grup', 'Perwalian & Grup WA', 'UsersRound', 'Buka', 'Muncul', 'internal', '/wali-kelas/grup', 'Laman Wali Kelas sedang ditutup.', 23, new Date(), '', 'dosen'],
+      ['staff-distribusi-serdik', 'Isi Distribusi Serdik', 'PackageCheck', 'Buka', 'Muncul', 'internal', '/petugas/distribusi/isi', 'Laman Petugas Distribusi Serdik sedang ditutup.', 24, new Date(), '', 'petugas'],
     ];
     if (modSheet) {
       const existingModKeys = {};
@@ -1271,7 +1279,7 @@ function runDatabaseSchemaMigration_(preserveDefaultModulsAndSettings) {
       }
       const missingMods = defaultMods.filter(function(m) { return !existingModKeys[m[0]]; });
       if (missingMods.length > 0 && preserveDefaultModulsAndSettings !== false) {
-        modSheet.getRange(modSheet.getLastRow() + 1, 1, missingMods.length, 11).setValues(missingMods);
+        modSheet.getRange(modSheet.getLastRow() + 1, 1, missingMods.length, 12).setValues(missingMods);
       }
     }
 
@@ -1307,6 +1315,82 @@ function runDatabaseSchemaMigration_(preserveDefaultModulsAndSettings) {
 
     bumpDataVersion_();
     return results;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function handleImportNimBatch_(session, payload) {
+  if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin yang dapat mengunggah NIM.' };
+  const rowsInput = Array.isArray(payload && payload.rows) ? payload.rows : [];
+  if (!rowsInput.length) return { ok: false, message: 'Data NIM kosong.' };
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const ss = getMasterSpreadsheet_();
+    const pSheet = ensurePesertaSheetColumns_(ss);
+    const lastRow = pSheet.getLastRow();
+    if (lastRow < 2) return { ok: false, message: 'Data_Peserta masih kosong.' };
+
+    const pData = pSheet.getRange(2, 1, lastRow - 1, 4).getValues();
+    const indexMap = {};
+    for (let i = 0; i < pData.length; i++) {
+      const k = normalizeNoPeserta_(pData[i][1]);
+      if (k) indexMap[k] = i;
+    }
+
+    const serdikSheet = ss.getSheetByName(SHEETS.SERTIFIKAT_PENDIDIK);
+    const serdikData = serdikSheet && serdikSheet.getLastRow() >= 2
+      ? serdikSheet.getRange(2, 1, serdikSheet.getLastRow() - 1, 2).getValues()
+      : [];
+    const serdikMap = {};
+    for (let i = 0; i < serdikData.length; i++) {
+      const k = normalizeNoPeserta_(serdikData[i][0]);
+      if (k) serdikMap[k] = i;
+    }
+
+    let updated = 0;
+    let skipped = 0;
+    let serdikSynced = 0;
+
+    rowsInput.forEach(function(item) {
+      const norm = normalizeNoPeserta_(item.noAkun || '');
+      const nim = cleanNoPeserta_(item.nim || '');
+      if (!norm || !nim || indexMap[norm] === undefined) {
+        skipped++;
+        return;
+      }
+      pData[indexMap[norm]][2] = "'" + nim;
+      updated++;
+      if (serdikMap[norm] !== undefined) {
+        serdikData[serdikMap[norm]][1] = "'" + nim;
+        serdikSynced++;
+      }
+    });
+
+    if (updated > 0) {
+      pSheet.getRange(2, 1, pData.length, 4).setValues(pData);
+    }
+    if (serdikSheet && serdikSynced > 0) {
+      serdikSheet.getRange(2, 1, serdikData.length, 2).setValues(serdikData);
+    }
+
+    if (!payload.isChunk || payload.isFinalChunk) {
+      appendAuditLog_({
+        actorRole: session.role,
+        actorId: session.userId,
+        actorName: session.nama,
+        targetSheet: SHEETS.PESERTA,
+        actionType: 'NIM_IMPORT',
+        summary: 'Upload Batch NIM (Acuan Nomor Akun): ' + updated + ' diperbarui' + (skipped ? ', ' + skipped + ' dilewati' : ''),
+        afterData: { inserted: 0, updated: updated, skipped: skipped },
+      });
+    } else {
+      bumpDataVersion_();
+    }
+
+    return { ok: true, data: { inserted: 0, updated: updated, skipped: skipped } };
   } finally {
     lock.releaseLock();
   }

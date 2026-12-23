@@ -25,6 +25,7 @@ import Button from '../../components/ui/Button';
 import Modal from '../../components/ui/Modal';
 import PaginationBar from '../../components/ui/PaginationBar';
 import PageTransition from '../../components/ui/PageTransition';
+import LoadingBanner from '../../components/ui/LoadingBanner';
 import { Input, Select } from '../../components/ui/Input';
 
 const COLORS = ['#2865d7', '#1c9b91', '#e5a33a', '#8068c8', '#d96b6b', '#4e91b7', '#8a9a5b', '#bd78a8', '#6d7c91', '#c18a54'];
@@ -198,7 +199,7 @@ export default function AnalisisMahasiswaPage() {
 
   useEffect(() => {
     try {
-      const list = peserta || [];
+      const list = (peserta || []).filter((p) => p.statusAktif !== 'Non-Aktif');
       const verMap = new Map();
       verRecords.forEach((v) => {
         verMap.set(String(v.noAkun || '').trim(), v);
@@ -458,7 +459,7 @@ export default function AnalisisMahasiswaPage() {
           </p>
           <h2 className="text-xl sm:text-2xl font-extrabold mt-1">Analisis Data Mahasiswa PPG</h2>
           <p className="text-xs sm:text-sm text-white/85 mt-1">
-            Bersumber langsung dari data Progres Lapor Diri &amp; Database Peserta (Aktif + Non-Aktif): bidang studi, sumber dana, wilayah tugas, linieritas, &amp; ekspor PPT.
+            Bersumber langsung dari data Progres Lapor Diri &amp; Database Peserta (Khusus Peserta Aktif): bidang studi, sumber dana, wilayah tugas, linieritas, &amp; ekspor PPT.
           </p>
         </div>
         <div className="flex flex-wrap gap-2 shrink-0">
@@ -490,6 +491,13 @@ export default function AnalisisMahasiswaPage() {
       </div>
 
       {/* Mode Switcher: Massal + Individu */}
+      {loadingPortal && (
+        <LoadingBanner
+          compact={allRows.length > 0}
+          title="Memproses analisis data mahasiswa aktif..."
+          subtitle="Menghimpun distribusi bidang studi, sumber dana, wilayah tugas, & status linieritas."
+        />
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
         <div className="flex items-center gap-2 flex-wrap">
           <Badge tone="info" icon={Database}>

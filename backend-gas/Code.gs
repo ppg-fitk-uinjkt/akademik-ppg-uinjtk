@@ -277,6 +277,8 @@ function doPost(e) {
         return jsonOut_(handleGetAuditLogs_(session, payload));
       case 'admin.importPesertaBatch':
         return jsonOut_(handleImportPesertaBatch_(session, payload));
+      case 'admin.importNimBatch':
+        return jsonOut_(handleImportNimBatch_(session, payload));
       case 'admin.importLaporDiriBatch':
         return jsonOut_(handleImportLaporDiriBatch_(session, payload));
       case 'admin.importPlottingBatch':

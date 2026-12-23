@@ -25,6 +25,7 @@ import StatusChangeModal from '../../components/shared/StatusChangeModal';
 import VerifyPraUkinModal from '../../components/shared/VerifyPraUkinModal';
 import DrivePreviewModal from '../../components/shared/DrivePreviewModal';
 import StatusKeaktifanCell from '../../components/shared/StatusKeaktifanCell';
+import LoadingBanner from '../../components/ui/LoadingBanner';
 
 export default function AdminOverviewPage({ onNavigate }) {
   const { enterBypassPreview } = useAuth();
@@ -103,7 +104,8 @@ export default function AdminOverviewPage({ onNavigate }) {
         <div>
           <p className="font-bold text-slate-900 text-sm">{row.nama}</p>
           <p className="text-xs text-slate-500">
-            {row.noAkun} • <span className="font-semibold text-blue-700">{row.kelas}</span>
+            {row.noAkun} • <span className="font-medium text-slate-700">{row.mapel || '-'}</span> •{' '}
+            <span className="font-semibold text-blue-700">{row.kelas}</span>
           </p>
         </div>
       ),
@@ -403,10 +405,10 @@ export default function AdminOverviewPage({ onNavigate }) {
         </div>
 
       {loading ? (
-        <div className="py-12 text-center text-slate-500">
-          <Loader2 className="w-7 h-7 animate-spin text-blue-600 mx-auto mb-2" />
-          <p className="text-sm font-semibold">Memuat data monitoring terintegrasi...</p>
-        </div>
+        <LoadingBanner
+          title="Sedang mengambil data monitoring terintegrasi..."
+          subtitle="Menyelaraskan seluruh data peserta aktif, Non-Aktif, Lapor Diri, RPL, dan Pra UKIN."
+        />
       ) : (
         <DataTable
           columns={columns}

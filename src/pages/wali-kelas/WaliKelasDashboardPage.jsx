@@ -21,12 +21,15 @@ export default function WaliKelasDashboardPage({ onNavigate }) {
   const [verifTarget, setVerifTarget] = useState(null);
   const [preview, setPreview] = useState({ open: false, url: '', title: '' });
 
-  const stats = useMemo(() => ({
-    total: peserta.length,
-    aktif: peserta.filter((p) => p.statusAktif === 'Aktif').length,
-    lapor: peserta.filter((p) => p.laporDiri?.filled).length,
-    ukinOk: peserta.filter((p) => p.praUkin?.verifVideo === 'Sesuai' && p.praUkin?.verifPerangkat === 'Sesuai').length,
-  }), [peserta]);
+  const stats = useMemo(() => {
+    const active = peserta.filter((p) => p.statusAktif !== 'Non-Aktif');
+    return {
+      total: peserta.length,
+      aktif: active.length,
+      lapor: active.filter((p) => p.laporDiri?.filled).length,
+      ukinOk: active.filter((p) => p.praUkin?.verifVideo === 'Sesuai' && p.praUkin?.verifPerangkat === 'Sesuai').length,
+    };
+  }, [peserta]);
 
   const columns = [
     {
@@ -35,7 +38,7 @@ export default function WaliKelasDashboardPage({ onNavigate }) {
       render: (r) => (
         <div>
           <p className="font-bold text-slate-900">{r.nama}</p>
-          <p className="text-xs text-slate-500">{r.noAkun} • {r.instansi}</p>
+          <p className="text-xs text-slate-500">{r.noAkun} • {r.mapel || '-'} • {r.instansi}</p>
         </div>
       ),
     },
@@ -136,15 +139,15 @@ export default function WaliKelasDashboardPage({ onNavigate }) {
         <Card bodyClassName="p-4 flex items-center gap-3">
           <ClipboardCheck className="w-6 h-6 text-emerald-700" />
           <div>
-            <p className="text-xs font-bold text-slate-500">Lapor Diri</p>
-            <p className="text-xl font-extrabold">{stats.lapor}/{stats.total}</p>
+            <p className="text-xs font-bold text-slate-500">Lapor Diri (Aktif)</p>
+            <p className="text-xl font-extrabold">{stats.lapor}/{stats.aktif}</p>
           </div>
         </Card>
         <Card bodyClassName="p-4 flex items-center gap-3">
           <GraduationCap className="w-6 h-6 text-amber-600" />
           <div>
-            <p className="text-xs font-bold text-slate-500">UKIN Sesuai</p>
-            <p className="text-xl font-extrabold">{stats.ukinOk}/{stats.total}</p>
+            <p className="text-xs font-bold text-slate-500">UKIN Sesuai (Aktif)</p>
+            <p className="text-xl font-extrabold">{stats.ukinOk}/{stats.aktif}</p>
           </div>
         </Card>
       </div>

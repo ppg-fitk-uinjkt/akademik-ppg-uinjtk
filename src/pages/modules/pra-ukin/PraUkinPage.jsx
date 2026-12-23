@@ -134,6 +134,15 @@ export default function PraUkinPage({ onBack }) {
         </div>
       ) : (
         <>
+          {activePeserta && (
+            <div className="p-3.5 rounded-2xl bg-white border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div>
+                <p className="font-extrabold text-slate-900 text-sm">{activePeserta.nama}</p>
+                <p className="font-mono text-slate-500">{activePeserta.noAkun}</p>
+              </div>
+              <Badge tone="warning">Bidang Studi: {activePeserta.mapel || '-'}</Badge>
+            </div>
+          )}
           <Card title="Link Dokumen UKIN" icon={Video} accent="orange">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-center mb-4">
               <div className="p-4 rounded-xl bg-amber-50/60 border border-amber-200">

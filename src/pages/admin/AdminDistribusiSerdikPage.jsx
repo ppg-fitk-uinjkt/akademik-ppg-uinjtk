@@ -26,6 +26,7 @@ import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
 import Modal from '../../components/ui/Modal';
 import PageTransition from '../../components/ui/PageTransition';
+import LoadingBanner from '../../components/ui/LoadingBanner';
 import PaginationBar from '../../components/ui/PaginationBar';
 import { FormField, Input, Select, Textarea } from '../../components/ui/Input';
 import DrivePreviewModal, { prefetchPreviewUrl } from '../../components/shared/DrivePreviewModal';
@@ -146,24 +147,29 @@ export default function AdminDistribusiSerdikPage({ forcedTab }) {
     }
   };
 
+  const activeRows = useMemo(
+    () => rows.filter((r) => r.statusAktif !== 'Non-Aktif'),
+    [rows]
+  );
+
   const stats = useMemo(() => {
-    const submitted = rows.filter((r) => r.alreadySubmitted).length;
-    const diambil = rows.filter((r) => r.metode === 'DIAMBIL').length;
-    const dikirim = rows.filter((r) => r.metode === 'DIKIRIM').length;
-    const sudahDiproses = rows.filter(
+    const submitted = activeRows.filter((r) => r.alreadySubmitted).length;
+    const diambil = activeRows.filter((r) => r.metode === 'DIAMBIL').length;
+    const dikirim = activeRows.filter((r) => r.metode === 'DIKIRIM').length;
+    const sudahDiproses = activeRows.filter(
       (r) =>
         r.statusDistribusi?.includes('Diambil Oleh') ||
         r.statusDistribusi?.includes('Surat Kuasa') ||
         Boolean(r.nomorResi)
     ).length;
-    const diterimaAman = rows.filter((r) => r.konfirmasiStatus === 'Serdik diterima dengan Aman & Lengkap').length;
-    const kendala = rows.filter((r) => r.konfirmasiStatus === 'Serdik terdapat Kendala').length;
-    return { total: rows.length, submitted, diambil, dikirim, sudahDiproses, diterimaAman, kendala };
-  }, [rows]);
+    const diterimaAman = activeRows.filter((r) => r.konfirmasiStatus === 'Serdik diterima dengan Aman & Lengkap').length;
+    const kendala = activeRows.filter((r) => r.konfirmasiStatus === 'Serdik terdapat Kendala').length;
+    return { total: activeRows.length, submitted, diambil, dikirim, sudahDiproses, diterimaAman, kendala };
+  }, [activeRows]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return rows.filter((r) => {
+    return activeRows.filter((r) => {
       if (methodFilter === 'BELUM' && r.alreadySubmitted) return false;
       if ((methodFilter === 'DIAMBIL' || methodFilter === 'DIKIRIM') && r.metode !== methodFilter) return false;
       if (statusFilter === 'AMAN' && r.konfirmasiStatus !== 'Serdik diterima dengan Aman & Lengkap') return false;
@@ -176,7 +182,7 @@ export default function AdminDistribusiSerdikPage({ forcedTab }) {
       }
       return true;
     });
-  }, [rows, search, methodFilter, statusFilter]);
+  }, [activeRows, search, methodFilter, statusFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const safePage = Math.min(page, totalPages);
@@ -249,8 +255,8 @@ export default function AdminDistribusiSerdikPage({ forcedTab }) {
                 size="sm"
                 icon={FileSpreadsheet}
                 onClick={async () => {
-                  const total = await downloadDistribusiExportXlsx(rows);
-                  showToast('success', `Export Status Distribusi (.xlsx) diunduh (${total} baris).`);
+                  const total = await downloadDistribusiExportXlsx(activeRows);
+                  showToast('success', `Export Status Distribusi (.xlsx) diunduh (${total} peserta aktif).`);
                 }}
               >
                 Export Monitoring
@@ -259,6 +265,14 @@ export default function AdminDistribusiSerdikPage({ forcedTab }) {
           )}
         </div>
       </div>
+
+      {loading && tab !== 'konfirmasi' && (
+        <LoadingBanner
+          compact={rows.length > 0}
+          title="Mengambil data Distribusi Sertifikat Pendidik..."
+          subtitle="Memuat status pengambilan/pengiriman, nomor resi, dan konfirmasi penerimaan."
+        />
+      )}
 
       {tab === 'konfirmasi' && isAdmin ? (
         <AdminLiveParticipantFrame title="Live Konfirmasi Distribusi Serdik Peserta">

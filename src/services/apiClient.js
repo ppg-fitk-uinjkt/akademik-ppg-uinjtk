@@ -2,7 +2,42 @@ import { mockCall } from './mockDatabase';
 
 const TOKEN_STORAGE_KEY = 'ppg_sso_session_token';
 const cacheResetListeners = new Set();
+const loadingListeners = new Set();
+const inflightRequests = new Map();
+let reqSeq = 0;
 let activeViewPeriodId = '';
+
+const ACTION_LABELS = {
+  'admin.getMonitoring': 'Sedang mengambil & menyinkronkan data peserta dari database...',
+  'verifikasi.list': 'Memuat & mengevaluasi data Verifikasi Linieritas...',
+  'laporDiri.submit': 'Mengirim formulir & mengunggah berkas Lapor Diri...',
+  'laporDiri.get': 'Memuat data formulir Lapor Diri...',
+  'induksi.getResume': 'Memuat data Kelas Induksi peserta aktif...',
+  'serdik.listAdmin': 'Memuat data Sertifikat Pendidik...',
+  'distribusi.listAdmin': 'Memuat data Distribusi Sertifikat Pendidik...',
+  'rpl.listForAssessor': 'Memuat daftar penilaian RPL...',
+};
+
+function notifyLoadingListeners() {
+  const list = Array.from(inflightRequests.values());
+  const snapshot = {
+    count: list.length,
+    label: list.length ? list[list.length - 1].label : '',
+  };
+  loadingListeners.forEach((fn) => fn(snapshot));
+}
+
+export function subscribeApiLoading(fn) {
+  if (typeof fn !== 'function') return () => {};
+  loadingListeners.add(fn);
+  fn({
+    count: inflightRequests.size,
+    label: inflightRequests.size
+      ? Array.from(inflightRequests.values())[inflightRequests.size - 1].label
+      : '',
+  });
+  return () => loadingListeners.delete(fn);
+}
 
 export function registerCacheResetListener(fn) {
   if (typeof fn === 'function') cacheResetListeners.add(fn);
@@ -45,33 +80,47 @@ export async function callApi(action, payload = {}) {
       ? { ...payload, _periodId: activeViewPeriodId }
       : payload;
 
-  if (DATA_MODE === 'mock') {
-    return mockCall(action, forwardedPayload, token);
-  }
+  const reqId = ++reqSeq;
+  const label =
+    ACTION_LABELS[action] ||
+    (action.includes('import')
+      ? 'Sedang memproses impor massal ke database...'
+      : 'Sedang memproses data dengan server...');
+  inflightRequests.set(reqId, { action, label, startedAt: Date.now() });
+  notifyLoadingListeners();
 
-  const res = await fetch('/api/gas', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    body: JSON.stringify({ action, payload: forwardedPayload }),
-  });
-
-  const text = await res.text();
-  let data = null;
-  if (text) {
-    try {
-      data = JSON.parse(text);
-    } catch {
-      throw new Error(`Respons server bukan JSON valid (HTTP ${res.status}). Pastikan endpoint /api/gas aktif.`);
+  try {
+    if (DATA_MODE === 'mock') {
+      return await mockCall(action, forwardedPayload, token);
     }
+
+    const res = await fetch('/api/gas', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ action, payload: forwardedPayload }),
+    });
+
+    const text = await res.text();
+    let data = null;
+    if (text) {
+      try {
+        data = JSON.parse(text);
+      } catch {
+        throw new Error(`Respons server bukan JSON valid (HTTP ${res.status}). Pastikan endpoint /api/gas aktif.`);
+      }
+    }
+    if (!data) {
+      throw new Error(`Respons kosong dari /api/gas (HTTP ${res.status}). Pastikan Pages Functions / Worker API aktif.`);
+    }
+    if (!res.ok && !data?.message) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    return data;
+  } finally {
+    inflightRequests.delete(reqId);
+    notifyLoadingListeners();
   }
-  if (!data) {
-    throw new Error(`Respons kosong dari /api/gas (HTTP ${res.status}). Pastikan Pages Functions / Worker API aktif.`);
-  }
-  if (!res.ok && !data?.message) {
-    throw new Error(`HTTP ${res.status}`);
-  }
-  return data;
 }

@@ -19,6 +19,7 @@ import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
 import StatusBanner from '../../components/ui/StatusBanner';
 import PageTransition from '../../components/ui/PageTransition';
+import LoadingBanner from '../../components/ui/LoadingBanner';
 import { Input } from '../../components/ui/Input';
 
 function normalizeAccount(value) {
@@ -440,6 +441,14 @@ export default function MonitoringProgresLaporDiriPage() {
 
       <StatusBanner tone={notice.tone}>{notice.text}</StatusBanner>
 
+      {loadingPortal && (
+        <LoadingBanner
+          compact={databaseRows.length > 0}
+          title="Memproses progres Lapor Diri peserta aktif..."
+          subtitle="Mencocokkan database peserta dengan entri Lapor Diri terkini di Google Sheets."
+        />
+      )}
+
       {analytics && (
         <>
           {/* 5 KPI */}
@@ -614,7 +623,7 @@ export default function MonitoringProgresLaporDiriPage() {
                   <table className="w-full text-left text-xs">
                     <thead className="bg-slate-50 border-b border-slate-200 sticky top-0 text-slate-600">
                       <tr>
-                        <th className="px-3 py-2">Nama Mahasiswa</th>
+                        <th className="px-3 py-2">Nama &amp; Bidang Studi</th>
                         <th className="px-3 py-2">No Akun</th>
                         <th className="px-3 py-2">Hasil Verifikasi / Linieritas</th>
                         <th className="px-3 py-2">Status Lapor</th>
@@ -627,7 +636,10 @@ export default function MonitoringProgresLaporDiriPage() {
                           onClick={() => setBnSelectedId(r.id)}
                           className={`cursor-pointer ${activeBnDetail?.id === r.id ? 'bg-teal-50' : 'hover:bg-slate-50'}`}
                         >
-                          <td className="px-3 py-2 font-semibold text-slate-900">{r.name || '-'}</td>
+                          <td className="px-3 py-2">
+                            <p className="font-semibold text-slate-900">{r.name || '-'}</p>
+                            <p className="text-[11px] text-slate-500">{r.subject || '-'}</p>
+                          </td>
                           <td className="px-3 py-2 font-mono">{r.account || '-'}</td>
                           <td className="px-3 py-2">{r.category}</td>
                           <td className="px-3 py-2">
@@ -705,7 +717,9 @@ export default function MonitoringProgresLaporDiriPage() {
                         </span>
                         <span className="min-w-0 flex-1">
                           <strong className="block text-xs text-slate-900 truncate">{row.name}</strong>
-                          <span className="block text-[11px] text-slate-500 font-mono">{row.account}</span>
+                          <span className="block text-[11px] text-slate-500 font-mono truncate">
+                            {row.account} · {row.subject || '-'}
+                          </span>
                         </span>
                         <Badge tone={row.done ? 'success' : 'warning'}>{row.done ? 'SUDAH' : 'BELUM'}</Badge>
                       </button>

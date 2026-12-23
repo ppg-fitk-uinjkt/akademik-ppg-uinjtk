@@ -274,9 +274,11 @@ function getVerifikasiMap_() {
   const isLegacyLayout = sheet.getLastColumn() >= 11 && String(sheet.getRange(1, 4).getValue()) === 'FullName_Status';
   rows.forEach(function(r, idx) {
     const akun = cleanNoPeserta_(r[0]);
-    if (!akun) return;
-    map[akun] = {
+    const norm = normalizeNoPeserta_(akun);
+    if (!norm) return;
+    map[norm] = {
       rowIdx: idx + 2,
+      noAkun: akun,
       linearity: { status: String(r[1] || ''), reason: String(r[2] || '') },
       updatedAt: isLegacyLayout
         ? (r[9] instanceof Date ? r[9].toISOString() : String(r[9] || ''))
@@ -306,7 +308,7 @@ function handleGetVerifikasiResult_(session, payload) {
   const pRow = pRowIdx !== -1 ? pSheet.getRange(pRowIdx, 1, 1, Math.max(pSheet.getLastColumn(), 29)).getValues()[0] : null;
   const lapor = getExistingLaporDataByAkun_(targetAkun);
   const verifMap = getVerifikasiMap_();
-  const v = verifMap[targetAkun] || null;
+  const v = verifMap[normalizeNoPeserta_(targetAkun)] || null;
   const derived = deriveOverallVerifStatus_(v);
 
   if (!lapor) {
@@ -364,10 +366,13 @@ function handleListVerifikasiAdmin_(session, payload) {
     const lRows = lSheet.getRange(2, 1, lSheet.getLastRow() - 1, Math.max(lSheet.getLastColumn(), 70)).getValues();
     lRows.forEach(function(r) {
       const akun = cleanNoPeserta_(r[1]);
-      if (!akun) return;
+      const norm = normalizeNoPeserta_(akun);
+      if (!norm) return;
       const s1UnivVal = String(r[47] || '');
       const s1ProdiVal = String(r[48] || '');
-      laporMap[akun] = {
+      laporMap[norm] = {
+        rawAkun: akun,
+        namaLengkap: String(r[2] || ''),
         namaIjazah: String(r[3] || ''),
         tempatLahir: String(r[4] || ''),
         tanggalLahir: formatDateForInput_(r[5], tz),
@@ -393,8 +398,12 @@ function handleListVerifikasiAdmin_(session, payload) {
 
   const masterGas = getLinearityMasterDataGas_();
   const records = [];
+  const seenNorm = {};
   pRows.forEach(function(r) {
     const akun = cleanNoPeserta_(r[1]);
+    const norm = normalizeNoPeserta_(akun);
+    if (!norm) return;
+    seenNorm[norm] = true;
     const kelas = String(r[19] || '');
     const studyField = String(r[7] || '');
     const plottedVerif = String(r[29] || '');
@@ -403,9 +412,9 @@ function handleListVerifikasiAdmin_(session, payload) {
       const matchScope = !plottedVerif && matchesScopeBidang_(session, studyField);
       if (!matchPlot && !matchScope) return;
     }
-    const lapor = laporMap[akun];
+    const lapor = laporMap[norm];
     if (!lapor) return; // Hanya peserta yang sudah mengisi Lapor Diri
-    const v = verifMap[akun] || {
+    const v = verifMap[norm] || {
       linearity: { status: '', reason: '' },
     };
     const derived = deriveOverallVerifStatus_(v);
@@ -449,6 +458,55 @@ function handleListVerifikasiAdmin_(session, payload) {
       updatedBy: v.updatedBy || '',
     });
   });
+
+  if (session.role === 'admin') {
+    Object.keys(laporMap).forEach(function(norm) {
+      if (seenNorm[norm]) return;
+      const lapor = laporMap[norm];
+      const v = verifMap[norm] || { linearity: { status: '', reason: '' } };
+      const derived = deriveOverallVerifStatus_(v);
+      const fallbackBidang = 'Pendidikan Agama Islam';
+      const autoLin = evaluateLinearityGas_({
+        bidangStudi: fallbackBidang,
+        jenjang: lapor.jenjangPendidikan || 'S1',
+        prodiS1: lapor.prodiS1 || '',
+        prodiS2: lapor.s2Prodi || '',
+        tmtPendidik: lapor.tmtMengajar || '',
+        jenisPt: lapor.jenisPt || 'Umum',
+        ptName: lapor.ptS1 || '',
+      }, masterGas);
+      records.push({
+        noAkun: lapor.rawAkun || norm,
+        nim: '-',
+        nama: lapor.namaLengkap || lapor.namaIjazah || ('Peserta ' + norm),
+        namaIjazah: lapor.namaIjazah || lapor.namaLengkap || '-',
+        studyField: fallbackBidang,
+        kelas: '',
+        verifikatorLinieritas: '',
+        statusAktif: autoLin.status === 'TIDAK LINIER' && derived.status !== 'Sesuai' ? 'Non-Aktif' : 'Aktif',
+        tempatLahir: lapor.tempatLahir || '',
+        tanggalLahir: lapor.tanggalLahir,
+        provinsiLms: lapor.provinsiLms || '',
+        kotaLms: lapor.kotaLms || '',
+        bachelorInstitution: lapor.ptS1,
+        bachelorProgram: lapor.prodiS1,
+        s2Prodi: lapor.s2Prodi,
+        jenjangPendidikan: lapor.jenjangPendidikan,
+        jenisPt: lapor.jenisPt,
+        tmtMengajar: lapor.tmtMengajar,
+        autoLinearity: autoLin,
+        graduationDate: lapor.tanggalLulusS1,
+        diplomaNumber: lapor.nomorIjazahS1,
+        diplomaUrl: lapor.fileIjazahS1,
+        ktpUrl: lapor.fileKtp,
+        linearity: v.linearity,
+        overallStatus: derived.status,
+        overallReason: derived.reason,
+        updatedAt: v.updatedAt || '',
+        updatedBy: v.updatedBy || '',
+      });
+    });
+  }
 
   return {
     ok: true,
@@ -496,7 +554,8 @@ function handleSaveVerifikasiAdmin_(session, payload) {
       'No_Akun', 'Linearity_Status', 'Linearity_Reason', 'Updated_At', 'Updated_By'
     ]);
     const verifMap = getVerifikasiMap_();
-    const existing = verifMap[noAkun];
+    const normAkun = normalizeNoPeserta_(noAkun);
+    const existing = verifMap[normAkun];
     const reasonText = safeSheetText_(f.status === 'Tidak Sesuai' ? f.reason : '');
     const rowData = ["'" + noAkun, f.status, reasonText, new Date(), session.nama];
 
@@ -575,7 +634,7 @@ function handleSaveVerifikasiBatchAdmin_(session, payload) {
     if (session.role !== 'admin' && pSheet && pSheet.getLastRow() >= 2) {
       const pRows = pSheet.getRange(2, 1, pSheet.getLastRow() - 1, Math.max(pSheet.getLastColumn(), 30)).getValues();
       pRows.forEach(function(r) {
-        const akun = cleanNoPeserta_(r[1]);
+        const akun = normalizeNoPeserta_(r[1]);
         if (!akun) return;
         const studyField = String(r[7] || '');
         const plottedVerif = String(r[29] || '');
@@ -592,7 +651,7 @@ function handleSaveVerifikasiBatchAdmin_(session, payload) {
     const matrix = lastRow >= 2 ? vSheet.getRange(2, 1, lastRow - 1, 5).getValues() : [];
     const indexByAkun = {};
     for (let i = 0; i < matrix.length; i++) {
-      const k = cleanNoPeserta_(matrix[i][0]);
+      const k = normalizeNoPeserta_(matrix[i][0]);
       if (k) indexByAkun[k] = i;
     }
 
@@ -604,8 +663,9 @@ function handleSaveVerifikasiBatchAdmin_(session, payload) {
     for (let i = 0; i < items.length; i++) {
       const rawItem = items[i];
       const noAkun = cleanNoPeserta_(typeof rawItem === 'string' ? rawItem : (rawItem && rawItem.noAkun) || '');
-      if (!noAkun) { skipped++; continue; }
-      if (session.role !== 'admin' && !scopeMap[noAkun]) { skipped++; continue; }
+      const normKey = normalizeNoPeserta_(noAkun);
+      if (!normKey) { skipped++; continue; }
+      if (session.role !== 'admin' && !scopeMap[normKey]) { skipped++; continue; }
 
       const st = (rawItem && rawItem.status) || defaultStatus;
       const rs = st === 'Tidak Sesuai'
@@ -613,10 +673,14 @@ function handleSaveVerifikasiBatchAdmin_(session, payload) {
         : '';
       const rowData = ["'" + noAkun, st, rs, now, session.nama];
 
-      if (indexByAkun[noAkun] !== undefined) {
-        matrix[indexByAkun[noAkun]] = rowData;
+      if (indexByAkun[normKey] !== undefined) {
+        if (indexByAkun[normKey] < matrix.length) {
+          matrix[indexByAkun[normKey]] = rowData;
+        } else {
+          newRows[indexByAkun[normKey] - matrix.length] = rowData;
+        }
       } else {
-        indexByAkun[noAkun] = matrix.length + newRows.length;
+        indexByAkun[normKey] = matrix.length + newRows.length;
         newRows.push(rowData);
       }
       saved++;
@@ -634,16 +698,17 @@ function handleSaveVerifikasiBatchAdmin_(session, payload) {
       const pAll = pSheet.getRange(2, 1, pSheet.getLastRow() - 1, Math.max(pSheet.getLastColumn(), 25)).getValues();
       const pIndexMap = {};
       for (let pi = 0; pi < pAll.length; pi++) {
-        const ak = cleanNoPeserta_(pAll[pi][1]);
+        const ak = normalizeNoPeserta_(pAll[pi][1]);
         if (ak) pIndexMap[ak] = pi;
       }
       let pModified = false;
       for (let i = 0; i < items.length; i++) {
         const rawItem = items[i];
         const noAkun = cleanNoPeserta_(typeof rawItem === 'string' ? rawItem : (rawItem && rawItem.noAkun) || '');
-        const pPos = noAkun ? pIndexMap[noAkun] : undefined;
+        const normKey = normalizeNoPeserta_(noAkun);
+        const pPos = normKey ? pIndexMap[normKey] : undefined;
         if (pPos === undefined) continue;
-        if (session.role !== 'admin' && !scopeMap[noAkun]) continue;
+        if (session.role !== 'admin' && !scopeMap[normKey]) continue;
         const st = (rawItem && rawItem.status) || defaultStatus;
         if (st === 'Sesuai') {
           const curStatus = String(pAll[pPos][20] || 'Aktif').trim();

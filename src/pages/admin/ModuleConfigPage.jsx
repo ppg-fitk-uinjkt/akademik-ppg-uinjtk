@@ -21,7 +21,30 @@ const CORE_KEYS = [
   'kelas-induksi',
   'sertifikat-pendidik',
   'distribusi-serdik',
+  'staff-verif-linieritas',
+  'staff-penilai-rpl',
+  'staff-verif-ukin',
+  'staff-walas-grup',
+  'staff-distribusi-serdik',
 ];
+
+const TARGET_ROLE_OPTIONS = [
+  { value: 'peserta', label: 'Peserta PPG' },
+  { value: 'verifikator', label: 'Verifikator Linieritas' },
+  { value: 'penilai', label: 'Penilai RPL / Pra UKIN' },
+  { value: 'dosen', label: 'Dosen / Wali Kelas' },
+  { value: 'petugas', label: 'Petugas Distribusi Serdik' },
+  { value: 'staff_all', label: 'Semua Petugas / Verifikator / Penilai / Dosen' },
+];
+
+const TARGET_ROLE_BADGE = {
+  peserta: { label: 'Menu Peserta', tone: 'info' },
+  verifikator: { label: 'Verifikator', tone: 'success' },
+  penilai: { label: 'Penilai (RPL/UKIN)', tone: 'purple' },
+  dosen: { label: 'Dosen / Walas', tone: 'warning' },
+  petugas: { label: 'Petugas Serdik', tone: 'emerald' },
+  staff_all: { label: 'Semua Staf/Dosen', tone: 'neutral' },
+};
 
 const INTERNAL_URL_GROUPS = [
   {
@@ -70,7 +93,7 @@ const INTERNAL_URL_GROUPS = [
       { value: '/admin/rpl/pengaturan', label: 'RPL — Pengaturan (/admin/rpl/pengaturan)' },
       { value: '/admin/pra-ukin/monitoring', label: 'Pra UKIN — Monitoring (/admin/pra-ukin/monitoring)' },
       { value: '/admin/pra-ukin/plotting', label: 'Pra UKIN — Data & Plotting (/admin/pra-ukin/plotting)' },
-      { value: '/admin/pra-ukin/live', label: 'Pra UKIN — Live Verifikasi (/admin/pra-ukin/live)' },
+      { value: '/admin/pra-ukin/live', label: 'Pra UKIN — Live Verifikasi Pra UKIN (/admin/pra-ukin/live)' },
       { value: '/admin/pra-ukin/live-form', label: 'Pra UKIN — Live Form Pra UKIN (/admin/pra-ukin/live-form)' },
       { value: '/admin/pembagian-kelas/monitoring', label: 'Pembagian Kelas — Monitoring (/admin/pembagian-kelas/monitoring)' },
       { value: '/admin/pembagian-kelas/plotting', label: 'Pembagian Kelas — Plotting (/admin/pembagian-kelas/plotting)' },
@@ -99,10 +122,11 @@ const ALL_PRESET_URL_VALUES = INTERNAL_URL_GROUPS.flatMap((g) => g.items.map((i)
 export default function ModuleConfigPage() {
   const { bootstrap, updateModulsLocal } = useConfig();
   const { showToast } = useToast();
+  const [roleTab, setRoleTab] = useState('all');
   const [modal, setModal] = useState({ open: false, isNew: false, customUrlMode: false, form: {} });
   const [saving, setSaving] = useState(false);
 
-  const openNew = () => {
+  const openNew = (defaultRole = 'peserta') => {
     setModal({
       open: true,
       isNew: true,
@@ -115,6 +139,7 @@ export default function ModuleConfigPage() {
         visibilitas: 'Muncul',
         tipe: 'inline',
         targetUrl: '',
+        targetRole: defaultRole === 'staff' ? 'verifikator' : 'peserta',
         pesanTutup: 'Mohon maaf, layanan ini sedang ditutup sementara.',
         urutan: (bootstrap.moduls?.length || 0) + 1,
       },
@@ -123,7 +148,12 @@ export default function ModuleConfigPage() {
 
   const openEdit = (mod) => {
     const isCustom = Boolean(mod.targetUrl && !ALL_PRESET_URL_VALUES.includes(mod.targetUrl));
-    setModal({ open: true, isNew: false, customUrlMode: isCustom, form: { ...mod } });
+    setModal({
+      open: true,
+      isNew: false,
+      customUrlMode: isCustom,
+      form: { targetRole: mod.targetRole || 'peserta', ...mod },
+    });
   };
 
   const saveModule = async (payload) => {
@@ -152,25 +182,57 @@ export default function ModuleConfigPage() {
     }
   };
 
+  const allModuls = bootstrap.moduls || [];
+  const pesertaModulsCount = allModuls.filter((m) => (m.targetRole || 'peserta') === 'peserta').length;
+  const staffModulsCount = allModuls.filter((m) => (m.targetRole || 'peserta') !== 'peserta').length;
+  const displayedModuls = allModuls.filter((m) => {
+    const tr = m.targetRole || 'peserta';
+    if (roleTab === 'peserta') return tr === 'peserta';
+    if (roleTab === 'staff') return tr !== 'peserta';
+    return true;
+  });
+
   return (
     <PageTransition className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-extrabold text-slate-900">Manajemen Modul &amp; Menu Dinamis</h2>
           <p className="text-xs sm:text-sm text-slate-500">
-            Aktifkan/nonaktifkan modul, atur visibilitas sidebar, edit redaksi tutup, atau tambah menu baru tanpa deploy ulang.
+            Atur menu dinamis untuk <strong>Peserta</strong> maupun untuk <strong>Verifikator / Penilai / Dosen / Petugas</strong> tanpa deploy ulang.
           </p>
         </div>
-        <Button variant="primary" icon={Plus} onClick={openNew}>
-          Tambah Modul / Menu
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex p-1 bg-slate-200/70 rounded-xl gap-1">
+            {[
+              { id: 'all', label: `Semua (${allModuls.length})` },
+              { id: 'peserta', label: `Untuk Peserta (${pesertaModulsCount})` },
+              { id: 'staff', label: `Verifikator / Penilai / Dosen (${staffModulsCount})` },
+            ].map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setRoleTab(t.id)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                  roleTab === t.id ? 'bg-white ppg-text-primary shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+          <Button variant="primary" icon={Plus} onClick={() => openNew(roleTab)}>
+            Tambah Modul / Menu
+          </Button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {(bootstrap.moduls || []).map((mod) => {
+        {displayedModuls.map((mod) => {
           const Icon = resolveIcon(mod.iconName);
           const isOpen = mod.statusLayanan === 'Buka';
           const isCore = CORE_KEYS.includes(mod.moduleKey);
+          const tr = mod.targetRole || 'peserta';
+          const roleMeta = TARGET_ROLE_BADGE[tr] || TARGET_ROLE_BADGE.peserta;
           return (
             <Card key={mod.moduleKey} bodyClassName="p-5 space-y-3">
               <div className="flex items-start justify-between gap-3">
@@ -185,7 +247,8 @@ export default function ModuleConfigPage() {
                     </p>
                   </div>
                 </div>
-                <div className="flex gap-1.5 shrink-0">
+                <div className="flex flex-wrap justify-end gap-1.5 shrink-0">
+                  <Badge tone={roleMeta.tone}>{roleMeta.label}</Badge>
                   <Badge tone={isOpen ? 'success' : 'danger'}>{mod.statusLayanan}</Badge>
                   <Badge tone="neutral">{mod.visibilitas}</Badge>
                 </div>
@@ -260,6 +323,16 @@ export default function ModuleConfigPage() {
               placeholder="Contoh: Hasil Verifikasi"
               onChange={(e) => setModal((p) => ({ ...p, form: { ...p.form, namaMenu: e.target.value } }))}
             />
+          </FormField>
+          <FormField label="Target Peran Menu (Peserta / Petugas)" className="sm:col-span-2">
+            <Select
+              value={modal.form.targetRole || 'peserta'}
+              onChange={(e) => setModal((p) => ({ ...p, form: { ...p.form, targetRole: e.target.value } }))}
+            >
+              {TARGET_ROLE_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>{opt.label}</option>
+              ))}
+            </Select>
           </FormField>
           <FormField label="Ikon (Lucide)">
             <Select

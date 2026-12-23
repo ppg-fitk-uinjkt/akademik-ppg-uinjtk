@@ -31,7 +31,9 @@ import {
   BookMarked,
   Award,
   PackageCheck,
+  Loader2,
 } from 'lucide-react';
+import { subscribeApiLoading } from '../../services/apiClient';
 import { useAuth } from '../../context/AuthContext';
 import { useConfig } from '../../context/ConfigContext';
 import { clearMonitoringCache } from '../../services/monitoringStore';
@@ -66,6 +68,31 @@ export default function AppShell({ activeRoute, onNavigate, children }) {
     }
   }, [role, isBypassMode, refreshPeriods]);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [apiBusy, setApiBusy] = useState(false);
+  const [apiBusyLabel, setApiBusyLabel] = useState('');
+
+  useEffect(() => {
+    let delayTimer = null;
+    const unsub = subscribeApiLoading(({ count, label }) => {
+      if (delayTimer) {
+        clearTimeout(delayTimer);
+        delayTimer = null;
+      }
+      if (count > 0) {
+        delayTimer = setTimeout(() => {
+          setApiBusy(true);
+          setApiBusyLabel(label || 'Sedang memproses pengambilan data...');
+        }, 250);
+      } else {
+        setApiBusy(false);
+        setApiBusyLabel('');
+      }
+    });
+    return () => {
+      if (delayTimer) clearTimeout(delayTimer);
+      unsub();
+    };
+  }, []);
   const [openGroups, setOpenGroups] = useState({
     'lapor-diri': true,
     verifikasi: true,
@@ -82,7 +109,51 @@ export default function AppShell({ activeRoute, onNavigate, children }) {
   };
 
   const visibleModuls = (bootstrap.moduls || []).filter(
-    (m) => m.moduleKey !== 'dashboard' && m.visibilitas !== 'Sembunyikan'
+    (m) =>
+      m.moduleKey !== 'dashboard' &&
+      (m.targetRole || 'peserta') === 'peserta' &&
+      m.visibilitas !== 'Sembunyikan'
+  );
+
+  const staffModuleMatchesUser = (mod) => {
+    const tr = (mod.targetRole || 'peserta').toLowerCase();
+    if (tr === 'peserta') return false;
+    if (tr === 'staff_all') return true;
+    if (tr === 'verifikator') return role === 'verifikator' || userPerms.includes('verifikasi_lapor_diri');
+    if (tr === 'penilai') {
+      return (
+        role === 'verifikator' ||
+        role === 'wali_kelas' ||
+        userPerms.includes('penilaian_rpl') ||
+        userPerms.includes('verifikasi_pra_ukin')
+      );
+    }
+    if (tr === 'dosen') return role === 'wali_kelas';
+    if (tr === 'petugas') return role === 'petugas' || userPerms.includes('isi_distribusi_serdik');
+    return false;
+  };
+
+  const CORE_STAFF_KEYS = [
+    'staff-verif-linieritas',
+    'staff-penilai-rpl',
+    'staff-verif-ukin',
+    'staff-walas-grup',
+    'staff-distribusi-serdik',
+  ];
+
+  const getStaffModulStatus = (moduleKey) =>
+    (bootstrap.moduls || []).find((m) => m.moduleKey === moduleKey);
+
+  const isStaffCoreVisible = (moduleKey) => {
+    const mod = getStaffModulStatus(moduleKey);
+    return !mod || mod.visibilitas !== 'Sembunyikan';
+  };
+
+  const dynamicCustomStaffModuls = (bootstrap.moduls || []).filter(
+    (m) =>
+      !CORE_STAFF_KEYS.includes(m.moduleKey) &&
+      m.visibilitas !== 'Sembunyikan' &&
+      staffModuleMatchesUser(m)
   );
 
   const isParticipantView = role === 'user' || isBypassMode;
@@ -146,7 +217,7 @@ export default function AppShell({ activeRoute, onNavigate, children }) {
             children: [
               { key: '/admin/pra-ukin/monitoring', label: 'Monitoring Pra UKIN', icon: BarChart3 },
               { key: '/admin/pra-ukin/plotting', label: 'Data & Plotting Pra UKIN', icon: UsersRound },
-              { key: '/admin/pra-ukin/live', label: 'Live Verifikasi UKIN', icon: ClipboardCheck },
+              { key: '/admin/pra-ukin/live', label: 'Live Verifikasi Pra UKIN', icon: ClipboardCheck },
               { key: '/admin/pra-ukin/live-form', label: 'Live Form Pra UKIN', icon: Eye },
             ],
           },
@@ -210,42 +281,76 @@ export default function AppShell({ activeRoute, onNavigate, children }) {
       ? [
           { type: 'section', label: 'Layanan Dosen / Penilai' },
           { key: '/wali-kelas', label: 'Kelas Binaan', icon: GraduationCap },
-          ...(userPerms.includes('penilaian_rpl')
-            ? [{ key: '/wali-kelas/penilaian-rpl', label: 'Penilaian RPL', icon: BookOpenCheck }]
+          ...(userPerms.includes('penilaian_rpl') && isStaffCoreVisible('staff-penilai-rpl')
+            ? [{ key: '/wali-kelas/penilaian-rpl', label: 'Penilaian RPL', icon: BookOpenCheck, closed: getStaffModulStatus('staff-penilai-rpl')?.statusLayanan === 'Tutup' }]
             : []),
-          { key: '/wali-kelas/pra-ukin', label: 'Pra UKIN', icon: Video },
-          ...(userPerms.includes('verifikasi_lapor_diri')
-            ? [{ key: '/wali-kelas/linieritas', label: 'Verifikasi Linieritas', icon: BadgeCheck }]
+          ...(isStaffCoreVisible('staff-verif-ukin')
+            ? [{ key: '/wali-kelas/pra-ukin', label: 'Verifikasi Pra UKIN', icon: Video, closed: getStaffModulStatus('staff-verif-ukin')?.statusLayanan === 'Tutup' }]
             : []),
-          ...(userPerms.includes('isi_distribusi_serdik')
+          ...(userPerms.includes('verifikasi_lapor_diri') && isStaffCoreVisible('staff-verif-linieritas')
+            ? [{ key: '/wali-kelas/linieritas', label: 'Verifikasi Linieritas', icon: BadgeCheck, closed: getStaffModulStatus('staff-verif-linieritas')?.statusLayanan === 'Tutup' }]
+            : []),
+          ...(userPerms.includes('isi_distribusi_serdik') && isStaffCoreVisible('staff-distribusi-serdik')
             ? [
-                { key: '/admin/distribusi-serdik/isi', label: 'Isi Distribusi Serdik', icon: PackageCheck },
+                { key: '/admin/distribusi-serdik/isi', label: 'Isi Distribusi Serdik', icon: PackageCheck, closed: getStaffModulStatus('staff-distribusi-serdik')?.statusLayanan === 'Tutup' },
                 { key: '/admin/distribusi-serdik/monitoring', label: 'Monitoring Distribusi', icon: BarChart3 },
               ]
             : []),
-          { key: '/wali-kelas/grup', label: 'Grup WA', icon: UsersRound },
+          ...(isStaffCoreVisible('staff-walas-grup')
+            ? [{ key: '/wali-kelas/grup', label: 'Grup WA', icon: UsersRound, closed: getStaffModulStatus('staff-walas-grup')?.statusLayanan === 'Tutup' }]
+            : []),
+          ...(dynamicCustomStaffModuls.length > 0
+            ? [
+                { type: 'section', label: 'Menu Dinamis Dosen / Staf' },
+                ...dynamicCustomStaffModuls.map((m) => ({
+                  key:
+                    m.tipe === 'internal' || m.targetUrl?.startsWith('/')
+                      ? m.targetUrl || `/${m.moduleKey}`
+                      : `/embed/${m.moduleKey}`,
+                  label: m.namaMenu,
+                  icon: resolveIcon(m.iconName),
+                  mod: m,
+                  closed: m.statusLayanan === 'Tutup',
+                })),
+              ]
+            : []),
           { key: '/admin/logs', label: 'Log Kelas', icon: History },
         ]
       : role === 'verifikator' || role === 'petugas'
       ? [
           { type: 'section', label: 'Layanan Petugas / Verifikator' },
-          ...(userPerms.includes('verifikasi_lapor_diri')
-            ? [{ key: '/verifikator', label: 'Verifikasi Linieritas', icon: BadgeCheck }]
+          ...(userPerms.includes('verifikasi_lapor_diri') && isStaffCoreVisible('staff-verif-linieritas')
+            ? [{ key: '/verifikator', label: 'Verifikasi Linieritas', icon: BadgeCheck, closed: getStaffModulStatus('staff-verif-linieritas')?.statusLayanan === 'Tutup' }]
             : []),
-          ...(userPerms.includes('penilaian_rpl')
-            ? [{ key: '/verifikator/rpl', label: 'Penilaian RPL', icon: BookOpenCheck }]
+          ...(userPerms.includes('penilaian_rpl') && isStaffCoreVisible('staff-penilai-rpl')
+            ? [{ key: '/verifikator/rpl', label: 'Penilaian RPL', icon: BookOpenCheck, closed: getStaffModulStatus('staff-penilai-rpl')?.statusLayanan === 'Tutup' }]
             : []),
-          ...(userPerms.includes('verifikasi_pra_ukin')
-            ? [{ key: '/verifikator/pra-ukin', label: 'Verif Pra UKIN', icon: Video }]
+          ...(userPerms.includes('verifikasi_pra_ukin') && isStaffCoreVisible('staff-verif-ukin')
+            ? [{ key: '/verifikator/pra-ukin', label: 'Verif Pra UKIN', icon: Video, closed: getStaffModulStatus('staff-verif-ukin')?.statusLayanan === 'Tutup' }]
             : []),
-          ...(userPerms.includes('isi_distribusi_serdik')
+          ...(userPerms.includes('isi_distribusi_serdik') && isStaffCoreVisible('staff-distribusi-serdik')
             ? [
-                { key: '/petugas/distribusi/isi', label: 'Isi Distribusi Serdik', icon: PackageCheck },
+                { key: '/petugas/distribusi/isi', label: 'Isi Distribusi Serdik', icon: PackageCheck, closed: getStaffModulStatus('staff-distribusi-serdik')?.statusLayanan === 'Tutup' },
                 { key: '/petugas/distribusi/monitoring', label: 'Monitoring Distribusi', icon: BarChart3 },
               ]
             : []),
           ...(userPerms.includes('lihat_monitoring')
             ? [{ key: '/verifikator/monitoring', label: 'Monitoring', icon: GraduationCap }]
+            : []),
+          ...(dynamicCustomStaffModuls.length > 0
+            ? [
+                { type: 'section', label: 'Menu Dinamis Verifikator / Penilai' },
+                ...dynamicCustomStaffModuls.map((m) => ({
+                  key:
+                    m.tipe === 'internal' || m.targetUrl?.startsWith('/')
+                      ? m.targetUrl || `/${m.moduleKey}`
+                      : `/embed/${m.moduleKey}`,
+                  label: m.namaMenu,
+                  icon: resolveIcon(m.iconName),
+                  mod: m,
+                  closed: m.statusLayanan === 'Tutup',
+                })),
+              ]
             : []),
           { key: '/admin/logs', label: 'Log Update', icon: History },
         ]
@@ -253,6 +358,9 @@ export default function AppShell({ activeRoute, onNavigate, children }) {
 
   const handleNavClick = (route, mod = null) => {
     setSidebarOpen(false);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
     if (mod?.tipe === 'tab' && mod?.targetUrl) {
       window.open(mod.targetUrl, '_blank', 'noopener,noreferrer');
       return;
@@ -420,13 +528,23 @@ export default function AppShell({ activeRoute, onNavigate, children }) {
               <button
                 key={item.key}
                 type="button"
-                onClick={() => handleNavClick(item.key)}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition ${
+                onClick={() => handleNavClick(item.key, item.mod)}
+                className={`w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition ${
                   isActive ? 'bg-black/25 text-white shadow-sm ring-1 ring-white/20' : 'text-white/90 hover:bg-white/15'
                 }`}
               >
-                <Icon className="w-4 h-4 shrink-0" />
-                <span className="truncate">{item.label}</span>
+                <span className="flex items-center gap-3 min-w-0">
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span className="truncate">{item.label}</span>
+                </span>
+                <span className="flex items-center gap-1 shrink-0">
+                  {item.closed && (
+                    <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-md bg-red-500/90 text-white">
+                      Tutup
+                    </span>
+                  )}
+                  {item.mod?.tipe === 'tab' && <ExternalLink className="w-3.5 h-3.5 opacity-80" />}
+                </span>
               </button>
             );
           })
@@ -568,7 +686,34 @@ export default function AppShell({ activeRoute, onNavigate, children }) {
             </span>
           </div>
         )}
+
+        {/* Global Slow-Load Animated Progress Bar */}
+        {apiBusy && (
+          <div className="bg-blue-950/90 text-white px-4 sm:px-6 py-1.5 border-t border-white/15">
+            <div className="flex items-center justify-between gap-2 text-xs font-semibold">
+              <span className="flex items-center gap-2 truncate">
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-300 shrink-0" />
+                <span className="truncate">{apiBusyLabel || 'Sedang memproses pengambilan data dari database...'}</span>
+              </span>
+              <span className="text-[11px] text-amber-200 font-bold shrink-0">Memproses...</span>
+            </div>
+            <div className="mt-1 w-full h-1 bg-white/20 rounded-full overflow-hidden">
+              <div className="h-full w-1/2 bg-amber-300 animate-pulse rounded-full" />
+            </div>
+          </div>
+        )}
       </header>
+
+      {/* Floating Process Indicator when loading takes long */}
+      {apiBusy && (
+        <div className="fixed bottom-4 right-4 z-50 max-w-xs sm:max-w-sm rounded-2xl bg-slate-900 text-white px-4 py-3 shadow-2xl border border-slate-700 flex items-center gap-3">
+          <Loader2 className="w-5 h-5 animate-spin text-amber-300 shrink-0" />
+          <div className="min-w-0">
+            <p className="text-xs font-extrabold text-amber-200">Proses Pengambilan Data</p>
+            <p className="text-[11px] text-slate-200 truncate">{apiBusyLabel}</p>
+          </div>
+        </div>
+      )}
 
       <div className="flex-1 flex min-h-0">
         {/* Desktop Sidebar */}

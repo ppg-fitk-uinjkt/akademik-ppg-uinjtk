@@ -465,7 +465,8 @@ export async function downloadRplTemplateCsv(pesertaList = [], templateOnly = tr
     );
     return sampleRows.length;
   }
-  const rows = (pesertaList || []).map((p) => {
+  const activeOnly = (pesertaList || []).filter((p) => p.statusAktif !== 'Non-Aktif');
+  const rows = activeOnly.map((p) => {
     const rpl = p.rpl || {};
     return [
       p.noAkun || '',
@@ -515,7 +516,8 @@ export async function downloadPraUkinTemplateCsv(pesertaList = [], templateOnly 
     );
     return sampleRows.length;
   }
-  const rows = (pesertaList || []).map((p) => {
+  const activeOnly = (pesertaList || []).filter((p) => p.statusAktif !== 'Non-Aktif');
+  const rows = activeOnly.map((p) => {
     const ukin = p.praUkin || {};
     return [
       p.noAkun || '',
@@ -611,7 +613,8 @@ export async function downloadLaporDiriExportCsv(pesertaList = [], verifikasiRec
     'Link Riwayat S1',
     'Link Riwayat S2',
   ];
-  const rows = (pesertaList || []).map((p) => {
+  const activeOnly = (pesertaList || []).filter((p) => p.statusAktif !== 'Non-Aktif');
+  const rows = activeOnly.map((p) => {
     const ld = p.laporDiri || {};
     const v = verMap.get(String(p.noAkun || '').trim()) || {};
     return [
@@ -775,7 +778,8 @@ export async function downloadIntegratedRekapCsv(pesertaList = [], verifikasiRec
   (verifikasiRecords || []).forEach((v) => {
     verMap.set(String(v.noAkun || '').trim(), v);
   });
-  const rows = (pesertaList || []).map((p) => {
+  const activeOnly = (pesertaList || []).filter((p) => p.statusAktif !== 'Non-Aktif');
+  const rows = activeOnly.map((p) => {
     const v = verMap.get(String(p.noAkun || '').trim()) || {};
     const ld = p.laporDiri || {};
     const autoLin = v.autoLinearity || {};
@@ -1419,7 +1423,8 @@ export async function downloadSerdikTemplateXlsx() {
 }
 
 export async function downloadSerdikExportXlsx(serdikRows = []) {
-  const dataRows = (serdikRows || []).map((r) => [
+  const activeOnly = (serdikRows || []).filter((r) => r.statusAktif !== 'Non-Aktif');
+  const dataRows = activeOnly.map((r) => [
     r.noAkun || '',
     r.nim || '',
     r.nama || '',
@@ -1490,7 +1495,8 @@ export async function downloadDistribusiTemplateXlsx(distRows = [], templateOnly
     );
     return sampleRows.length;
   }
-  const dataRows = (distRows || []).map((r) => [
+  const activeOnly = (distRows || []).filter((r) => r.statusAktif !== 'Non-Aktif');
+  const dataRows = activeOnly.map((r) => [
     r.noAkun || '',
     r.nim || '',
     r.nama || '',
@@ -1530,4 +1536,57 @@ export function mapRowsToDistribusiImport(rows) {
       nomorResi: cleanAkunImport(pickFirstCell(r, ['nomor resi (pos)', 'nomor resi', 'resi'])),
     }))
     .filter((x) => x.noAkun);
+}
+
+// ==================== TEMPLATE & UPLOAD NIM PESERTA (.XLSX) ====================
+export const NIM_HEADERS = ['Nomor Akun', 'NIM'];
+export const NIM_EXPORT_HEADERS = ['Nomor Akun', 'NIM', 'Nama Lengkap', 'Bidang Studi'];
+
+export async function downloadNimTemplateXlsx() {
+  const sampleRows = [['91000090199001', '2126010001']];
+  await triggerXlsxDownload(
+    'Template_Upload_NIM_Peserta.xlsx',
+    'Upload_NIM',
+    NIM_HEADERS,
+    sampleRows
+  );
+  return sampleRows.length;
+}
+
+export async function downloadNimExportXlsx(pesertaList = []) {
+  const dataRows = (pesertaList || []).map((p) => [
+    p.noAkun || '',
+    p.nim && p.nim !== '-' ? p.nim : '',
+    p.nama || '',
+    p.mapel || '',
+  ]);
+  const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  await triggerXlsxDownload(
+    `Export_NIM_Peserta_${stamp}.xlsx`,
+    'Data_NIM_Peserta',
+    NIM_EXPORT_HEADERS,
+    dataRows
+  );
+  return dataRows.length;
+}
+
+export function mapRowsToNimImport(rows, pesertaList = []) {
+  const mapByAkun = new Map();
+  (pesertaList || []).forEach((p) => {
+    const ak = String(p.noAkun || '').trim();
+    if (ak) mapByAkun.set(ak, p);
+  });
+  return rows
+    .map((r) => {
+      const noAkun = cleanAkunImport(pickFirstCell(r, ['nomor akun', 'no akun', 'no_akun']));
+      const matched = mapByAkun.get(noAkun);
+      return {
+        __links: extractRowLinks(r),
+        noAkun,
+        nim: cleanAkunImport(pickFirstCell(r, ['nim'])),
+        nama: pickFirstCell(r, ['nama lengkap', 'nama']) || matched?.nama || '',
+        mapel: matched?.mapel || '',
+      };
+    })
+    .filter((x) => x.noAkun && x.nim);
 }

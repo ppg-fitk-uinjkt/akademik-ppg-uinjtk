@@ -189,6 +189,12 @@ export default function RplPage({ onBack, onNavigate }) {
             <p className="text-xs font-bold text-slate-500 mt-0.5">
               PENDIDIKAN PROFESI GURU • UIN SYARIF HIDAYATULLAH JAKARTA
             </p>
+            {activePeserta && (
+              <p className="text-xs font-semibold text-slate-700 mt-1">
+                No. Akun: <span className="font-mono">{activePeserta.noAkun}</span> · {activePeserta.nama} ·{' '}
+                <span className="ppg-text-primary">{activePeserta.mapel || '-'}</span>
+              </p>
+            )}
           </div>
           <Button variant="outline" size="sm" icon={Info} onClick={() => setShowGuide((g) => !g)}>
             {showGuide ? 'Tutup Panduan' : 'Panduan Dokumen RPL'}

@@ -32,6 +32,7 @@ import { FormField, Input, Select, Textarea } from '../../components/ui/Input';
 import DrivePreviewModal, { prefetchPreviewUrl } from '../../components/shared/DrivePreviewModal';
 import StatusChangeModal from '../../components/shared/StatusChangeModal';
 import MasterAndPlottingModal from '../../components/shared/MasterAndPlottingModal';
+import LoadingBanner from '../../components/ui/LoadingBanner';
 
 export default function VerifikasiLaporDiriAdminPage() {
   const { role, user } = useAuth();
@@ -47,6 +48,7 @@ export default function VerifikasiLaporDiriAdminPage() {
   const [cityFilter, setCityFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [autoFilter, setAutoFilter] = useState('all');
+  const [memberFilter, setMemberFilter] = useState('all'); // 'all' | 'Aktif' | 'Non-Aktif'
   const [page, setPage] = useState(1);
   const pageSize = 25;
 
@@ -163,6 +165,7 @@ export default function VerifikasiLaporDiriAdminPage() {
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return evaluatedRecords.filter((r) => {
+      if (memberFilter !== 'all' && (r.statusAktif || 'Aktif') !== memberFilter) return false;
       if (studyFilter !== 'all' && r.studyField !== studyFilter) return false;
       if (provFilter !== 'all' && r.provinsiLms !== provFilter) return false;
       if (cityFilter !== 'all' && r.kotaLms !== cityFilter) return false;
@@ -171,19 +174,34 @@ export default function VerifikasiLaporDiriAdminPage() {
       if (statusFilter === 'issue' && r.overallStatus !== 'Tidak Sesuai') return false;
       if (autoFilter !== 'all' && r.autoLinearity?.status !== autoFilter) return false;
       if (q) {
-        const hay = `${r.noAkun} ${r.nama} ${r.namaIjazah} ${r.bachelorInstitution} ${r.bachelorProgram} ${r.kotaLms}`.toLowerCase();
+        const hay = `${r.noAkun} ${r.nama} ${r.namaIjazah} ${r.bachelorInstitution} ${r.bachelorProgram} ${r.kotaLms} ${r.studyField}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [evaluatedRecords, studyFilter, provFilter, cityFilter, statusFilter, autoFilter, query]);
+  }, [evaluatedRecords, memberFilter, studyFilter, provFilter, cityFilter, statusFilter, autoFilter, query]);
 
+  const activeEvaluated = useMemo(
+    () => evaluatedRecords.filter((r) => r.statusAktif !== 'Non-Aktif'),
+    [evaluatedRecords]
+  );
+
+  // Seluruh Rekap KPI dihitung khusus dari Peserta Aktif
   const stats = useMemo(() => {
-    const total = evaluatedRecords.length;
-    const completed = evaluatedRecords.filter((r) => Boolean(r.overallStatus)).length;
-    const issue = evaluatedRecords.filter((r) => r.overallStatus === 'Tidak Sesuai').length;
-    return { total, completed, pending: total - completed, issue };
-  }, [evaluatedRecords]);
+    const total = activeEvaluated.length;
+    const completed = activeEvaluated.filter((r) => Boolean(r.overallStatus)).length;
+    const issue = activeEvaluated.filter((r) => r.overallStatus === 'Tidak Sesuai').length;
+    const nonAktif = evaluatedRecords.length - total;
+    return { total, completed, pending: total - completed, issue, nonAktif };
+  }, [activeEvaluated, evaluatedRecords.length]);
+
+  const autoStats = useMemo(() => {
+    const linier = activeEvaluated.filter((r) => r.autoLinearity?.status === 'LINIER').length;
+    const perluVerif = activeEvaluated.filter((r) => r.autoLinearity?.status === 'PERLU VERIFIKASI').length;
+    const tidakLinierAll = evaluatedRecords.filter((r) => r.autoLinearity?.status === 'TIDAK LINIER').length;
+    const belumSahAktif = activeEvaluated.filter((r) => !r.overallStatus).length;
+    return { linier, perluVerif, tidakLinierAll, belumSahAktif };
+  }, [activeEvaluated, evaluatedRecords]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const safePage = Math.min(page, totalPages);
@@ -488,33 +506,98 @@ export default function VerifikasiLaporDiriAdminPage() {
       ) : (
         <>
 
-      {/* 4 KPI Cards */}
+      {/* 4 KPI Cards (Peserta Aktif) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
         <Card className="p-4">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center"><Users className="w-5 h-5" /></div>
-            <div><p className="text-xs text-slate-500 font-semibold">Total Lapor Diri</p><p className="text-xl font-extrabold text-slate-900">{stats.total}</p></div>
+            <div>
+              <p className="text-xs text-slate-500 font-semibold">Total Lapor Diri (Aktif)</p>
+              <p className="text-xl font-extrabold text-slate-900">{stats.total}</p>
+              {stats.nonAktif > 0 && <p className="text-[11px] text-rose-600">+{stats.nonAktif} Non-Aktif di arsip</p>}
+            </div>
           </div>
         </Card>
         <Card className="p-4">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center"><CheckCircle2 className="w-5 h-5" /></div>
-            <div><p className="text-xs text-slate-500 font-semibold">Selesai Diverifikasi</p><p className="text-xl font-extrabold text-emerald-700">{stats.completed}</p></div>
+            <div><p className="text-xs text-slate-500 font-semibold">Selesai Diverifikasi (Aktif)</p><p className="text-xl font-extrabold text-emerald-700">{stats.completed}</p></div>
           </div>
         </Card>
         <Card className="p-4">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center"><ClipboardCheck className="w-5 h-5" /></div>
-            <div><p className="text-xs text-slate-500 font-semibold">Belum Lengkap</p><p className="text-xl font-extrabold text-amber-700">{stats.pending}</p></div>
+            <div><p className="text-xs text-slate-500 font-semibold">Belum Disahkan (Aktif)</p><p className="text-xl font-extrabold text-amber-700">{stats.pending}</p></div>
           </div>
         </Card>
         <Card className="p-4">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center"><AlertTriangle className="w-5 h-5" /></div>
-            <div><p className="text-xs text-slate-500 font-semibold">Perlu Perhatian</p><p className="text-xl font-extrabold text-rose-700">{stats.issue}</p></div>
+            <div><p className="text-xs text-slate-500 font-semibold">Tidak Sesuai (Aktif)</p><p className="text-xl font-extrabold text-rose-700">{stats.issue}</p></div>
           </div>
         </Card>
       </div>
+
+      {/* Laporan Hasil Auto Linieritas (Deteksi Sistem) */}
+      <Card
+        title="Laporan Hasil Deteksi Otomatis (Auto Linieritas Sistem)"
+        subtitle="Klik salah satu kategori auto di bawah ini untuk memfilter data peserta (termasuk peserta Non-Aktif Tidak Linier untuk ditinjau/disahkan)."
+      >
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <button
+            type="button"
+            onClick={() => { setMemberFilter('Aktif'); setAutoFilter('LINIER'); setPage(1); }}
+            className={`text-left p-3.5 rounded-xl border transition ${
+              autoFilter === 'LINIER' ? 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-200' : 'border-slate-200 bg-slate-50 hover:bg-emerald-50/50'
+            }`}
+          >
+            <p className="text-[11px] font-bold uppercase text-emerald-700">Auto: LINIER (Aktif)</p>
+            <p className="text-2xl font-extrabold text-emerald-900 mt-0.5">{autoStats.linier}</p>
+            <p className="text-[11px] text-emerald-700">Siap ACC Massal / Disahkan</p>
+          </button>
+          <button
+            type="button"
+            onClick={() => { setMemberFilter('Aktif'); setAutoFilter('PERLU VERIFIKASI'); setPage(1); }}
+            className={`text-left p-3.5 rounded-xl border transition ${
+              autoFilter === 'PERLU VERIFIKASI' ? 'border-amber-500 bg-amber-50 ring-2 ring-amber-200' : 'border-slate-200 bg-slate-50 hover:bg-amber-50/50'
+            }`}
+          >
+            <p className="text-[11px] font-bold uppercase text-amber-700">Auto: PERLU VERIFIKASI</p>
+            <p className="text-2xl font-extrabold text-amber-900 mt-0.5">{autoStats.perluVerif}</p>
+            <p className="text-[11px] text-amber-700">Perlu cek ijazah / TMT manual</p>
+          </button>
+          <button
+            type="button"
+            onClick={() => { setMemberFilter('all'); setAutoFilter('TIDAK LINIER'); setPage(1); }}
+            className={`text-left p-3.5 rounded-xl border transition ${
+              autoFilter === 'TIDAK LINIER' ? 'border-rose-500 bg-rose-50 ring-2 ring-rose-200' : 'border-slate-200 bg-slate-50 hover:bg-rose-50/50'
+            }`}
+          >
+            <p className="text-[11px] font-bold uppercase text-rose-700">Auto: TIDAK LINIER (Semua)</p>
+            <p className="text-2xl font-extrabold text-rose-900 mt-0.5">{autoStats.tidakLinierAll}</p>
+            <p className="text-[11px] text-rose-700">Termasuk Non-Aktif sistem</p>
+          </button>
+          <button
+            type="button"
+            onClick={() => { setMemberFilter('Aktif'); setAutoFilter('all'); setStatusFilter('pending'); setPage(1); }}
+            className={`text-left p-3.5 rounded-xl border transition ${
+              autoFilter === 'all' && statusFilter === 'pending' ? 'border-blue-500 bg-blue-50 ring-2 ring-blue-200' : 'border-slate-200 bg-slate-50 hover:bg-blue-50/50'
+            }`}
+          >
+            <p className="text-[11px] font-bold uppercase text-blue-700">Reset Filter / Belum Sah</p>
+            <p className="text-2xl font-extrabold text-blue-900 mt-0.5">{autoStats.belumSahAktif}</p>
+            <p className="text-[11px] text-blue-700">Peserta Aktif menunggu sah</p>
+          </button>
+        </div>
+      </Card>
+
+      {loading && (
+        <LoadingBanner
+          compact={records.length > 0}
+          title="Sedang mengambil & mengevaluasi data Verifikasi Linieritas..."
+          subtitle="Menyelaraskan data Lapor Diri, status keaktifan, dan deteksi otomatis linieritas program studi."
+        />
+      )}
 
       {/* Filters */}
       <Card>
@@ -555,6 +638,18 @@ export default function VerifikasiLaporDiriAdminPage() {
               >
                 <option value="all">Semua Kota/Kabupaten</option>
                 {cityOptions.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="font-semibold text-slate-600">Status SSO:</span>
+              <select
+                value={memberFilter}
+                onChange={(e) => { setMemberFilter(e.target.value); setPage(1); }}
+                className="border border-slate-200 rounded-lg px-2 py-1 text-xs bg-white"
+              >
+                <option value="all">Semua (Aktif &amp; Non-Aktif)</option>
+                <option value="Aktif">Hanya Peserta Aktif</option>
+                <option value="Non-Aktif">Hanya Peserta Non-Aktif</option>
               </select>
             </div>
             <div className="flex items-center gap-2">
@@ -652,7 +747,10 @@ export default function VerifikasiLaporDiriAdminPage() {
                       />
                     </td>
                     <td className="px-3.5 py-3">
-                      <p className="font-bold text-slate-900">{r.namaIjazah}</p>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <p className="font-bold text-slate-900">{r.namaIjazah}</p>
+                        {r.statusAktif === 'Non-Aktif' && <Badge tone="danger">Non-Aktif</Badge>}
+                      </div>
                       <p className="text-slate-500 font-mono">{r.noAkun} · {r.studyField}</p>
                     </td>
                     <td className="px-3.5 py-3">

@@ -33,14 +33,21 @@ import StaffManagementPage from './pages/admin/StaffManagementPage';
 import SystemSettingsPage from './pages/admin/SystemSettingsPage';
 import BackupRestorePage from './pages/admin/BackupRestorePage';
 import AuditLogPage from './pages/admin/AuditLogPage';
+import ClosedServiceView from './components/shared/ClosedServiceView';
 import WaliKelasDashboardPage from './pages/wali-kelas/WaliKelasDashboardPage';
 import PembagianKelasDosenPage from './pages/wali-kelas/PembagianKelasDosenPage';
 import PenilaianRplPage from './pages/penilai/PenilaianRplPage';
 
 function PortalRouter() {
   const { initializing, isAuthenticated, role, user, isBypassMode } = useAuth();
-  const { selectedPeriodId } = useConfig();
+  const { selectedPeriodId, getModul } = useConfig();
   const [route, setRoute] = useState('/dashboard');
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, [route]);
 
   useEffect(() => {
     if (!isAuthenticated) return;
@@ -216,34 +223,71 @@ function PortalRouter() {
 
     if (role === 'wali_kelas') {
       const perms = Array.isArray(user?.permissions) ? user.permissions : [];
-      if (route === '/wali-kelas/penilaian-rpl' && perms.includes('penilaian_rpl')) {
-        return <PenilaianRplPage />;
+      const checkClosed = (key, fallbackHome = '/wali-kelas') => {
+        const m = getModul(key);
+        if (m?.statusLayanan === 'Tutup') {
+          return (
+            <ClosedServiceView
+              title={`Mohon Maaf, ${m.namaMenu} Sedang Ditutup`}
+              message={m.pesanTutup}
+              countdownTarget={m.countdownTarget}
+              onBack={() => setRoute(fallbackHome)}
+            />
+          );
+        }
+        return null;
+      };
+      if (route.startsWith('/embed/')) {
+        return <EmbeddedModuleView moduleKey={route.replace('/embed/', '')} onBack={() => setRoute('/wali-kelas')} />;
       }
-      if (route === '/wali-kelas/pra-ukin') return <AdminPraUkinPage />;
+      if (route === '/wali-kelas/penilaian-rpl' && perms.includes('penilaian_rpl')) {
+        return checkClosed('staff-penilai-rpl') || <PenilaianRplPage />;
+      }
+      if (route === '/wali-kelas/pra-ukin') {
+        return checkClosed('staff-verif-ukin') || <AdminPraUkinPage />;
+      }
       if (route === '/wali-kelas/linieritas' && perms.includes('verifikasi_lapor_diri')) {
-        return <VerifikasiLaporDiriAdminPage />;
+        return checkClosed('staff-verif-linieritas') || <VerifikasiLaporDiriAdminPage />;
       }
       if (route === '/admin/distribusi-serdik/isi' && perms.includes('isi_distribusi_serdik')) {
-        return <AdminDistribusiSerdikPage forcedTab="isi" />;
+        return checkClosed('staff-distribusi-serdik') || <AdminDistribusiSerdikPage forcedTab="isi" />;
       }
       if (route === '/admin/distribusi-serdik/monitoring' && perms.includes('isi_distribusi_serdik')) {
         return <AdminDistribusiSerdikPage forcedTab="monitoring" />;
       }
-      if (route === '/wali-kelas/grup') return <PembagianKelasDosenPage />;
+      if (route === '/wali-kelas/grup') return checkClosed('staff-walas-grup') || <PembagianKelasDosenPage />;
       if (route === '/admin/logs') return <AuditLogPage />;
       return <WaliKelasDashboardPage onNavigate={setRoute} />;
     }
 
     if (role === 'verifikator' || role === 'petugas') {
       const perms = Array.isArray(user?.permissions) ? user.permissions : [];
+      const fallbackStaff = role === 'petugas' ? '/petugas/distribusi/isi' : '/verifikator/monitoring';
+      const checkClosed = (key) => {
+        const m = getModul(key);
+        if (m?.statusLayanan === 'Tutup') {
+          return (
+            <ClosedServiceView
+              title={`Mohon Maaf, ${m.namaMenu} Sedang Ditutup`}
+              message={m.pesanTutup}
+              countdownTarget={m.countdownTarget}
+              onBack={() => setRoute(fallbackStaff)}
+            />
+          );
+        }
+        return null;
+      };
+      if (route.startsWith('/embed/')) {
+        return <EmbeddedModuleView moduleKey={route.replace('/embed/', '')} onBack={() => setRoute(fallbackStaff)} />;
+      }
       if (route === '/verifikator/rpl' && perms.includes('penilaian_rpl')) {
-        return <PenilaianRplPage />;
+        return checkClosed('staff-penilai-rpl') || <PenilaianRplPage />;
       }
       if (route === '/verifikator/pra-ukin' && perms.includes('verifikasi_pra_ukin')) {
-        return <AdminPraUkinPage />;
+        return checkClosed('staff-verif-ukin') || <AdminPraUkinPage />;
       }
       if (route === '/petugas/distribusi/isi' && perms.includes('isi_distribusi_serdik')) {
-        return <AdminDistribusiSerdikPage forcedTab="isi" />;
+        return checkClosed('staff-distribusi-serdik') || <AdminDistribusiSerdikPage forcedTab="isi" />;
       }
       if (route === '/petugas/distribusi/monitoring' && perms.includes('isi_distribusi_serdik')) {
         return <AdminDistribusiSerdikPage forcedTab="monitoring" />;
@@ -252,10 +296,10 @@ function PortalRouter() {
         return <WaliKelasDashboardPage onNavigate={setRoute} />;
       }
       if (route === '/admin/logs') return <AuditLogPage />;
-      if (perms.includes('isi_distribusi_serdik')) return <AdminDistribusiSerdikPage forcedTab="isi" />;
-      if (perms.includes('penilaian_rpl')) return <PenilaianRplPage />;
-      if (perms.includes('verifikasi_lapor_diri')) return <VerifikasiLaporDiriAdminPage />;
-      if (perms.includes('verifikasi_pra_ukin')) return <AdminPraUkinPage />;
+      if (perms.includes('isi_distribusi_serdik')) return checkClosed('staff-distribusi-serdik') || <AdminDistribusiSerdikPage forcedTab="isi" />;
+      if (perms.includes('penilaian_rpl')) return checkClosed('staff-penilai-rpl') || <PenilaianRplPage />;
+      if (perms.includes('verifikasi_lapor_diri')) return checkClosed('staff-verif-linieritas') || <VerifikasiLaporDiriAdminPage />;
+      if (perms.includes('verifikasi_pra_ukin')) return checkClosed('staff-verif-ukin') || <AdminPraUkinPage />;
       return <WaliKelasDashboardPage onNavigate={setRoute} />;
     }
 

@@ -18,6 +18,7 @@ import Button from '../../components/ui/Button';
 import Badge from '../../components/ui/Badge';
 import PaginationBar from '../../components/ui/PaginationBar';
 import PageTransition from '../../components/ui/PageTransition';
+import LoadingBanner from '../../components/ui/LoadingBanner';
 import { Input, Select } from '../../components/ui/Input';
 import MasterAndPlottingModal from '../../components/shared/MasterAndPlottingModal';
 import PembagianKelasDosenPage from '../wali-kelas/PembagianKelasDosenPage';
@@ -165,6 +166,14 @@ export default function PembagianKelasAdminPage({ viewMode = 'monitoring' }) {
         </div>
       </div>
 
+      {loading && tab !== 'live' && (
+        <LoadingBanner
+          compact={peserta.length > 0 || resume.length > 0}
+          title="Mengambil data Pembagian Kelas & Wali Kelas..."
+          subtitle="Menghitung rekap keikutsertaan grup kelas peserta aktif."
+        />
+      )}
+
       {tab === 'live' ? (
         <PembagianKelasDosenPage readOnly={true} />
       ) : tab === 'plotting' ? (
@@ -217,7 +226,7 @@ export default function PembagianKelasAdminPage({ viewMode = 'monitoring' }) {
                         <tr key={p.noAkun} className="hover:bg-slate-50">
                           <td className="px-4 py-3">
                             <p className="font-bold text-slate-900">{p.nama}</p>
-                            <p className="font-mono text-slate-500">{p.noAkun}</p>
+                            <p className="font-mono text-slate-500">{p.noAkun} · {p.mapel || '-'}</p>
                           </td>
                           <td className="px-4 py-3">
                             <p className="font-semibold text-slate-800">{prov}</p>

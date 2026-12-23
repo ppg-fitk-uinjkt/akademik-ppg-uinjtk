@@ -33,6 +33,7 @@ import Modal from '../../components/ui/Modal';
 import StatusBanner from '../../components/ui/StatusBanner';
 import PaginationBar from '../../components/ui/PaginationBar';
 import PageTransition from '../../components/ui/PageTransition';
+import LoadingBanner from '../../components/ui/LoadingBanner';
 import { FormField, Input, Select } from '../../components/ui/Input';
 import DrivePreviewModal, { prefetchPreviewUrl } from '../../components/shared/DrivePreviewModal';
 import MasterAndPlottingModal from '../../components/shared/MasterAndPlottingModal';
@@ -156,7 +157,7 @@ export default function AdminLaporDiriPage({ onNavigate, viewMode = 'monitoring'
   }, [semQuery, semMapelFilter, semAutoFilter, semFinalFilter]);
 
   const sementaraRows = useMemo(() => {
-    return peserta
+    return activePeserta
       .filter((p) => p.laporDiri?.filled)
       .map((p) => {
         const ld = p.laporDiri || {};
@@ -340,6 +341,14 @@ export default function AdminLaporDiriPage({ onNavigate, viewMode = 'monitoring'
           )}
         </div>
       </div>
+
+      {loading && (
+        <LoadingBanner
+          compact={peserta.length > 0}
+          title="Mengambil data Lapor Diri dari server..."
+          subtitle="Menyelaraskan status pengisian formulir, berkas unggahan, & deteksi linieritas peserta aktif."
+        />
+      )}
 
       {tab === 'pengaturan' ? (
         <form onSubmit={handleSaveLaporLinks} className="space-y-4 max-w-3xl">
@@ -697,7 +706,7 @@ export default function AdminLaporDiriPage({ onNavigate, viewMode = 'monitoring'
                   <tr key={p.noAkun} className="hover:bg-slate-50">
                     <td className="px-4 py-3">
                       <p className="font-bold text-slate-900">{p.nama}</p>
-                      <p className="font-mono text-slate-500">{p.noAkun} · {p.kelas}</p>
+                      <p className="font-mono text-slate-500">{p.noAkun} · {p.mapel || '-'} · {p.kelas}</p>
                     </td>
                     <td className="px-4 py-3">
                       <p className="font-semibold text-slate-800">{p.laporDiri?.satker_nama || p.instansi}</p>

@@ -9,6 +9,7 @@ import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
 import Modal from '../../components/ui/Modal';
 import PageTransition from '../../components/ui/PageTransition';
+import LoadingBanner from '../../components/ui/LoadingBanner';
 import PaginationBar from '../../components/ui/PaginationBar';
 import { FormField, Input } from '../../components/ui/Input';
 import DrivePreviewModal, { prefetchPreviewUrl } from '../../components/shared/DrivePreviewModal';
@@ -50,13 +51,18 @@ export default function AdminSerdikPage({ forcedTab }) {
     loadData();
   }, [loadData]);
 
+  const activeRows = useMemo(
+    () => rows.filter((r) => r.statusAktif !== 'Non-Aktif'),
+    [rows]
+  );
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return rows;
-    return rows.filter((r) =>
+    if (!q) return activeRows;
+    return activeRows.filter((r) =>
       `${r.noAkun} ${r.nim} ${r.nama} ${r.bidang} ${r.kelas}`.toLowerCase().includes(q)
     );
-  }, [rows, search]);
+  }, [activeRows, search]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const safePage = Math.min(page, totalPages);
@@ -70,10 +76,10 @@ export default function AdminSerdikPage({ forcedTab }) {
   }, [search]);
 
   const stats = useMemo(() => {
-    const withNim = rows.filter((r) => String(r.nim || '').trim() && r.nim !== '-').length;
-    const withLink = rows.filter((r) => String(r.linkSertifikat || '').trim()).length;
-    return { total: rows.length, withNim, withLink };
-  }, [rows]);
+    const withNim = activeRows.filter((r) => String(r.nim || '').trim() && r.nim !== '-').length;
+    const withLink = activeRows.filter((r) => String(r.linkSertifikat || '').trim()).length;
+    return { total: activeRows.length, withNim, withLink };
+  }, [activeRows]);
 
   const handleSave = async () => {
     setSaving(true);
@@ -130,8 +136,8 @@ export default function AdminSerdikPage({ forcedTab }) {
                 size="sm"
                 icon={FileSpreadsheet}
                 onClick={async () => {
-                  const total = await downloadSerdikExportXlsx(rows);
-                  showToast('success', `Export Data Serdik (.xlsx) diunduh (${total} peserta, kunci Nomor Akun).`);
+                  const total = await downloadSerdikExportXlsx(activeRows);
+                  showToast('success', `Export Data Serdik (.xlsx) diunduh (${total} peserta aktif, kunci Nomor Akun).`);
                 }}
               >
                 Export Lengkap (.xlsx)
@@ -147,10 +153,17 @@ export default function AdminSerdikPage({ forcedTab }) {
         </AdminLiveParticipantFrame>
       ) : (
         <>
+          {loading && (
+            <LoadingBanner
+              compact={rows.length > 0}
+              title="Mengambil data Sertifikat Pendidik dari server..."
+              subtitle="Memuat NIM & tautan Sertifikat Pendidik peserta aktif."
+            />
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <Card bodyClassName="p-4 flex items-center justify-between">
               <div>
-                <p className="text-xs text-slate-500 font-semibold">Total Peserta Terdata</p>
+                <p className="text-xs text-slate-500 font-semibold">Total Peserta Aktif</p>
                 <p className="text-2xl font-extrabold text-slate-900">{stats.total}</p>
               </div>
               <Award className="w-7 h-7 ppg-text-primary" />

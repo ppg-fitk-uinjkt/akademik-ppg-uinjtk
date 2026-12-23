@@ -9,6 +9,7 @@ import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
 import PaginationBar from '../../components/ui/PaginationBar';
 import PageTransition from '../../components/ui/PageTransition';
+import LoadingBanner from '../../components/ui/LoadingBanner';
 import { Input, Select } from '../../components/ui/Input';
 import DrivePreviewModal from '../../components/shared/DrivePreviewModal';
 import VerifyPraUkinModal from '../../components/shared/VerifyPraUkinModal';
@@ -42,22 +43,27 @@ export default function AdminPraUkinPage({ viewMode = 'live' }) {
     [staff]
   );
 
-  const kelasOptions = useMemo(
-    () => [...new Set(peserta.map((p) => p.kelas).filter(Boolean))].sort(),
+  const activePeserta = useMemo(
+    () => peserta.filter((p) => p.statusAktif !== 'Non-Aktif'),
     [peserta]
   );
 
+  const kelasOptions = useMemo(
+    () => [...new Set(activePeserta.map((p) => p.kelas).filter(Boolean))].sort(),
+    [activePeserta]
+  );
+
   const stats = useMemo(() => {
-    const total = peserta.length;
-    const videoOk = peserta.filter((p) => p.praUkin?.verifVideo === 'Sesuai').length;
-    const perangkatOk = peserta.filter((p) => p.praUkin?.verifPerangkat === 'Sesuai').length;
-    const allOk = peserta.filter((p) => p.praUkin?.verifVideo === 'Sesuai' && p.praUkin?.verifPerangkat === 'Sesuai').length;
+    const total = activePeserta.length;
+    const videoOk = activePeserta.filter((p) => p.praUkin?.verifVideo === 'Sesuai').length;
+    const perangkatOk = activePeserta.filter((p) => p.praUkin?.verifPerangkat === 'Sesuai').length;
+    const allOk = activePeserta.filter((p) => p.praUkin?.verifVideo === 'Sesuai' && p.praUkin?.verifPerangkat === 'Sesuai').length;
     return { total, videoOk, perangkatOk, pending: total - allOk };
-  }, [peserta]);
+  }, [activePeserta]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return peserta.filter((p) => {
+    return activePeserta.filter((p) => {
       if (kelasFilter !== 'ALL' && p.kelas !== kelasFilter) return false;
       if (q) {
         const hay = `${p.noAkun} ${p.nama} ${p.kelas} ${p.mapel}`.toLowerCase();
@@ -65,7 +71,7 @@ export default function AdminPraUkinPage({ viewMode = 'live' }) {
       }
       return true;
     });
-  }, [peserta, kelasFilter, query]);
+  }, [activePeserta, kelasFilter, query]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const safePage = Math.min(page, totalPages);
@@ -80,7 +86,7 @@ export default function AdminPraUkinPage({ viewMode = 'live' }) {
 
   const classSummary = useMemo(() => {
     const map = {};
-    peserta.forEach((p) => {
+    activePeserta.forEach((p) => {
       const k = p.kelas || 'Belum Diplot';
       if (!map[k]) map[k] = { kelas: k, total: 0, uploaded: 0, videoOk: 0, perangkatOk: 0 };
       map[k].total++;
@@ -89,7 +95,7 @@ export default function AdminPraUkinPage({ viewMode = 'live' }) {
       if (p.praUkin?.verifPerangkat === 'Sesuai') map[k].perangkatOk++;
     });
     return Object.values(map).sort((a, b) => a.kelas.localeCompare(b.kelas));
-  }, [peserta]);
+  }, [activePeserta]);
 
   const handlePlotAssessor = async (noAkun, staffId) => {
     try {
@@ -114,7 +120,7 @@ export default function AdminPraUkinPage({ viewMode = 'live' }) {
                 ? 'Monitoring Progres Pra UKIN'
                 : tab === 'plotting'
                 ? 'Data & Plotting Verifikator Pra UKIN'
-                : 'Live Verifikasi UKIN (Hanya-Baca)'
+                : 'Live Verifikasi Pra UKIN (Hanya-Baca)'
               : 'Verifikasi Dokumen Pra UKIN'}
           </h2>
           <p className="text-xs sm:text-sm text-slate-500">
@@ -136,7 +142,7 @@ export default function AdminPraUkinPage({ viewMode = 'live' }) {
               {[
                 { id: 'monitoring', label: 'Monitoring' },
                 { id: 'plotting', label: 'Data & Plotting' },
-                { id: 'live', label: 'Live Verif UKIN' },
+                { id: 'live', label: 'Live Verifikasi Pra UKIN' },
               ].map((item) => (
                 <button
                   key={item.id}
@@ -153,6 +159,14 @@ export default function AdminPraUkinPage({ viewMode = 'live' }) {
           </div>
         )}
       </div>
+
+      {loading && (
+        <LoadingBanner
+          compact={peserta.length > 0}
+          title="Mengambil data Pra UKIN dari server..."
+          subtitle="Menyelaraskan status verifikasi Video, Perangkat Pembelajaran, & plotting Verifikator."
+        />
+      )}
 
       {role === 'admin' && tab === 'monitoring' ? (
         <div className="space-y-5">
@@ -292,7 +306,7 @@ export default function AdminPraUkinPage({ viewMode = 'live' }) {
                   <tr key={p.noAkun} className="hover:bg-slate-50">
                     <td className="px-4 py-3">
                       <p className="font-bold text-slate-900">{p.nama}</p>
-                      <p className="font-mono text-slate-500">{p.noAkun} · {p.kelas}</p>
+                      <p className="font-mono text-slate-500">{p.noAkun} · {p.mapel || '-'} · {p.kelas}</p>
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex flex-wrap gap-1.5">

@@ -20,6 +20,7 @@ import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
 import Modal from '../../components/ui/Modal';
 import PageTransition from '../../components/ui/PageTransition';
+import LoadingBanner from '../../components/ui/LoadingBanner';
 import PaginationBar from '../../components/ui/PaginationBar';
 import { FormField, Input, Select } from '../../components/ui/Input';
 import MasterAndPlottingModal from '../../components/shared/MasterAndPlottingModal';
@@ -180,6 +181,14 @@ export default function KelasInduksiAdminPage({ forcedTab }) {
         </div>
       </div>
 
+      {loading && tab !== 'live' && (
+        <LoadingBanner
+          compact={rows.length > 0 || resume.length > 0}
+          title="Mengambil data Kelas Induksi..."
+          subtitle="Memuat plotting dosen pengampu, link grup, dan status masuk grup peserta aktif."
+        />
+      )}
+
       {tab === 'live' ? (
         <AdminLiveParticipantFrame title="Live Kelas Induksi Peserta">
           <KelasInduksiPage onBack={() => setTab('monitoring')} />
@@ -228,7 +237,7 @@ export default function KelasInduksiAdminPage({ forcedTab }) {
                       <tr key={p.noAkun} className="hover:bg-slate-50">
                         <td className="px-4 py-3">
                           <p className="font-bold text-slate-900">{p.nama}</p>
-                          <p className="font-mono text-slate-500">{p.noAkun}</p>
+                          <p className="font-mono text-slate-500">{p.noAkun} · {p.mapel || '-'}</p>
                         </td>
                         <td className="px-4 py-3">
                           <p className="font-semibold text-slate-800">{p.provinsiTugas || '-'}</p>

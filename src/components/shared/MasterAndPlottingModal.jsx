@@ -17,6 +17,8 @@ import {
   downloadLinieritasPlottingTemplateXlsx,
   downloadMasterExportXlsx,
   downloadMasterTemplateCsv,
+  downloadNimExportXlsx,
+  downloadNimTemplateXlsx,
   downloadPraUkinExportXlsx,
   downloadPraUkinTemplateCsv,
   downloadRplExportXlsx,
@@ -30,6 +32,7 @@ import {
   mapRowsToLaporDiriImport,
   mapRowsToLinieritasPlotting,
   mapRowsToMasterPeserta,
+  mapRowsToNimImport,
   mapRowsToPlottingWalas,
   mapRowsToPraUkinImport,
   mapRowsToRplImport,
@@ -47,6 +50,7 @@ import DrivePreviewModal, { prefetchPreviewUrl } from './DrivePreviewModal';
 
 const MODES = [
   { id: 'master', label: '1. DB Peserta' },
+  { id: 'nim_io', label: '1b. Upload NIM' },
   { id: 'lapor_diri_io', label: '2. Lapor Diri' },
   { id: 'plotting', label: '3. Kelas' },
   { id: 'induksi_io', label: '4. Induksi' },
@@ -165,6 +169,7 @@ export default function MasterAndPlottingModal({
         };
       });
     if (mode === 'master') return enrich(mapRowsToMasterPeserta(sourceRows));
+    if (mode === 'nim_io') return enrich(mapRowsToNimImport(sourceRows, peserta));
     if (mode === 'lapor_diri_io') return enrich(mapRowsToLaporDiriImport(sourceRows));
     if (mode === 'induksi_io') return enrich(mapRowsToInduksiImport(sourceRows));
     if (mode === 'linieritas_io') return enrich(mapRowsToLinieritasPlotting(sourceRows, staff));
@@ -299,6 +304,8 @@ export default function MasterAndPlottingModal({
       const action =
         mode === 'master'
           ? 'admin.importPesertaBatch'
+          : mode === 'nim_io'
+          ? 'admin.importNimBatch'
           : mode === 'lapor_diri_io'
           ? 'admin.importLaporDiriBatch'
           : mode === 'induksi_io'
@@ -429,6 +436,10 @@ export default function MasterAndPlottingModal({
           <StatusBanner tone="info" title="Template Master Database Peserta (.XLSX)">
             Digunakan saat database peserta awal diunggah. Mengacu pada <strong>Nomor Akun</strong> dan struktur Excel master tanpa kolom NIM.
           </StatusBanner>
+        ) : mode === 'nim_io' ? (
+          <StatusBanner tone="info" title="Template & Upload NIM Peserta (.XLSX)">
+            Digunakan untuk mengisi atau memperbarui <strong>NIM</strong> peserta yang masih kosong dengan acuan unik <strong>Nomor Akun</strong> (2 kolom: <code>Nomor Akun</code> &amp; <code>NIM</code>).
+          </StatusBanner>
         ) : mode === 'lapor_diri_io' ? (
           <StatusBanner tone="info" title="Template Import Lapor Diri 66 Kolom A–BN (.XLSX)">
             Header persis file Lapor Diri (<code>Time Stamp</code> s.d. <code>Status Lapor Diri</code>, termasuk 2 kolom <code>File Ijazah S1</code> di AZ &amp; BF). Tautan berkas bisa diuji langsung di pop-up sebelum impor.
@@ -497,6 +508,31 @@ export default function MasterAndPlottingModal({
                   }}
                 >
                   Ekspor Data Lengkap (.xlsx)
+                </Button>
+              </>
+            ) : mode === 'nim_io' ? (
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  icon={Download}
+                  onClick={async () => {
+                    await downloadNimTemplateXlsx();
+                    showToast('success', 'Template Upload NIM (1 Baris Contoh) diunduh.');
+                  }}
+                >
+                  Unduh Template Import (1 Contoh)
+                </Button>
+                <Button
+                  variant="emerald"
+                  size="sm"
+                  icon={Download}
+                  onClick={async () => {
+                    const total = await downloadNimExportXlsx(peserta);
+                    showToast('success', `Ekspor Data NIM Lengkap (.xlsx) selesai (${total} peserta).`);
+                  }}
+                >
+                  Ekspor Data NIM (.xlsx)
                 </Button>
               </>
             ) : mode === 'lapor_diri_io' ? (
@@ -907,9 +943,15 @@ export default function MasterAndPlottingModal({
                     <th className="px-3 py-2">Nama Lengkap</th>
                     {mode === 'master' && (
                       <>
-                        <th className="px-3 py-2">Mapel</th>
+                        <th className="px-3 py-2">Bidang Studi</th>
                         <th className="px-3 py-2">Tempat Tugas</th>
                         <th className="px-3 py-2">Status</th>
+                      </>
+                    )}
+                    {mode === 'nim_io' && (
+                      <>
+                        <th className="px-3 py-2">Bidang Studi</th>
+                        <th className="px-3 py-2">NIM Baru</th>
                       </>
                     )}
                     {mode === 'lapor_diri_io' && (
@@ -994,6 +1036,12 @@ export default function MasterAndPlottingModal({
                               )}
                             </div>
                           </td>
+                        </>
+                      )}
+                        {mode === 'nim_io' && (
+                        <>
+                          <td className="px-3 py-1.5 text-slate-600">{row.mapel || '-'}</td>
+                          <td className="px-3 py-1.5 font-mono font-bold ppg-text-primary">{row.nim}</td>
                         </>
                       )}
                       {mode === 'lapor_diri_io' && (

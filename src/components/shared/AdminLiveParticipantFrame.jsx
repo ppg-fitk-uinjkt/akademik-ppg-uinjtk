@@ -110,7 +110,7 @@ export default function AdminLiveParticipantFrame({
           {previewPeserta && (
             <div className="flex flex-wrap items-center gap-2 shrink-0">
               <Badge tone={previewPeserta.statusAktif === 'Non-Aktif' ? 'danger' : 'success'}>
-                {previewPeserta.nama} ({previewPeserta.noAkun})
+                {previewPeserta.nama} ({previewPeserta.noAkun}) · {previewPeserta.mapel || '-'}
               </Badge>
               <Button
                 variant="outline"

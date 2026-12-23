@@ -459,6 +459,15 @@ export default function LaporDiriForm({
         <p className="text-xs sm:text-sm font-semibold text-slate-500 mt-1">
           LPTK UIN SYARIF HIDAYATULLAH JAKARTA
         </p>
+        {peserta && (
+          <div className="mt-3 inline-flex flex-wrap items-center justify-center gap-2 px-3.5 py-1.5 rounded-xl bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-700">
+            <span className="font-mono font-bold text-slate-900">{peserta.noAkun}</span>
+            <span>·</span>
+            <span className="font-bold text-slate-900">{peserta.nama}</span>
+            <span>·</span>
+            <span className="font-bold ppg-text-primary">{peserta.mapel || '-'}</span>
+          </div>
+        )}
       </div>
 
       {existingData && (

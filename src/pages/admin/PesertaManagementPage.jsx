@@ -20,7 +20,13 @@ export default function PesertaManagementPage({ onNavigate }) {
   const { enterBypassPreview } = useAuth();
   const { showToast } = useToast();
 
-  const { peserta, staff, forceRefresh: refreshMonitoring } = useMonitoringData();
+  const {
+    peserta,
+    staff,
+    loading: loadingMonitoring,
+    refreshing: refreshingMonitoring,
+    forceRefresh: refreshMonitoring,
+  } = useMonitoringData();
   const [verifikasiRecords, setVerifikasiRecords] = useState([]);
   const [formModal, setFormModal] = useState({ open: false, isEdit: false, data: {} });
   const [statusTarget, setStatusTarget] = useState(null);
@@ -57,6 +63,23 @@ export default function PesertaManagementPage({ onNavigate }) {
   const openEdit = (row) => {
     setFormModal({ open: true, isEdit: true, data: { ...row } });
   };
+
+  const ActionIconButton = ({ icon: Icon, label, onClick, className = 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100' }) => (
+    <div className="relative group inline-flex">
+      <button
+        type="button"
+        onClick={onClick}
+        aria-label={label}
+        title={label}
+        className={`w-8 h-8 rounded-xl border inline-flex items-center justify-center transition shadow-sm cursor-pointer ${className}`}
+      >
+        <Icon className="w-4 h-4" />
+      </button>
+      <span className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 px-2 py-1 rounded-lg bg-slate-900 text-white text-[10px] font-bold whitespace-nowrap shadow-md z-30">
+        {label}
+      </span>
+    </div>
+  );
 
   const handleSavePeserta = async () => {
     setSaving(true);
@@ -103,11 +126,21 @@ export default function PesertaManagementPage({ onNavigate }) {
       render: (r) => <span className="font-mono font-bold text-slate-900">{r.noAkun}</span>,
     },
     {
+      key: 'nim',
+      label: 'NIM',
+      render: (r) => (
+        <span className="font-mono text-xs font-semibold text-slate-700">
+          {r.nim && r.nim !== '-' ? r.nim : <span className="text-slate-400 italic">Kosong</span>}
+        </span>
+      ),
+    },
+    {
       key: 'nama',
-      label: 'Nama & Instansi',
+      label: 'Nama, Bidang Studi & Instansi',
       render: (r) => (
         <div>
           <p className="font-bold text-slate-900">{r.nama}</p>
+          <p className="text-[11px] font-semibold ppg-text-primary">{r.mapel || '-'}</p>
           <p className="text-xs text-slate-500">{r.instansi}</p>
         </div>
       ),
@@ -135,26 +168,33 @@ export default function PesertaManagementPage({ onNavigate }) {
       label: 'Aksi',
       render: (r) => (
         <div className="flex items-center gap-1.5 flex-wrap">
-          <Button
-            variant="primary"
-            size="sm"
+          <ActionIconButton
             icon={Eye}
+            label="Bypass Preview"
+            className="border-blue-600 ppg-btn-theme border-transparent"
             onClick={async () => {
               const res = await enterBypassPreview(r.noAkun);
               if (res?.ok) onNavigate('/dashboard');
             }}
-          >
-            Bypass
-          </Button>
-          <Button variant="outline" size="sm" icon={Power} onClick={() => setStatusTarget(r)}>
-            Aktif/Non-Aktif
-          </Button>
-          <Button variant="outline" size="sm" icon={Edit2} onClick={() => openEdit(r)}>
-            Edit
-          </Button>
-          <Button variant="outline" size="sm" icon={RotateCcw} onClick={() => setResetTarget(r)}>
-            Reset Revisi
-          </Button>
+          />
+          <ActionIconButton
+            icon={Power}
+            label="Ubah Status Aktif / Non-Aktif"
+            className="border-slate-200 bg-white text-amber-700 hover:bg-amber-50"
+            onClick={() => setStatusTarget(r)}
+          />
+          <ActionIconButton
+            icon={Edit2}
+            label="Edit Data Peserta"
+            className="border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+            onClick={() => openEdit(r)}
+          />
+          <ActionIconButton
+            icon={RotateCcw}
+            label="Reset Kuota Revisi"
+            className="border-slate-200 bg-white text-rose-700 hover:bg-rose-50"
+            onClick={() => setResetTarget(r)}
+          />
         </div>
       ),
     },
@@ -166,7 +206,7 @@ export default function PesertaManagementPage({ onNavigate }) {
         <div>
           <h2 className="text-xl font-extrabold text-slate-900">Manajemen Peserta &amp; Status SSO</h2>
           <p className="text-xs sm:text-sm text-slate-500">
-            Kelola master data peserta, plotting kelas, serta aktivasi/non-aktivasi dengan catatan &amp; bukti upload.
+            Kelola master data peserta, upload NIM, plotting kelas, serta aktivasi/non-aktivasi dengan catatan &amp; bukti.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -179,6 +219,13 @@ export default function PesertaManagementPage({ onNavigate }) {
             }}
           >
             Ekspor Rekap (.xlsx)
+          </Button>
+          <Button
+            variant="primary"
+            icon={FileSpreadsheet}
+            onClick={() => setTemplateModal({ open: true, mode: 'nim_io' })}
+          >
+            Template &amp; Upload NIM
           </Button>
           <Button
             variant="danger"
@@ -203,8 +250,10 @@ export default function PesertaManagementPage({ onNavigate }) {
       <DataTable
         columns={columns}
         data={peserta}
-        searchKeys={['noAkun', 'nama', 'kelas', 'instansi']}
-        searchPlaceholder="Cari nomor akun, nama, kelas..."
+        loading={loadingMonitoring || refreshingMonitoring}
+        loadingText="Sedang mengambil & menyinkronkan data peserta dari server..."
+        searchKeys={['noAkun', 'nim', 'nama', 'mapel', 'kelas', 'instansi']}
+        searchPlaceholder="Cari nomor akun, NIM, nama, bidang studi, kelas..."
       />
 
       {/* Modal Tambah / Edit Peserta */}
@@ -231,8 +280,15 @@ export default function PesertaManagementPage({ onNavigate }) {
               onChange={(e) => setFormModal((p) => ({ ...p, data: { ...p.data, noAkun: e.target.value } }))}
             />
           </FormField>
+          <FormField label="NIM PPG (opsional)">
+            <Input
+              value={formModal.data.nim || ''}
+              placeholder="Kosongkan jika belum ada"
+              onChange={(e) => setFormModal((p) => ({ ...p, data: { ...p.data, nim: e.target.value } }))}
+            />
+          </FormField>
           {!formModal.isEdit && (
-            <FormField label="NIK (Password SSO)" required>
+            <FormField label="NIK (Password SSO)" required className="sm:col-span-2">
               <Input
                 value={formModal.data.nik || ''}
                 onChange={(e) => setFormModal((p) => ({ ...p, data: { ...p.data, nik: e.target.value } }))}
@@ -251,8 +307,12 @@ export default function PesertaManagementPage({ onNavigate }) {
               onChange={(e) => setFormModal((p) => ({ ...p, data: { ...p.data, kelas: e.target.value } }))}
             />
           </FormField>
-          <FormField label="Mata Pelajaran">
+          <FormField
+            label="Bidang Studi (Permanen)"
+            hint={formModal.isEdit ? 'Bidang studi bersifat permanen dan tidak dapat diubah setelah disimpan.' : 'Pilih atau ketik sesuai SK/akun peserta; bersifat permanen.'}
+          >
             <Input
+              disabled={formModal.isEdit}
               value={formModal.data.mapel || ''}
               onChange={(e) => setFormModal((p) => ({ ...p, data: { ...p.data, mapel: e.target.value } }))}
             />

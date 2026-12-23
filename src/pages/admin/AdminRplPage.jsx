@@ -26,6 +26,7 @@ import Modal from '../../components/ui/Modal';
 import StatusBanner from '../../components/ui/StatusBanner';
 import PaginationBar from '../../components/ui/PaginationBar';
 import PageTransition from '../../components/ui/PageTransition';
+import LoadingBanner from '../../components/ui/LoadingBanner';
 import { FormField, Input, Select, Textarea } from '../../components/ui/Input';
 import DrivePreviewModal from '../../components/shared/DrivePreviewModal';
 import MasterAndPlottingModal from '../../components/shared/MasterAndPlottingModal';
@@ -101,26 +102,31 @@ export default function AdminRplPage({ viewMode = 'monitoring' }) {
     [staff]
   );
 
+  const activePeserta = useMemo(
+    () => peserta.filter((p) => p.statusAktif !== 'Non-Aktif'),
+    [peserta]
+  );
+
   const stats = useMemo(() => {
-    const total = peserta.length;
-    const filled = peserta.filter((p) => p.rpl?.filled).length;
-    const assessed = peserta.filter((p) => String(p.rpl?.verifStatus || '').includes('Sudah Dinilai')).length;
+    const total = activePeserta.length;
+    const filled = activePeserta.filter((p) => p.rpl?.filled).length;
+    const assessed = activePeserta.filter((p) => String(p.rpl?.verifStatus || '').includes('Sudah Dinilai')).length;
     return { total, filled, empty: total - filled, assessed };
-  }, [peserta]);
+  }, [activePeserta]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return peserta.filter((p) => {
+    return activePeserta.filter((p) => {
       if (statusFilter === 'filled' && !p.rpl?.filled) return false;
       if (statusFilter === 'empty' && p.rpl?.filled) return false;
       if (statusFilter === 'assessed' && !String(p.rpl?.verifStatus || '').includes('Sudah Dinilai')) return false;
       if (q) {
-        const hay = `${p.noAkun} ${p.nama} ${p.kelas} ${p.instansi}`.toLowerCase();
+        const hay = `${p.noAkun} ${p.nama} ${p.kelas} ${p.mapel} ${p.instansi}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [peserta, query, statusFilter]);
+  }, [activePeserta, query, statusFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const safePage = Math.min(page, totalPages);
@@ -146,7 +152,7 @@ export default function AdminRplPage({ viewMode = 'monitoring' }) {
 
   const classSummary = useMemo(() => {
     const map = {};
-    peserta.forEach((p) => {
+    activePeserta.forEach((p) => {
       const k = p.kelas || 'Belum Diplot';
       if (!map[k]) map[k] = { kelas: k, total: 0, filled: 0, assessed: 0 };
       map[k].total++;
@@ -154,7 +160,7 @@ export default function AdminRplPage({ viewMode = 'monitoring' }) {
       if (String(p.rpl?.verifStatus || '').includes('Sudah Dinilai')) map[k].assessed++;
     });
     return Object.values(map).sort((a, b) => a.kelas.localeCompare(b.kelas));
-  }, [peserta]);
+  }, [activePeserta]);
 
   const handleReset = async () => {
     setSaving(true);
@@ -318,13 +324,21 @@ export default function AdminRplPage({ viewMode = 'monitoring' }) {
         </div>
       </div>
 
+      {loading && (
+        <LoadingBanner
+          compact={peserta.length > 0}
+          title="Mengambil data RPL dari server..."
+          subtitle="Menghitung rekap peserta aktif, progres 5 tautan Drive RPL, & hasil penilaian."
+        />
+      )}
+
       {tab === 'monitoring' ? (
         <div className="space-y-5">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
             <Card className="p-4">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center"><Users className="w-5 h-5" /></div>
-                <div><p className="text-xs font-semibold text-slate-500">Total Peserta</p><p className="text-xl font-extrabold text-slate-900">{stats.total}</p></div>
+                <div><p className="text-xs font-semibold text-slate-500">Total Peserta Aktif</p><p className="text-xl font-extrabold text-slate-900">{stats.total}</p></div>
               </div>
             </Card>
             <Card className="p-4">
@@ -455,7 +469,7 @@ export default function AdminRplPage({ viewMode = 'monitoring' }) {
                       <tr key={p.noAkun} className="hover:bg-slate-50">
                         <td className="px-4 py-3">
                           <p className="font-bold text-slate-900">{p.nama}</p>
-                          <p className="font-mono text-slate-500">{p.noAkun} · {p.kelas}</p>
+                          <p className="font-mono text-slate-500">{p.noAkun} · {p.mapel || '-'} · {p.kelas}</p>
                         </td>
                         <td className="px-4 py-3">
                           {p.rpl?.filled ? (
