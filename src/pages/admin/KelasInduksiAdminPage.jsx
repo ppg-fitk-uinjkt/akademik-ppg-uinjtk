@@ -49,10 +49,10 @@ export default function KelasInduksiAdminPage({ forcedTab }) {
     if (forcedTab) setTab(forcedTab);
   }, [forcedTab]);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  const loadData = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
-      const res = await callApi('induksi.getResume');
+      const res = await callApi('induksi.getResume', {}, { silent });
       if (res?.ok && res.data) {
         setResume(res.data.resume || []);
         setRows(res.data.rows || []);
@@ -63,7 +63,7 @@ export default function KelasInduksiAdminPage({ forcedTab }) {
   }, []);
 
   useEffect(() => {
-    loadData();
+    loadData(rows.length > 0);
   }, [loadData]);
 
   const filteredResume = useMemo(() => {
@@ -181,10 +181,9 @@ export default function KelasInduksiAdminPage({ forcedTab }) {
         </div>
       </div>
 
-      {loading && tab !== 'live' && (
+      {loading && tab !== 'live' && rows.length === 0 && resume.length === 0 && (
         <LoadingBanner
-          compact={rows.length > 0 || resume.length > 0}
-          title="Mengambil data Kelas Induksi..."
+          title="Mengambil data Kelas Induksi awal..."
           subtitle="Memuat plotting dosen pengampu, link grup, dan status masuk grup peserta aktif."
         />
       )}

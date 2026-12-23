@@ -92,10 +92,10 @@ export default function AdminDistribusiSerdikPage({ forcedTab }) {
     if (forcedTab) setTab(forcedTab);
   }, [forcedTab]);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  const loadData = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
-      const res = await callApi('distribusi.listAdmin');
+      const res = await callApi('distribusi.listAdmin', {}, { silent });
       if (res?.ok && res.data) {
         setRows(res.data.rows || []);
         if (res.data.config) setConfig(res.data.config);
@@ -106,7 +106,7 @@ export default function AdminDistribusiSerdikPage({ forcedTab }) {
   }, []);
 
   useEffect(() => {
-    loadData();
+    loadData(rows.length > 0);
   }, [loadData]);
 
   const handleSaveConfig = async () => {
@@ -266,10 +266,9 @@ export default function AdminDistribusiSerdikPage({ forcedTab }) {
         </div>
       </div>
 
-      {loading && tab !== 'konfirmasi' && (
+      {loading && tab !== 'konfirmasi' && rows.length === 0 && (
         <LoadingBanner
-          compact={rows.length > 0}
-          title="Mengambil data Distribusi Sertifikat Pendidik..."
+          title="Mengambil data Distribusi Sertifikat Pendidik awal..."
           subtitle="Memuat status pengambilan/pengiriman, nomor resi, dan konfirmasi penerimaan."
         />
       )}

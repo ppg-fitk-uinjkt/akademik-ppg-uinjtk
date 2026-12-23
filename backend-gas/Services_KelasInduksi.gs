@@ -133,8 +133,7 @@ function handleGetInduksiResume_(session) {
   }
 
   const ss = getMasterSpreadsheet_();
-  const monRes = handleGetMonitoring_(session, {});
-  const pesertaList = monRes && monRes.ok && monRes.data ? (monRes.data.peserta || []) : [];
+  const pesertaList = getPesertaSummaryList_(ss, session, true);
   const induksiMap = getKelasInduksiMap_(ss);
 
   const grouped = {};

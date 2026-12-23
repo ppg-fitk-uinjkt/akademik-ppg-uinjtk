@@ -110,7 +110,8 @@ export default function AnalisisMahasiswaPage() {
   const [filters, setFilters] = useState({ mapel: '', dana: '', prov: '', kab: '', laporStatus: '', statusAktif: '' });
   const [sortState, setSortState] = useState({ prov: 'count', kab: 'count' });
   const [exploreCol, setExploreCol] = useState('');
-  const { peserta, refreshing: loadingPortal, forceRefresh: forceRefreshMonitoring } = useMonitoringData();
+  const { peserta, loading: loadingInitial, refreshing: refreshingPortal, forceRefresh: forceRefreshMonitoring } = useMonitoringData();
+  const loadingPortal = loadingInitial || refreshingPortal;
   const [verRecords, setVerRecords] = useState([]);
   const [viewMode, setViewMode] = useState('both'); // 'both' | 'massal' | 'individu'
   const [individuSearch, setIndividuSearch] = useState('');
@@ -182,7 +183,7 @@ export default function AnalisisMahasiswaPage() {
 
   const loadVerRecords = useCallback(async () => {
     try {
-      const verRes = await callApi('verifikasi.list');
+      const verRes = await callApi('verifikasi.list', {}, { silent: true });
       setVerRecords(verRes?.ok ? (verRes.data?.records || []) : []);
     } catch {
       // ignore
@@ -491,10 +492,9 @@ export default function AnalisisMahasiswaPage() {
       </div>
 
       {/* Mode Switcher: Massal + Individu */}
-      {loadingPortal && (
+      {loadingInitial && allRows.length === 0 && (
         <LoadingBanner
-          compact={allRows.length > 0}
-          title="Memproses analisis data mahasiswa aktif..."
+          title="Memproses analisis data awal mahasiswa aktif..."
           subtitle="Menghimpun distribusi bidang studi, sumber dana, wilayah tugas, & status linieritas."
         />
       )}

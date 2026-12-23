@@ -96,12 +96,13 @@ export default function MonitoringProgresLaporDiriPage() {
   const [bnFilter, setBnFilter] = useState('__ALL__');
   const [bnSearch, setBnSearch] = useState('');
   const [bnSelectedId, setBnSelectedId] = useState(null);
-  const { peserta, refreshing: loadingPortal, forceRefresh: forceRefreshMonitoring } = useMonitoringData();
+  const { peserta, loading: loadingInitial, refreshing: refreshingPortal, forceRefresh: forceRefreshMonitoring } = useMonitoringData();
+  const loadingPortal = loadingInitial || refreshingPortal;
   const [verRecords, setVerRecords] = useState([]);
 
   const loadVerRecords = useCallback(async () => {
     try {
-      const verRes = await callApi('verifikasi.list');
+      const verRes = await callApi('verifikasi.list', {}, { silent: true });
       setVerRecords(verRes?.ok ? (verRes.data?.records || []) : []);
     } catch {
       // ignore background error
@@ -441,10 +442,9 @@ export default function MonitoringProgresLaporDiriPage() {
 
       <StatusBanner tone={notice.tone}>{notice.text}</StatusBanner>
 
-      {loadingPortal && (
+      {loadingInitial && databaseRows.length === 0 && (
         <LoadingBanner
-          compact={databaseRows.length > 0}
-          title="Memproses progres Lapor Diri peserta aktif..."
+          title="Memproses progres Lapor Diri awal peserta aktif..."
           subtitle="Mencocokkan database peserta dengan entri Lapor Diri terkini di Google Sheets."
         />
       )}

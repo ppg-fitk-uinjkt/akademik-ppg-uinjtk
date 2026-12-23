@@ -54,6 +54,75 @@ function getPesertaAkunSetByKelas_(kelasBinaan) {
   return set;
 }
 
+/**
+ * Pembacaan super-cepat ringkasan Data_Peserta tanpa membaca 70+ kolom Lapor Diri/RPL/Pra-UKIN.
+ * Dipakai oleh modul Serdik, Distribusi Serdik, & Kelas Induksi agar muat 5-10x lebih cepat.
+ */
+function getPesertaSummaryList_(ss, session, withLaporContact) {
+  const pSheet = ss.getSheetByName(SHEETS.PESERTA);
+  if (!pSheet || pSheet.getLastRow() < 2) return [];
+  const cols = Math.max(pSheet.getLastColumn(), 44);
+  const pRows = pSheet.getRange(2, 1, pSheet.getLastRow() - 1, cols).getValues();
+
+  let contactMap = null;
+  if (withLaporContact) {
+    contactMap = {};
+    const lSheet = ss.getSheetByName(SHEETS.LAPOR_DIRI);
+    if (lSheet && lSheet.getLastRow() >= 2) {
+      const lCols = Math.min(Math.max(lSheet.getLastColumn(), 40), 40);
+      const lRows = lSheet.getRange(2, 1, lSheet.getLastRow() - 1, lCols).getValues();
+      for (let j = 0; j < lRows.length; j++) {
+        const lr = lRows[j];
+        const k = normalizeNoPeserta_(lr[1]);
+        if (!k) continue;
+        contactMap[k] = {
+          whatsapp: cleanNoPeserta_(lr[16]),
+          kontakDarurat: cleanNoPeserta_(lr[17]),
+          sat_prov_nama: String(lr[37] || lr[36] || '').toUpperCase(),
+          sat_kab_nama: String(lr[39] || lr[38] || '').toUpperCase(),
+        };
+      }
+    }
+  }
+
+  const out = [];
+  for (let i = 0; i < pRows.length; i++) {
+    const r = pRows[i];
+    const akun = cleanNoPeserta_(r[1]);
+    if (!akun) continue;
+    const kelas = String(r[19] || 'Belum Diplot');
+    const vUkin = String(r[30] || '');
+    const vLin = String(r[29] || '');
+    const vRpl = String(r[31] || '');
+    if (session.role === 'wali_kelas' && session.kelasBinaan !== 'ALL' && kelas !== session.kelasBinaan) {
+      continue;
+    }
+    if (session.role === 'verifikator') {
+      const matchPlot = vUkin === session.userId || vLin === session.userId || vRpl === session.userId;
+      const matchKelas = session.kelasBinaan === 'ALL' || (session.kelasBinaan && kelas === session.kelasBinaan);
+      if (!matchPlot && !matchKelas) continue;
+    }
+    const item = {
+      noAkun: akun,
+      nim: String(r[2] || '-'),
+      nama: String(r[3] || ''),
+      mapel: String(r[7] || ''),
+      telp: cleanNoPeserta_(r[11]),
+      kelas: kelas,
+      statusAktif: String(r[20] || 'Aktif'),
+      provinsi: String(r[32] || ''),
+      kabupaten: String(r[33] || ''),
+      provinsiTugas: String(r[41] || r[32] || ''),
+      kabupatenTugas: String(r[42] || r[33] || ''),
+    };
+    if (withLaporContact) {
+      item.laporDiri = contactMap[normalizeNoPeserta_(akun)] || {};
+    }
+    out.push(item);
+  }
+  return out;
+}
+
 function getStaffListForSession_(ss, session) {
   if (!session || session.role !== 'admin') return [];
   const sSheet = ss.getSheetByName(SHEETS.STAFF);

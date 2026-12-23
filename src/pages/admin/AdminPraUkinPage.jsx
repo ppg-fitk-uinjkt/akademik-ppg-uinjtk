@@ -160,10 +160,9 @@ export default function AdminPraUkinPage({ viewMode = 'live' }) {
         )}
       </div>
 
-      {loading && (
+      {loading && peserta.length === 0 && (
         <LoadingBanner
-          compact={peserta.length > 0}
-          title="Mengambil data Pra UKIN dari server..."
+          title="Mengambil data Pra UKIN awal dari server..."
           subtitle="Menyelaraskan status verifikasi Video, Perangkat Pembelajaran, & plotting Verifikator."
         />
       )}

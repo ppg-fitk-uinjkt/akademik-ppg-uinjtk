@@ -324,10 +324,9 @@ export default function AdminRplPage({ viewMode = 'monitoring' }) {
         </div>
       </div>
 
-      {loading && (
+      {loading && peserta.length === 0 && (
         <LoadingBanner
-          compact={peserta.length > 0}
-          title="Mengambil data RPL dari server..."
+          title="Mengambil data RPL awal dari server..."
           subtitle="Menghitung rekap peserta aktif, progres 5 tautan Drive RPL, & hasil penilaian."
         />
       )}

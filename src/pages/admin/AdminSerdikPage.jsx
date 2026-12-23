@@ -37,10 +37,10 @@ export default function AdminSerdikPage({ forcedTab }) {
     if (forcedTab) setTab(forcedTab);
   }, [forcedTab]);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  const loadData = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
-      const res = await callApi('serdik.listAdmin');
+      const res = await callApi('serdik.listAdmin', {}, { silent });
       if (res?.ok && Array.isArray(res.data)) setRows(res.data);
     } finally {
       setLoading(false);
@@ -48,7 +48,7 @@ export default function AdminSerdikPage({ forcedTab }) {
   }, []);
 
   useEffect(() => {
-    loadData();
+    loadData(rows.length > 0);
   }, [loadData]);
 
   const activeRows = useMemo(
@@ -153,10 +153,9 @@ export default function AdminSerdikPage({ forcedTab }) {
         </AdminLiveParticipantFrame>
       ) : (
         <>
-          {loading && (
+          {loading && rows.length === 0 && (
             <LoadingBanner
-              compact={rows.length > 0}
-              title="Mengambil data Sertifikat Pendidik dari server..."
+              title="Mengambil data Sertifikat Pendidik awal..."
               subtitle="Memuat NIM & tautan Sertifikat Pendidik peserta aktif."
             />
           )}

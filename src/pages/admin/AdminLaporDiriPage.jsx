@@ -73,7 +73,10 @@ export default function AdminLaporDiriPage({ onNavigate, viewMode = 'monitoring'
   useEffect(() => {
     if (tab !== 'sementara') return;
     let cancelled = false;
-    Promise.all([callApi('linieritas.getMaster'), callApi('verifikasi.list')]).then(([linRes, verRes]) => {
+    Promise.all([
+      callApi('linieritas.getMaster', {}, { silent: true }),
+      callApi('verifikasi.list', {}, { silent: true }),
+    ]).then(([linRes, verRes]) => {
       if (cancelled) return;
       if (linRes?.ok && linRes.data?.bidangStudi) {
         setLinMaster(linRes.data);
@@ -342,10 +345,9 @@ export default function AdminLaporDiriPage({ onNavigate, viewMode = 'monitoring'
         </div>
       </div>
 
-      {loading && (
+      {loading && peserta.length === 0 && (
         <LoadingBanner
-          compact={peserta.length > 0}
-          title="Mengambil data Lapor Diri dari server..."
+          title="Mengambil data Lapor Diri awal dari server..."
           subtitle="Menyelaraskan status pengisian formulir, berkas unggahan, & deteksi linieritas peserta aktif."
         />
       )}

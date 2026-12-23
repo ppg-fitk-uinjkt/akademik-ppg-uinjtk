@@ -41,7 +41,7 @@ export default function PembagianKelasAdminPage({ viewMode = 'monitoring' }) {
 
   const loadResume = useCallback(async () => {
     try {
-      const resResume = await callApi('kelas.getResume');
+      const resResume = await callApi('kelas.getResume', {}, { silent: true });
       if (resResume?.ok && resResume.data) setResume(resResume.data);
     } catch (err) {
       showToast('error', err?.message || 'Gagal memuat resume pembagian kelas.');
@@ -166,10 +166,9 @@ export default function PembagianKelasAdminPage({ viewMode = 'monitoring' }) {
         </div>
       </div>
 
-      {loading && tab !== 'live' && (
+      {loading && tab !== 'live' && peserta.length === 0 && resume.length === 0 && (
         <LoadingBanner
-          compact={peserta.length > 0 || resume.length > 0}
-          title="Mengambil data Pembagian Kelas & Wali Kelas..."
+          title="Mengambil data Pembagian Kelas awal..."
           subtitle="Menghitung rekap keikutsertaan grup kelas peserta aktif."
         />
       )}

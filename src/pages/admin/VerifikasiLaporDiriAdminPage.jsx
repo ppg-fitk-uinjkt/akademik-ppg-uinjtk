@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   BadgeCheck,
@@ -67,15 +67,20 @@ export default function VerifikasiLaporDiriAdminPage() {
   const [newProdiLine, setNewProdiLine] = useState('');
   const [savingMaster, setSavingMaster] = useState(false);
 
+  const hasLoadedRef = useRef(false);
   const loadRecords = useCallback(async ({ silent = false } = {}) => {
-    if (!silent) setLoading(true);
+    const isSilent = silent || hasLoadedRef.current;
+    if (!isSilent) setLoading(true);
     try {
       const [res, monData, linRes] = await Promise.all([
-        callApi('verifikasi.list'),
-        role === 'admin' ? fetchMonitoring({ force: false }) : Promise.resolve(null),
-        callApi('linieritas.getMaster'),
+        callApi('verifikasi.list', {}, { silent: isSilent }),
+        role === 'admin' ? fetchMonitoring({ force: false, silent: true }) : Promise.resolve(null),
+        callApi('linieritas.getMaster', {}, { silent: true }),
       ]);
-      if (res?.ok && res.data?.records) setRecords(res.data.records);
+      if (res?.ok && res.data?.records) {
+        setRecords(res.data.records);
+        hasLoadedRef.current = true;
+      }
       if (monData) {
         if (monData.staff) setStaff(monData.staff);
         if (monData.peserta) {
@@ -90,9 +95,9 @@ export default function VerifikasiLaporDiriAdminPage() {
         setMasterData(linRes.data);
       }
     } catch (err) {
-      if (!silent) showToast('error', err?.message || 'Gagal memuat daftar verifikasi.');
+      if (!isSilent) showToast('error', err?.message || 'Gagal memuat daftar verifikasi.');
     } finally {
-      if (!silent) setLoading(false);
+      if (!isSilent) setLoading(false);
     }
   }, [role, showToast]);
 
@@ -125,7 +130,7 @@ export default function VerifikasiLaporDiriAdminPage() {
       if (document.visibilityState === 'visible') {
         loadRecords({ silent: true });
       }
-    }, 30000);
+    }, 60000);
     return () => clearInterval(timer);
   }, [loadRecords]);
 
@@ -591,11 +596,10 @@ export default function VerifikasiLaporDiriAdminPage() {
         </div>
       </Card>
 
-      {loading && (
+      {loading && records.length === 0 && (
         <LoadingBanner
-          compact={records.length > 0}
-          title="Sedang mengambil & mengevaluasi data Verifikasi Linieritas..."
-          subtitle="Menyelaraskan data Lapor Diri, status keaktifan, dan deteksi otomatis linieritas program studi."
+          title="Mengambil data Verifikasi Linieritas awal..."
+          subtitle="Memuat data Lapor Diri peserta dan hasil deteksi linieritas dari database."
         />
       )}
 

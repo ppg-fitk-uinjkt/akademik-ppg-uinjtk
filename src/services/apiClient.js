@@ -72,7 +72,7 @@ export function setStoredToken(token) {
   }
 }
 
-export async function callApi(action, payload = {}) {
+export async function callApi(action, payload = {}, options = {}) {
   const token = getStoredToken();
   const isPublicOrAuth = action.startsWith('public.') || action.startsWith('auth.login');
   const forwardedPayload =
@@ -80,14 +80,17 @@ export async function callApi(action, payload = {}) {
       ? { ...payload, _periodId: activeViewPeriodId }
       : payload;
 
+  const silent = Boolean(options && options.silent);
   const reqId = ++reqSeq;
-  const label =
-    ACTION_LABELS[action] ||
-    (action.includes('import')
-      ? 'Sedang memproses impor massal ke database...'
-      : 'Sedang memproses data dengan server...');
-  inflightRequests.set(reqId, { action, label, startedAt: Date.now() });
-  notifyLoadingListeners();
+  if (!silent) {
+    const label =
+      ACTION_LABELS[action] ||
+      (action.includes('import')
+        ? 'Sedang memproses impor massal ke database...'
+        : 'Sedang memproses data dengan server...');
+    inflightRequests.set(reqId, { action, label, startedAt: Date.now() });
+    notifyLoadingListeners();
+  }
 
   try {
     if (DATA_MODE === 'mock') {
@@ -120,7 +123,9 @@ export async function callApi(action, payload = {}) {
     }
     return data;
   } finally {
-    inflightRequests.delete(reqId);
-    notifyLoadingListeners();
+    if (!silent) {
+      inflightRequests.delete(reqId);
+      notifyLoadingListeners();
+    }
   }
 }

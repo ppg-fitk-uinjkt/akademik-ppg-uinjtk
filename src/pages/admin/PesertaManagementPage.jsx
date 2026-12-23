@@ -24,7 +24,6 @@ export default function PesertaManagementPage({ onNavigate }) {
     peserta,
     staff,
     loading: loadingMonitoring,
-    refreshing: refreshingMonitoring,
     forceRefresh: refreshMonitoring,
   } = useMonitoringData();
   const [verifikasiRecords, setVerifikasiRecords] = useState([]);
@@ -38,7 +37,7 @@ export default function PesertaManagementPage({ onNavigate }) {
   const [saving, setSaving] = useState(false);
 
   const loadVerif = useCallback(async () => {
-    const verRes = await callApi('verifikasi.list');
+    const verRes = await callApi('verifikasi.list', {}, { silent: true });
     if (verRes?.ok && verRes.data?.records) {
       setVerifikasiRecords(verRes.data.records);
     }
@@ -250,8 +249,8 @@ export default function PesertaManagementPage({ onNavigate }) {
       <DataTable
         columns={columns}
         data={peserta}
-        loading={loadingMonitoring || refreshingMonitoring}
-        loadingText="Sedang mengambil & menyinkronkan data peserta dari server..."
+        loading={loadingMonitoring && peserta.length === 0}
+        loadingText="Sedang mengambil data peserta awal dari database..."
         searchKeys={['noAkun', 'nim', 'nama', 'mapel', 'kelas', 'instansi']}
         searchPlaceholder="Cari nomor akun, NIM, nama, bidang studi, kelas..."
       />

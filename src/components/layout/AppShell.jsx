@@ -686,27 +686,11 @@ export default function AppShell({ activeRoute, onNavigate, children }) {
             </span>
           </div>
         )}
-
-        {/* Global Slow-Load Animated Progress Bar */}
-        {apiBusy && (
-          <div className="bg-blue-950/90 text-white px-4 sm:px-6 py-1.5 border-t border-white/15">
-            <div className="flex items-center justify-between gap-2 text-xs font-semibold">
-              <span className="flex items-center gap-2 truncate">
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-300 shrink-0" />
-                <span className="truncate">{apiBusyLabel || 'Sedang memproses pengambilan data dari database...'}</span>
-              </span>
-              <span className="text-[11px] text-amber-200 font-bold shrink-0">Memproses...</span>
-            </div>
-            <div className="mt-1 w-full h-1 bg-white/20 rounded-full overflow-hidden">
-              <div className="h-full w-1/2 bg-amber-300 animate-pulse rounded-full" />
-            </div>
-          </div>
-        )}
       </header>
 
-      {/* Floating Process Indicator when loading takes long */}
+      {/* Floating Bottom-Right Process Indicator (hanya tampil saat pengambilan/proses awal & tidak menghalangi header atas) */}
       {apiBusy && (
-        <div className="fixed bottom-4 right-4 z-50 max-w-xs sm:max-w-sm rounded-2xl bg-slate-900 text-white px-4 py-3 shadow-2xl border border-slate-700 flex items-center gap-3">
+        <div className="fixed bottom-4 right-4 z-50 max-w-xs sm:max-w-sm rounded-2xl bg-slate-900/95 text-white px-4 py-3 shadow-2xl border border-slate-700/80 flex items-center gap-3 backdrop-blur-sm">
           <Loader2 className="w-5 h-5 animate-spin text-amber-300 shrink-0" />
           <div className="min-w-0">
             <p className="text-xs font-extrabold text-amber-200">Proses Pengambilan Data</p>

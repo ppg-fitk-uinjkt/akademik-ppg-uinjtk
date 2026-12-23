@@ -74,9 +74,14 @@ function padMatrixRow_(row, len) {
   return out;
 }
 
+var __cachedMasterSS = {};
+
 function getMasterSpreadsheet_() {
-  const id = getProp_('SPREADSHEET_ID');
-  return id ? SpreadsheetApp.openById(id) : SpreadsheetApp.getActiveSpreadsheet();
+  const id = getProp_('SPREADSHEET_ID') || '__active__';
+  if (__cachedMasterSS[id]) return __cachedMasterSS[id];
+  const ss = id !== '__active__' ? SpreadsheetApp.openById(id) : SpreadsheetApp.getActiveSpreadsheet();
+  __cachedMasterSS[id] = ss;
+  return ss;
 }
 
 function getRootDriveFolder_() {

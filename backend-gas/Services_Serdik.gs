@@ -229,8 +229,7 @@ function handleListSerdikAdmin_(session) {
     return { ok: false, message: 'Akses ditolak.' };
   }
   const ss = getMasterSpreadsheet_();
-  const monRes = handleGetMonitoring_(session, {});
-  const pesertaList = monRes && monRes.ok && monRes.data ? (monRes.data.peserta || []) : [];
+  const pesertaList = getPesertaSummaryList_(ss, session, false);
   const serdikMap = getSerdikMap_(ss);
 
   const rows = pesertaList.map(function(p) {
@@ -715,8 +714,7 @@ function handleListDistribusiAdmin_(session) {
     return { ok: false, message: 'Akses ditolak.' };
   }
   const ss = getMasterSpreadsheet_();
-  const monRes = handleGetMonitoring_(session, {});
-  const pesertaList = monRes && monRes.ok && monRes.data ? (monRes.data.peserta || []) : [];
+  const pesertaList = getPesertaSummaryList_(ss, session, false);
   const serdikMap = getSerdikMap_(ss);
   const distMap = getDistribusiMap_(ss);
 
