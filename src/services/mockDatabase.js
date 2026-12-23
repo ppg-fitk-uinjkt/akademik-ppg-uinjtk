@@ -151,16 +151,16 @@ const INITIAL_DB = {
       targetRole: 'verifikator',
     },
     {
-      moduleKey: 'staff-penilai-rpl',
-      namaMenu: 'Penilaian RPL',
-      iconName: 'BookOpenCheck',
+      moduleKey: 'staff-walas-grup',
+      namaMenu: 'Data dan Konfirmasi Mahasiswa Kelas',
+      iconName: 'UsersRound',
       statusLayanan: 'Buka',
       visibilitas: 'Muncul',
       tipe: 'internal',
-      targetUrl: '/verifikator/rpl',
-      pesanTutup: 'Laman Penilai RPL sedang ditutup.',
+      targetUrl: '/wali-kelas/grup',
+      pesanTutup: 'Laman Wali Kelas sedang ditutup.',
       urutan: 21,
-      targetRole: 'penilai',
+      targetRole: 'dosen',
     },
     {
       moduleKey: 'staff-verif-ukin',
@@ -175,16 +175,16 @@ const INITIAL_DB = {
       targetRole: 'penilai',
     },
     {
-      moduleKey: 'staff-walas-grup',
-      namaMenu: 'Perwalian & Grup WA',
-      iconName: 'UsersRound',
+      moduleKey: 'staff-penilai-rpl',
+      namaMenu: 'Penilaian RPL',
+      iconName: 'BookOpenCheck',
       statusLayanan: 'Buka',
       visibilitas: 'Muncul',
       tipe: 'internal',
-      targetUrl: '/wali-kelas/grup',
-      pesanTutup: 'Laman Wali Kelas sedang ditutup.',
+      targetUrl: '/verifikator/rpl',
+      pesanTutup: 'Laman Penilai RPL sedang ditutup.',
       urutan: 23,
-      targetRole: 'dosen',
+      targetRole: 'penilai',
     },
     {
       moduleKey: 'staff-distribusi-serdik',
@@ -308,6 +308,17 @@ function readDb() {
     if (!parsed.distribusiSerdik) parsed.distribusiSerdik = {};
     if (!Array.isArray(parsed.moduls)) parsed.moduls = structuredClone(INITIAL_DB.moduls);
     else {
+      let walasUpgraded = false;
+      parsed.moduls.forEach((m) => {
+        if (m.moduleKey === 'staff-walas-grup' && (m.namaMenu === 'Perwalian & Grup WA' || m.namaMenu === 'Grup WA')) {
+          m.namaMenu = 'Data dan Konfirmasi Mahasiswa Kelas';
+          m.urutan = 21;
+          walasUpgraded = true;
+        }
+        if (m.moduleKey === 'staff-penilai-rpl' && m.urutan === 21 && walasUpgraded) {
+          m.urutan = 23;
+        }
+      });
       INITIAL_DB.moduls.forEach((defMod) => {
         if (!parsed.moduls.some((m) => m.moduleKey === defMod.moduleKey)) {
           parsed.moduls.push(structuredClone(defMod));

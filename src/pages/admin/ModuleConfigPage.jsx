@@ -67,7 +67,7 @@ const INTERNAL_URL_GROUPS = [
       { value: '/verifikator', label: 'Verifikator Linieritas (/verifikator)' },
       { value: '/verifikator/rpl', label: 'Penilai RPL (/verifikator/rpl)' },
       { value: '/verifikator/pra-ukin', label: 'Verifikator Pra UKIN (/verifikator/pra-ukin)' },
-      { value: '/wali-kelas/grup', label: 'Wali Kelas & Perwalian (/wali-kelas/grup)' },
+      { value: '/wali-kelas/grup', label: 'Data dan Konfirmasi Mahasiswa Kelas (/wali-kelas/grup)' },
       { value: '/petugas/distribusi/isi', label: 'Petugas Isi Distribusi Serdik (/petugas/distribusi/isi)' },
       { value: '/petugas/distribusi/monitoring', label: 'Monitoring Distribusi Serdik (/petugas/distribusi/monitoring)' },
     ],
@@ -183,7 +183,15 @@ export default function ModuleConfigPage() {
     }
   };
 
-  const allModuls = bootstrap.moduls || [];
+  const rawModuls = bootstrap.moduls || [];
+  const allModuls = [];
+  const seenKeys = new Set();
+  rawModuls.forEach((m) => {
+    const k = String(m?.moduleKey || '').trim();
+    if (!k || seenKeys.has(k)) return;
+    seenKeys.add(k);
+    allModuls.push(m);
+  });
   const pesertaModulsCount = allModuls.filter((m) => (m.targetRole || 'peserta') === 'peserta').length;
   const staffModulsCount = allModuls.filter((m) => (m.targetRole || 'peserta') !== 'peserta').length;
   const displayedModuls = allModuls.filter((m) => {

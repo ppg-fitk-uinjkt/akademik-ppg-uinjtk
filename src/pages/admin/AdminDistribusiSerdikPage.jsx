@@ -308,18 +308,9 @@ export default function AdminDistribusiSerdikPage({ forcedTab }) {
             }
           />
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <Card className="lg:col-span-7" title="Status Portal & Durasi Tanggal Distribusi">
+          <Card className="lg:col-span-7" title="Metode & Durasi Tanggal Distribusi">
             <div className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <FormField label="Status Portal Konfirmasi">
-                  <Select
-                    value={config.formOpen ? 'BUKA' : 'TUTUP'}
-                    onChange={(e) => setConfig((p) => ({ ...p, formOpen: e.target.value === 'BUKA' }))}
-                  >
-                    <option value="BUKA">BUKA (Aktif)</option>
-                    <option value="TUTUP">TUTUP (Non-Aktif)</option>
-                  </Select>
-                </FormField>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <FormField label="Metode DIAMBIL">
                   <Select
                     value={config.pickupOpen ? 'BUKA' : 'TUTUP'}
@@ -357,17 +348,9 @@ export default function AdminDistribusiSerdikPage({ forcedTab }) {
                 </FormField>
               </div>
 
-              <FormField label="Pesan Redaksi Ketika Ditutup">
-                <Textarea
-                  rows={3}
-                  value={config.closedMessage || ''}
-                  onChange={(e) => setConfig((p) => ({ ...p, closedMessage: e.target.value }))}
-                />
-              </FormField>
-
               <div className="flex justify-end">
                 <Button variant="primary" icon={Save} loading={savingConfig} onClick={handleSaveConfig}>
-                  Simpan Pengaturan Distribusi
+                  Simpan Metode &amp; Jadwal Distribusi
                 </Button>
               </div>
             </div>
