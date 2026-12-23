@@ -25,18 +25,22 @@ export default function Card({
     >
       {(title || headerRight) && (
         <div
-          className={`px-5 py-3.5 flex items-center justify-between gap-3 border-b border-slate-100 ${
+          className={`px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-slate-100 ${
             ACCENTS[accent] || 'bg-slate-50/70 text-slate-800'
           }`}
         >
-          <div className="flex items-center gap-2.5 min-w-0">
-            {Icon && <Icon className="w-5 h-5 shrink-0" />}
+          <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+            {Icon && <Icon className="w-5 h-5 shrink-0 mt-0.5 sm:mt-0" />}
             <div className="min-w-0">
-              <h3 className="font-bold text-sm sm:text-base truncate">{title}</h3>
-              {subtitle && <p className="text-xs opacity-85 truncate">{subtitle}</p>}
+              <h3 className="font-bold text-sm sm:text-base leading-snug break-words">{title}</h3>
+              {subtitle && <p className="text-xs opacity-85 leading-snug break-words mt-0.5">{subtitle}</p>}
             </div>
           </div>
-          {headerRight && <div className="shrink-0">{headerRight}</div>}
+          {headerRight && (
+            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:justify-end shrink-0">
+              {headerRight}
+            </div>
+          )}
         </div>
       )}
       <div className={bodyClassName}>{children}</div>

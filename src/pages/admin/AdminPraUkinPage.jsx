@@ -193,7 +193,7 @@ export default function AdminPraUkinPage({ viewMode = 'live' }) {
       )}
 
       {role === 'admin' && tab === 'pengaturan' ? (
-        <div className="space-y-5 max-w-3xl">
+        <div className="space-y-5">
           <StatusBanner tone="info" title="Kontrol Buka / Tutup Pra UKIN Peserta">
             Pengaturan di bawah ini mengontrol langsung apakah menu <strong>Pra UKIN</strong> pada akun peserta dapat diakses atau terkunci dengan tampilan countdown &amp; redaksi tutup, serta tersinkronisasi dua arah dengan <strong>Kelola Menu</strong>.
           </StatusBanner>

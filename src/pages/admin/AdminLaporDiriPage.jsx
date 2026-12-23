@@ -358,7 +358,7 @@ export default function AdminLaporDiriPage({ onNavigate, viewMode = 'monitoring'
       )}
 
       {tab === 'pengaturan' ? (
-        <div className="space-y-5 max-w-3xl">
+        <div className="space-y-5">
           <ModuleStatusControlCard moduleKey="lapor-diri" />
 
           <form onSubmit={handleSaveLaporLinks} className="space-y-4">

@@ -201,7 +201,7 @@ export default function PembagianKelasAdminPage({ viewMode = 'monitoring' }) {
       )}
 
       {tab === 'pengaturan' ? (
-        <div className="space-y-5 max-w-3xl">
+        <div className="space-y-5">
           <ModuleStatusControlCard
             moduleKey="pembagian-kelas"
             title="Status Aktif & Tampilan Pembagian Kelas (Laman Peserta)"

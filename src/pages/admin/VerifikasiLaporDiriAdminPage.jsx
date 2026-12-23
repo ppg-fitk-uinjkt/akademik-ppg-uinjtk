@@ -433,7 +433,7 @@ export default function VerifikasiLaporDiriAdminPage({ viewMode = 'verifikasi' }
       </div>
 
       {activeTab === 'pengaturan' && role === 'admin' ? (
-        <div className="space-y-5 max-w-3xl">
+        <div className="space-y-5">
           <ModuleStatusControlCard
             moduleKey="verifikasi-lapor-diri"
             title="Status Aktif & Tampilan Verifikasi Linieritas (Laman Peserta)"

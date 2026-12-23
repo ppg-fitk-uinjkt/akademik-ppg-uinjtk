@@ -224,7 +224,7 @@ export default function KelasInduksiAdminPage({ forcedTab }) {
       )}
 
       {tab === 'pengaturan' ? (
-        <div className="space-y-5 max-w-3xl">
+        <div className="space-y-5">
           <ModuleStatusControlCard
             moduleKey="kelas-induksi"
             title="Status Aktif & Tampilan Kelas Induksi (Laman Peserta)"

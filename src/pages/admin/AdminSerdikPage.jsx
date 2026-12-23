@@ -156,7 +156,7 @@ export default function AdminSerdikPage({ forcedTab }) {
       </div>
 
       {tab === 'pengaturan' ? (
-        <div className="space-y-5 max-w-3xl">
+        <div className="space-y-5">
           <ModuleStatusControlCard
             moduleKey="sertifikat-pendidik"
             title="Status Aktif & Tampilan Sertifikat Pendidik (Laman Peserta)"

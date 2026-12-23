@@ -287,7 +287,7 @@ export default function SystemSettingsPage() {
   const devUrl = typeof window !== 'undefined' ? `${window.location.origin}/?dev=1` : '/?dev=1';
 
   return (
-    <PageTransition className="space-y-5 max-w-4xl">
+    <PageTransition className="space-y-5">
       <div>
         <h2 className="text-xl font-extrabold text-slate-900">Pengaturan Portal, Countdown &amp; Mode Dev</h2>
         <p className="text-xs sm:text-sm text-slate-500">

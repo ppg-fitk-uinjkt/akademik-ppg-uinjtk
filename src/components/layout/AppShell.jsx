@@ -449,7 +449,7 @@ export default function AppShell({ activeRoute, isNavigating = false, onNavigate
 
   const sidebarBody = (
     <div className="flex flex-col h-full py-4">
-      <div className="px-5 pb-3 border-b border-white/15">
+      <div className="px-5 pr-12 lg:pr-5 pb-3 border-b border-white/15">
         <p className="text-[11px] font-bold uppercase tracking-widest text-blue-100/80">
           {isBypassMode
             ? 'Mode Bypass Peserta'
@@ -646,7 +646,7 @@ export default function AppShell({ activeRoute, isNavigating = false, onNavigate
     <div className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--ppg-surface)' }}>
       {/* Top Navbar */}
       <header className="sticky top-0 z-30 ppg-header-grad text-white shadow-md">
-        <div className="px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+        <div className="px-3 sm:px-6 min-h-[64px] py-2 flex items-center justify-between gap-2 sm:gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -773,9 +773,9 @@ export default function AppShell({ activeRoute, isNavigating = false, onNavigate
         )}
       </header>
 
-      {/* Floating Bottom-Right Process Indicator (hanya tampil saat pengambilan/proses awal & tidak menghalangi header atas) */}
+      {/* Floating Bottom-Right Process Indicator (tidak menghalangi modal z-50 maupun header atas) */}
       {(apiBusy || isNavigating) && (
-        <div className="fixed bottom-4 right-4 z-50 max-w-xs sm:max-w-sm rounded-2xl bg-slate-900/95 text-white px-4 py-3 shadow-2xl border border-slate-700/80 flex items-center gap-3 backdrop-blur-sm">
+        <div className="fixed bottom-3 left-3 right-3 sm:left-auto sm:bottom-4 sm:right-4 z-30 sm:max-w-sm rounded-2xl bg-slate-900/95 text-white px-4 py-3 shadow-2xl border border-slate-700/80 flex items-center gap-3 backdrop-blur-sm">
           <Loader2 className="w-5 h-5 animate-spin text-amber-300 shrink-0" />
           <div className="min-w-0">
             <p className="text-xs font-extrabold text-amber-200">
@@ -806,16 +806,17 @@ export default function AppShell({ activeRoute, isNavigating = false, onNavigate
                 className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm"
               />
               <motion.aside
-                initial={{ x: -280 }}
+                initial={{ x: -300 }}
                 animate={{ x: 0 }}
-                exit={{ x: -280 }}
+                exit={{ x: -300 }}
                 transition={{ type: 'tween', duration: 0.2 }}
-                className="relative z-10 w-64 ppg-sidebar-bg text-white h-full shadow-2xl"
+                className="relative z-10 w-72 max-w-[84vw] ppg-sidebar-bg text-white h-full shadow-2xl overflow-y-auto"
               >
                 <button
                   type="button"
                   onClick={() => setSidebarOpen(false)}
-                  className="absolute top-3 right-3 p-1.5 rounded-xl bg-white/15 hover:bg-white/25"
+                  aria-label="Tutup menu"
+                  className="absolute top-3.5 right-3 z-20 p-1.5 rounded-xl bg-white/15 hover:bg-white/25"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -826,8 +827,8 @@ export default function AppShell({ activeRoute, isNavigating = false, onNavigate
         </AnimatePresence>
 
         {/* Main Content */}
-        <main className="flex-1 min-w-0 p-4 sm:p-6 overflow-y-auto">
-          <div className="max-w-shell mx-auto">{children}</div>
+        <main className="flex-1 min-w-0 p-3 sm:p-5 lg:p-6 overflow-y-auto overflow-x-hidden">
+          <div className="max-w-shell mx-auto w-full">{children}</div>
         </main>
       </div>
     </div>

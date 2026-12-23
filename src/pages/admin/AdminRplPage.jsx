@@ -1107,7 +1107,7 @@ export default function AdminRplPage({ viewMode = 'monitoring' }) {
       )}
 
       {tab === 'pengaturan' && (
-        <div className="space-y-5 max-w-3xl">
+        <div className="space-y-5">
           <ModuleStatusControlCard moduleKey="rpl" />
 
           <form onSubmit={handleSaveRplSettings} className="space-y-4">
