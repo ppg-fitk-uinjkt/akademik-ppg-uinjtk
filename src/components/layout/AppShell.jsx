@@ -175,8 +175,8 @@ export default function AppShell({ activeRoute, isNavigating = false, onNavigate
             children: [
               { key: '/admin/lapor-diri/monitoring', label: 'Monitoring Lapor Diri', icon: BarChart3 },
               { key: '/admin/lapor-diri/sementara', label: 'Hasil Lapor Diri Sementara', icon: ClipboardCheck },
-              { key: '/admin/lapor-diri/pengaturan', label: 'Pengaturan Lapor Diri', icon: Sliders },
               { key: '/admin/lapor-diri/live', label: 'Live Form Peserta', icon: Eye },
+              { key: '/admin/lapor-diri/pengaturan', label: 'Pengaturan Lapor Diri', icon: Settings },
             ],
           },
           {
@@ -188,7 +188,7 @@ export default function AppShell({ activeRoute, isNavigating = false, onNavigate
             children: [
               { key: '/admin/verifikasi-lapor-diri', label: 'Data Verifikasi Linieritas', icon: ClipboardCheck },
               { key: '/admin/verifikasi-lapor-diri/live', label: 'Live Verifikasi Linieritas Peserta', icon: Eye },
-              { key: '/admin/verifikasi-lapor-diri/pengaturan', label: 'Pengaturan Linieritas', icon: Sliders },
+              { key: '/admin/verifikasi-lapor-diri/pengaturan', label: 'Pengaturan Linieritas', icon: Settings },
             ],
           },
           {
@@ -267,9 +267,9 @@ export default function AppShell({ activeRoute, isNavigating = false, onNavigate
             icon: PackageCheck,
             children: [
               { key: '/admin/distribusi-serdik/konfirmasi', label: 'Konfirmasi Distribusi', icon: Eye },
-              { key: '/admin/distribusi-serdik/pengaturan', label: 'Pengaturan Distribusi Serdik', icon: Sliders },
               { key: '/admin/distribusi-serdik/isi', label: 'Isi Distribusi Serdik', icon: ClipboardCheck },
               { key: '/admin/distribusi-serdik/monitoring', label: 'Monitoring Distribusi', icon: BarChart3 },
+              { key: '/admin/distribusi-serdik/pengaturan', label: 'Pengaturan Distribusi Serdik', icon: Settings },
             ],
           },
           { type: 'section', label: 'Sistem' },

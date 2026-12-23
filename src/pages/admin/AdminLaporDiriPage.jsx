@@ -15,6 +15,7 @@ import {
   RotateCcw,
   Save,
   Search,
+  Settings,
   Sliders,
   UserX,
   Users,
@@ -317,7 +318,7 @@ export default function AdminLaporDiriPage({ onNavigate, viewMode = 'monitoring'
                 tab === 'pengaturan' ? 'bg-white ppg-text-primary shadow-sm' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <Sliders className="w-3.5 h-3.5" />
+              <Settings className="w-3.5 h-3.5" />
               Pengaturan Lapor Diri
             </button>
           </div>

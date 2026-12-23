@@ -14,7 +14,7 @@ import {
   RotateCcw,
   Save,
   Search,
-  Sliders,
+  Settings,
   Sparkles,
   Trash2,
   UserX,
@@ -424,7 +424,7 @@ export default function VerifikasiLaporDiriAdminPage({ viewMode = 'verifikasi' }
                     activeTab === 'pengaturan' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
                   }`}
                 >
-                  <Sliders className="w-3.5 h-3.5" /> Pengaturan Linieritas
+                  <Settings className="w-3.5 h-3.5" /> Pengaturan Linieritas
                 </button>
               </div>
             </>
