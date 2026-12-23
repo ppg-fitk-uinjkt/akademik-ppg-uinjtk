@@ -49,13 +49,8 @@ export const MASTER_COLUMNS_35 = [
 
 export const PLOTTING_COLUMNS = [
   'Nomor Akun',
-  'Nama Lengkap',
-  'Provinsi Tugas',
-  'Nomor Pribadi',
-  'Nomor Darurat',
-  'Kabupaten/Kota Tugas',
-  'Kelas',
-  'Nama Wali Kelas (DPA)',
+  'Nama Kelas',
+  'Nama Wali Kelas',
   'Nomor Wali Kelas',
   'Link Grup Kelas',
 ];
@@ -399,11 +394,6 @@ export async function downloadActivePlottingTemplateCsv(pesertaList = [], templa
     const sampleRows = [
       [
         '91000090199001',
-        'CONTOH PESERTA, S.Pd.I',
-        'DKI JAKARTA',
-        '081234567890',
-        '081298765432',
-        'KOTA ADM. JAKARTA SELATAN',
         'PAI-A',
         'Dr. H. Ahmad Fauzi, M.Ag.',
         '081311223344',
@@ -428,11 +418,12 @@ export async function downloadActivePlottingTemplateCsv(pesertaList = [], templa
     'Nama Lengkap Sesuai Lapor Diri',
     'Bidang Studi',
     'Provinsi Tugas',
-    'Nomor Pribadi',
-    'Nomor Darurat',
     'Kabupaten/Kota Tugas',
-    'Kelas',
-    'Nama Wali Kelas (DPA)',
+    'Nomor Telepon Aktif',
+    'Nomor Darurat',
+    'Status Kontak Darurat',
+    'Nama Kelas',
+    'Nama Wali Kelas',
     'Nomor Wali Kelas',
     'Link Grup Kelas',
     'Status Grup WA',
@@ -443,6 +434,7 @@ export async function downloadActivePlottingTemplateCsv(pesertaList = [], templa
     const kabTugas = ld.sat_kab_nama || p.kabupatenTugas || p.kabupaten || '';
     const noPribadi = ld.whatsapp || p.telp || '';
     const noDarurat = ld.kontakDarurat || '';
+    const statusDarurat = ld.hubDarurat || '';
     return [
       String(idx + 1),
       p.noAkun || '',
@@ -450,9 +442,10 @@ export async function downloadActivePlottingTemplateCsv(pesertaList = [], templa
       getNamaLaporDiriExport(p, p),
       p.mapel || '',
       provTugas,
+      kabTugas,
       noPribadi,
       noDarurat,
-      kabTugas,
+      statusDarurat,
       p.kelas === 'Belum Diplot' ? '' : (p.kelas || ''),
       p.waliKelas || '',
       p.waWaliKelas || '',
@@ -1232,17 +1225,30 @@ export function mapRowsToMasterPeserta(parsedRows) {
     .filter((x) => x.noAkun && x.nama);
 }
 
-export function mapRowsToPlottingWalas(parsedRows) {
+export function mapRowsToPlottingWalas(parsedRows, pesertaList = []) {
+  const pMap = buildPesertaLookupMap(pesertaList);
   return parsedRows
-    .map((r) => ({
-      __links: extractRowLinks(r),
-      noAkun: r['nomor akun'] || r['no akun'] || r['no_akun'] || '',
-      nama: r['nama lengkap'] || r['nama'] || '',
-      kelas: r['kelas'] ?? '',
-      waliKelas: r['nama wali kelas (dpa)'] || r['nama wali kelas'] || r['wali kelas'] || r['dosen wali'] || '',
-      waWaliKelas: r['nomor wali kelas'] || r['no wa wali kelas'] || r['wa wali kelas'] || '',
-      linkGrupWa: r['link grup kelas'] || r['link grup wa'] || r['link grup'] || '',
-    }))
+    .map((r) => {
+      const noAkun = cleanAkunImport(r['nomor akun'] || r['no akun'] || r['no_akun'] || '');
+      const matched = pMap.get(noAkun);
+      const namaRes = getNamaLaporDiriExport({ noAkun, nama: r['nama lengkap'] || r['nama'] || '' }, matched);
+      return {
+        __links: extractRowLinks(r),
+        noAkun,
+        nama: namaRes,
+        kelas: r['nama kelas'] ?? r['kelas'] ?? '',
+        waliKelas:
+          r['nama wali kelas'] ||
+          r['nama wali kelas (dpa)'] ||
+          r['wali kelas'] ||
+          r['dosen wali'] ||
+          '',
+        waWaliKelas:
+          r['nomor wali kelas'] || r['no wa wali kelas'] || r['wa wali kelas'] || '',
+        linkGrupWa:
+          r['link grup kelas'] || r['link grup wa'] || r['link grup'] || '',
+      };
+    })
     .filter((x) => x.noAkun);
 }
 

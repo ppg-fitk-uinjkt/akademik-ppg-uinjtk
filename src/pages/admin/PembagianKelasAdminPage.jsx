@@ -105,9 +105,11 @@ export default function PembagianKelasAdminPage({ viewMode = 'monitoring' }) {
       if (p.statusAktif === 'Non-Aktif') return false;
       if (selectedKelas !== 'ALL' && (p.kelas || 'Belum Diplot') !== selectedKelas) return false;
       if (q) {
+        const displayNama = p.laporDiri?.namaLengkap || p.nama || '';
         const prov = p.laporDiri?.sat_prov_nama || p.provinsiTugas || p.provinsi || '';
         const kab = p.laporDiri?.sat_kab_nama || p.kabupatenTugas || p.kabupaten || '';
-        const hay = `${p.noAkun} ${p.nama} ${p.kelas} ${p.waliKelas} ${prov} ${kab}`.toLowerCase();
+        const darurat = `${p.laporDiri?.whatsapp || p.telp || ''} ${p.laporDiri?.kontakDarurat || ''} ${p.laporDiri?.hubDarurat || ''}`;
+        const hay = `${p.noAkun} ${displayNama} ${p.nama} ${p.kelas} ${p.waliKelas} ${prov} ${kab} ${darurat}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -221,7 +223,7 @@ export default function PembagianKelasAdminPage({ viewMode = 'monitoring' }) {
                   <tr>
                     <th className="px-4 py-3">Peserta Aktif</th>
                     <th className="px-4 py-3">Provinsi &amp; Kab/Kota Tugas</th>
-                    <th className="px-4 py-3">No. Pribadi &amp; Darurat</th>
+                    <th className="px-4 py-3">No. Aktif, Darurat &amp; Status</th>
                     <th className="px-4 py-3">Kelas &amp; Wali Kelas (DPA)</th>
                     <th className="px-4 py-3">Link Grup Kelas</th>
                   </tr>
@@ -234,14 +236,16 @@ export default function PembagianKelasAdminPage({ viewMode = 'monitoring' }) {
                   ) : (
                     pagedActivePeserta.map((p) => {
                       const ld = p.laporDiri || {};
+                      const displayNama = ld.namaLengkap || p.nama || '-';
                       const prov = ld.sat_prov_nama || p.provinsiTugas || p.provinsi || '-';
                       const kab = ld.sat_kab_nama || p.kabupatenTugas || p.kabupaten || '-';
                       const noPribadi = ld.whatsapp || p.telp || '-';
                       const noDarurat = ld.kontakDarurat || '-';
+                      const statusDarurat = ld.hubDarurat || '-';
                       return (
                         <tr key={p.noAkun} className="hover:bg-slate-50">
                           <td className="px-4 py-3">
-                            <p className="font-bold text-slate-900">{p.nama}</p>
+                            <p className="font-bold text-slate-900">{displayNama}</p>
                             <p className="font-mono text-slate-500">{p.noAkun} · {p.mapel || '-'}</p>
                           </td>
                           <td className="px-4 py-3">
@@ -249,8 +253,11 @@ export default function PembagianKelasAdminPage({ viewMode = 'monitoring' }) {
                             <p className="text-slate-500">{kab}</p>
                           </td>
                           <td className="px-4 py-3 font-mono">
-                            <p className="text-slate-800">Pribadi: {noPribadi}</p>
+                            <p className="text-slate-800">Aktif: {noPribadi}</p>
                             <p className="text-slate-500">Darurat: {noDarurat}</p>
+                            <p className="font-sans text-[11px] font-semibold text-slate-600 mt-0.5">
+                              Status Darurat: {statusDarurat}
+                            </p>
                           </td>
                           <td className="px-4 py-3">
                             <Badge tone="info">{p.kelas || 'Belum Diplot'}</Badge>

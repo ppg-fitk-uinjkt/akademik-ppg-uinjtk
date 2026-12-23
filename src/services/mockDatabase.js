@@ -381,6 +381,33 @@ function matchesScopeBidang(session, studyField) {
   return allowed.includes(String(studyField || '').trim().toLowerCase());
 }
 
+function mergeLaporDiriProfile(db, p) {
+  if (!p || !p.noAkun) return p;
+  const l = db.laporDiri?.[p.noAkun] || db.laporDiriExtraMeta?.[p.noAkun];
+  if (!l) return p;
+  const out = { ...p };
+  if (l.namaLengkap) out.nama = l.namaLengkap;
+  if (l.namaIjazahS1) out.namaIjazah = l.namaIjazahS1;
+  if (l.namaIbu) out.namaIbu = l.namaIbu;
+  if (l.satker_nama) out.instansi = l.satker_nama;
+  if (l.emailPribadi) out.email = l.emailPribadi;
+  if (l.whatsapp) out.telp = l.whatsapp;
+  if (l.kontakDarurat) out.kontakDarurat = l.kontakDarurat;
+  if (l.hubDarurat) out.hubDarurat = l.hubDarurat;
+  if (l.tempatlahir) out.tempatLahir = l.tempatlahir;
+  if (l.tanggallahir) out.tanggalLahir = l.tanggallahir;
+  if (l.tempatlahir || l.tanggallahir) {
+    out.ttl = `${l.tempatlahir || p.tempatLahir || ''}${(l.tempatlahir || p.tempatLahir) && l.tanggallahir ? ', ' : ''}${l.tanggallahir || '-'}`;
+  }
+  if (l.dom_prov_nama) out.provinsi = l.dom_prov_nama;
+  if (l.dom_kab_nama) out.kabupaten = l.dom_kab_nama;
+  if (l.sat_prov_nama) out.provinsiTugas = l.sat_prov_nama;
+  if (l.sat_kab_nama) out.kabupatenTugas = l.sat_kab_nama;
+  if (l.JenjangMengajar) out.jenjang = l.JenjangMengajar;
+  if (l.statusGuru) out.statusGuru = l.statusGuru;
+  return out;
+}
+
 function isAutoLinearityNote(catatan, updatedBy) {
   const c = String(catatan || '').trim();
   const by = String(updatedBy || '').trim();
@@ -470,13 +497,14 @@ export async function mockCall(action, payload = {}, token = '') {
     if (syncPesertaLinearityGuard(db, p)) {
       writeDb(db);
     }
-    const newToken = makeSession({ role: 'user', userId: p.noAkun, nama: p.nama, kelas: p.kelas });
+    const mergedUser = mergeLaporDiriProfile(db, p);
+    const newToken = makeSession({ role: 'user', userId: p.noAkun, nama: mergedUser.nama, kelas: p.kelas });
     return {
       ok: true,
       data: {
         token: newToken,
         role: 'user',
-        user: p,
+        user: mergedUser,
         bootstrap: (await mockCall('public.bootstrap')).data,
       },
     };
@@ -665,7 +693,7 @@ export async function mockCall(action, payload = {}, token = '') {
       if (syncPesertaLinearityGuard(db, p)) {
         writeDb(db);
       }
-      return { ok: true, data: { role: 'user', user: p, bootstrap: (await mockCall('public.bootstrap')).data } };
+      return { ok: true, data: { role: 'user', user: mergeLaporDiriProfile(db, p), bootstrap: (await mockCall('public.bootstrap')).data } };
     }
     const s = db.staff.find((x) => x.staffId === session.userId) || session;
     return { ok: true, data: { role: session.role, user: s, bootstrap: (await mockCall('public.bootstrap')).data } };
@@ -977,8 +1005,9 @@ export async function mockCall(action, payload = {}, token = '') {
       .map((p) => {
         const laporRaw = db.laporDiri[p.noAkun];
         const rplRaw = db.rpl[p.noAkun];
+        const merged = laporRaw ? mergeLaporDiriProfile(db, p) : p;
         return {
-          ...p,
+          ...merged,
           laporDiri: laporRaw
             ? {
                 ...laporRaw,
@@ -1725,12 +1754,13 @@ export async function mockCall(action, payload = {}, token = '') {
     let waDosenDisplay = rawWa;
     if (rawWa.startsWith('0')) waDosenFormatted = `62${rawWa.slice(1)}`;
     else if (rawWa.startsWith('8')) { waDosenFormatted = `62${rawWa}`; waDosenDisplay = `0${rawWa}`; }
+    const lapor = db.laporDiri[p.noAkun];
     return {
       ok: true,
       data: {
         isOpen,
         noAkun: p.noAkun,
-        nama: p.nama,
+        nama: lapor?.namaLengkap || p.nama,
         kelas: p.kelas === 'Belum Diplot' ? '' : (p.kelas || ''),
         dosen: p.waliKelas || '',
         waDosenFormatted,
@@ -1751,11 +1781,11 @@ export async function mockCall(action, payload = {}, token = '') {
         return {
           noAkun: p.noAkun,
           nim: p.nim,
-          nama: p.nama,
+          nama: lapor?.namaLengkap || p.nama,
           ttl: p.ttl || '-',
           bidang: p.mapel || '-',
-          provinsi: lapor?.dom_prov_nama || p.provinsi || '-',
-          kota: lapor?.dom_kab_nama || p.kabupaten || '-',
+          provinsi: lapor?.sat_prov_nama || lapor?.dom_prov_nama || p.provinsiTugas || p.provinsi || '-',
+          kota: lapor?.sat_kab_nama || lapor?.dom_kab_nama || p.kabupatenTugas || p.kabupaten || '-',
           waPribadi: lapor?.whatsapp || p.telp || '',
           waDaruratRaw: lapor?.kontakDarurat || '',
           relasiDarurat: lapor?.hubDarurat || '',
@@ -2492,7 +2522,7 @@ export async function mockCall(action, payload = {}, token = '') {
       rows.push({
         noAkun: p.noAkun,
         nim: rec.nim || p.nim || '',
-        nama: p.nama,
+        nama: ld.namaLengkap || p.nama,
         mapel: p.mapel || '',
         kelasReguler: p.kelas || '',
         kelasInduksi,
@@ -2504,6 +2534,7 @@ export async function mockCall(action, payload = {}, token = '') {
         kabupatenTugas: ld.sat_kab_nama || p.kabupatenTugas || p.kabupaten || '',
         noPribadi: ld.whatsapp || p.telp || '',
         noDarurat: ld.kontakDarurat || '',
+        statusDarurat: ld.hubDarurat || '',
       });
       if (!grouped[kelasInduksi]) {
         grouped[kelasInduksi] = { kelas: kelasInduksi, dosen: dosenInduksi, waDosen, linkGrup, total: 0, sudah: 0, proses: 0, belum: 0 };
@@ -2579,12 +2610,13 @@ export async function mockCall(action, payload = {}, token = '') {
     const p = db.peserta.find((x) => x.noAkun === noAkun);
     if (!p) return { ok: false, message: 'Peserta tidak ditemukan.' };
     const rec = db.serdik[noAkun] || {};
+    const lapor = db.laporDiri[noAkun];
     return {
       ok: true,
       data: {
         noAkun: p.noAkun,
         nim: rec.nim || p.nim || '',
-        nama: p.nama,
+        nama: lapor?.namaLengkap || p.nama,
         bidang: p.mapel || '',
         kelas: p.kelas || '',
         linkSertifikat: rec.linkSertifikat || '',
@@ -2599,10 +2631,11 @@ export async function mockCall(action, payload = {}, token = '') {
     }
     const rows = db.peserta.map((p) => {
       const rec = db.serdik[p.noAkun] || {};
+      const lapor = db.laporDiri[p.noAkun];
       return {
         noAkun: p.noAkun,
         nim: rec.nim || p.nim || '',
-        nama: p.nama,
+        nama: lapor?.namaLengkap || p.nama,
         bidang: p.mapel || '',
         kelas: p.kelas || '',
         statusAktif: p.statusAktif || 'Aktif',
@@ -2737,6 +2770,7 @@ export async function mockCall(action, payload = {}, token = '') {
     if (!p) return { ok: false, message: 'Peserta tidak ditemukan.' };
     const sRec = db.serdik[noAkun] || {};
     const existing = db.distribusiSerdik[noAkun] || null;
+    const lapor = db.laporDiri[noAkun];
     return {
       ok: true,
       data: {
@@ -2744,7 +2778,7 @@ export async function mockCall(action, payload = {}, token = '') {
         student: {
           noAkun: p.noAkun,
           nim: existing?.nim || sRec.nim || p.nim || '',
-          nama: p.nama,
+          nama: lapor?.namaLengkap || p.nama,
           bidangStudi: p.mapel || '-',
           kelas: p.kelas || '-',
         },
@@ -2891,10 +2925,11 @@ export async function mockCall(action, payload = {}, token = '') {
     const rows = db.peserta.map((p) => {
       const sRec = db.serdik[p.noAkun] || {};
       const dRec = db.distribusiSerdik[p.noAkun] || null;
+      const lapor = db.laporDiri[p.noAkun];
       return {
         noAkun: p.noAkun,
         nim: dRec?.nim || sRec.nim || p.nim || '',
-        nama: p.nama,
+        nama: lapor?.namaLengkap || p.nama,
         bidangStudi: p.mapel || '',
         kelas: p.kelas || '',
         statusAktif: p.statusAktif || 'Aktif',
@@ -2902,7 +2937,7 @@ export async function mockCall(action, payload = {}, token = '') {
         metode: dRec?.metode || '',
         jadwalAmbil: dRec?.jadwalAmbil || '',
         addressText: dRec?.addressText || '',
-        phoneNumber: dRec?.phoneNumber || p.telp || '',
+        phoneNumber: dRec?.phoneNumber || lapor?.whatsapp || p.telp || '',
         editCount: dRec?.editCount || 0,
         alreadySubmitted: Boolean(dRec?.alreadySubmitted),
         tanggalDistribusi: dRec?.tanggalDistribusi || '',

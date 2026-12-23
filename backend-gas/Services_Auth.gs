@@ -88,8 +88,10 @@ function handleLoginPeserta_(payload) {
     return { ok: false, message: 'Nomor Akun atau NIK salah!' };
   }
 
-  const profile = mapPesertaRowToProfile_(row, ss.getSpreadsheetTimeZone());
-  syncPesertaLoginLinearityGuard_(ss, sheet, rowIdx, profile);
+  const rawProfile = mapPesertaRowToProfile_(row, ss.getSpreadsheetTimeZone());
+  syncPesertaLoginLinearityGuard_(ss, sheet, rowIdx, rawProfile);
+  const lapor = getExistingLaporDataByAkun_(rawProfile.noAkun);
+  const profile = lapor ? applyLaporDiriToProfile_(rawProfile, lapor) : rawProfile;
   const token = createSessionToken_({
     role: 'user',
     userId: profile.noAkun,
@@ -183,8 +185,10 @@ function handleGetMe_(session) {
     const rowIdx = findUniqueNoPesertaRow_(sheet, session.userId);
     if (rowIdx === -1) return { ok: false, message: 'Peserta tidak ditemukan.' };
     const row = sheet.getRange(rowIdx, 1, 1, Math.max(sheet.getLastColumn(), 25)).getValues()[0];
-    const profile = mapPesertaRowToProfile_(row, ss.getSpreadsheetTimeZone());
-    syncPesertaLoginLinearityGuard_(ss, sheet, rowIdx, profile);
+    const rawProfile = mapPesertaRowToProfile_(row, ss.getSpreadsheetTimeZone());
+    syncPesertaLoginLinearityGuard_(ss, sheet, rowIdx, rawProfile);
+    const lapor = getExistingLaporDataByAkun_(rawProfile.noAkun);
+    const profile = lapor ? applyLaporDiriToProfile_(rawProfile, lapor) : rawProfile;
     return {
       ok: true,
       data: {

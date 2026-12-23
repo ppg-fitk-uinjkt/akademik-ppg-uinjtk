@@ -35,12 +35,15 @@ function handleGetKelasMhs_(session, payload) {
     waDosenDisplay = '0' + waDosenRaw;
   }
 
+  const lapor = getExistingLaporDataByAkun_(targetAkun);
+  const resolvedNama = (lapor && lapor.namaLengkap) ? lapor.namaLengkap : String(row[3] || '-');
+
   return {
     ok: true,
     data: {
       isOpen: isKelasPublished_(),
       noAkun: cleanNoPeserta_(row[1]),
-      nama: String(row[3] || '-'),
+      nama: resolvedNama,
       kelas: kelas,
       dosen: dosen,
       waDosenFormatted: waDosenFormatted,
@@ -63,19 +66,23 @@ function handleGetKelasDosenStudents_(session) {
   const laporMap = {};
   const lSheet = ss.getSheetByName(SHEETS.LAPOR_DIRI);
   if (lSheet && lSheet.getLastRow() >= 2) {
-    const lRows = lSheet.getRange(2, 1, lSheet.getLastRow() - 1, Math.max(lSheet.getLastColumn(), 26)).getValues();
+    const lCols = Math.min(Math.max(lSheet.getLastColumn(), 40), 40);
+    const lRows = lSheet.getRange(2, 1, lSheet.getLastRow() - 1, lCols).getValues();
     lRows.forEach(function(r) {
-      laporMap[cleanNoPeserta_(r[1])] = {
+      const k = normalizeNoPeserta_(r[1]);
+      if (!k) return;
+      laporMap[k] = {
+        nama: String(r[2] || '').trim(),
         waPribadi: cleanNoPeserta_(r[16] || ''),
         waDarurat: cleanNoPeserta_(r[17] || ''),
         relasiDarurat: String(r[18] || ''),
-        provinsi: String(r[23] || r[22] || '').toUpperCase(),
-        kota: String(r[25] || r[24] || '').toUpperCase(),
+        provinsi: String(r[37] || r[36] || r[23] || r[22] || '').toUpperCase(),
+        kota: String(r[39] || r[38] || r[25] || r[24] || '').toUpperCase(),
       };
     });
   }
 
-  const pRows = pSheet.getRange(2, 1, pSheet.getLastRow() - 1, Math.max(pSheet.getLastColumn(), 35)).getValues();
+  const pRows = pSheet.getRange(2, 1, pSheet.getLastRow() - 1, Math.max(pSheet.getLastColumn(), 44)).getValues();
   const list = [];
   pRows.forEach(function(r) {
     const kelas = String(r[19] || '');
@@ -84,17 +91,17 @@ function handleGetKelasDosenStudents_(session) {
     if (session.role === 'wali_kelas' && session.kelasBinaan !== 'ALL' && kelas !== session.kelasBinaan) return;
 
     const akun = cleanNoPeserta_(r[1]);
-    const lapor = laporMap[akun] || {};
+    const lapor = laporMap[normalizeNoPeserta_(akun)] || {};
     const tglRaw = r[18];
     const tglStr = tglRaw instanceof Date ? Utilities.formatDate(tglRaw, tz, 'dd MMM yyyy') : String(tglRaw || '-');
     list.push({
       noAkun: akun,
       nim: String(r[2] || '-'),
-      nama: String(r[3] || ''),
+      nama: lapor.nama || String(r[3] || ''),
       ttl: (r[17] ? r[17] + ', ' : '') + tglStr,
       bidang: String(r[7] || '-'),
-      provinsi: lapor.provinsi || String(r[33] || '-'),
-      kota: lapor.kota || String(r[34] || '-'),
+      provinsi: lapor.provinsi || String(r[41] || r[32] || '-'),
+      kota: lapor.kota || String(r[42] || r[33] || '-'),
       waPribadi: lapor.waPribadi || cleanNoPeserta_(r[11] || ''),
       waDaruratRaw: lapor.waDarurat || '',
       relasiDarurat: lapor.relasiDarurat || '',

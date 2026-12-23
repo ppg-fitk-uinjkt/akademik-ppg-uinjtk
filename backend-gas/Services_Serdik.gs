@@ -209,12 +209,13 @@ function handleGetSerdikMhs_(session, payload) {
   if (!peserta) return { ok: false, message: 'Data peserta tidak ditemukan.' };
   const map = getSerdikMap_(ss);
   const rec = map[normalizeNoPeserta_(noAkun)] || {};
+  const lapor = getExistingLaporDataByAkun_(noAkun);
   return {
     ok: true,
     data: {
       noAkun: peserta.noAkun,
       nim: rec.nim || peserta.nim || '',
-      nama: peserta.nama,
+      nama: (lapor && lapor.namaLengkap) ? lapor.namaLengkap : peserta.nama,
       bidang: peserta.mapel || '',
       kelas: peserta.kelas || '',
       linkSertifikat: rec.linkSertifikat || '',
@@ -482,6 +483,7 @@ function handleGetDistribusiMhs_(session, payload) {
   const distMap = getDistribusiMap_(ss);
   const serdikRec = serdikMap[normalizeNoPeserta_(noAkun)] || {};
   const existing = distMap[normalizeNoPeserta_(noAkun)] || null;
+  const lapor = getExistingLaporDataByAkun_(noAkun);
   const config = getDistribusiConfigFromSettings_();
 
   return {
@@ -491,7 +493,7 @@ function handleGetDistribusiMhs_(session, payload) {
       student: {
         noAkun: peserta.noAkun,
         nim: (existing && existing.nim) || serdikRec.nim || peserta.nim || '',
-        nama: peserta.nama,
+        nama: (lapor && lapor.namaLengkap) ? lapor.namaLengkap : peserta.nama,
         bidangStudi: peserta.mapel || '-',
         kelas: peserta.kelas || '-',
       },

@@ -258,8 +258,11 @@ export default function KelasInduksiAdminPage({ forcedTab }) {
                           <p className="text-slate-500">{p.kabupatenTugas || '-'}</p>
                         </td>
                         <td className="px-4 py-3 font-mono">
-                          <p className="text-slate-800">Pribadi: {p.noPribadi || '-'}</p>
+                          <p className="text-slate-800">Aktif: {p.noPribadi || '-'}</p>
                           <p className="text-slate-500">Darurat: {p.noDarurat || '-'}</p>
+                          <p className="font-sans text-[11px] font-semibold text-slate-600 mt-0.5">
+                            Status Darurat: {p.statusDarurat || '-'}
+                          </p>
                         </td>
                         <td className="px-4 py-3">
                           <Badge tone={p.kelasInduksi === 'BELUM DIPLOT' ? 'warning' : 'info'}>{p.kelasInduksi}</Badge>

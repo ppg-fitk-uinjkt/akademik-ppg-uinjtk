@@ -102,6 +102,54 @@ function getPesertaAkunSetByKelas_(kelasBinaan) {
 }
 
 /**
+ * Setelah peserta memiliki data Lapor Diri, seluruh field profil yang cocok dengan
+ * header Lapor Diri otomatis beralih mengikuti data Lapor Diri untuk seluruh menu lainnya.
+ * Nomor Akun, NIK (password), dan Mapel (Bidang Studi) tetap mengacu pada master awal.
+ */
+function applyLaporDiriToProfile_(profile, lapor) {
+  if (!profile || !lapor) return profile;
+  const out = Object.assign({}, profile);
+  if (lapor.namaLengkap) out.nama = lapor.namaLengkap;
+  if (lapor.namaIjazahS1) out.namaIjazah = lapor.namaIjazahS1;
+  if (lapor.namaIbu) out.namaIbu = lapor.namaIbu;
+  if (lapor.satker_nama) out.instansi = lapor.satker_nama;
+  if (lapor.emailPribadi) out.email = lapor.emailPribadi;
+  if (lapor.whatsapp) out.telp = lapor.whatsapp;
+  if (lapor.kontakDarurat) out.kontakDarurat = lapor.kontakDarurat;
+  if (lapor.hubDarurat) out.hubDarurat = lapor.hubDarurat;
+  if (lapor.tempatlahir) out.tempatLahir = lapor.tempatlahir;
+  if (lapor.tanggallahir) out.tanggalLahir = lapor.tanggallahir;
+  if (lapor.tempatlahir || lapor.tanggallahir) {
+    let tglFormatted = String(lapor.tanggallahir || '');
+    if (/^\d{4}-\d{2}-\d{2}$/.test(tglFormatted)) {
+      const parts = tglFormatted.split('-');
+      const mIdx = Number(parts[1]) - 1;
+      if (mIdx >= 0 && mIdx < 12) {
+        tglFormatted = parts[2] + ' ' + BULAN_ID_FAST_[mIdx] + ' ' + parts[0];
+      }
+    }
+    out.ttl = (lapor.tempatlahir || profile.tempatLahir || '') + ((lapor.tempatlahir || profile.tempatLahir) && tglFormatted ? ', ' : '') + (tglFormatted || '-');
+  }
+  if (lapor.npk && !/^0+$/.test(lapor.npk)) out.npkNuptk = lapor.npk;
+  else if (lapor.nuptk && !/^0+$/.test(lapor.nuptk)) out.npkNuptk = lapor.nuptk;
+  if (lapor.nip && lapor.nip !== '-') out.nip = lapor.nip;
+  if (lapor.dom_prov_nama) out.provinsi = lapor.dom_prov_nama;
+  if (lapor.dom_kab_nama) out.kabupaten = lapor.dom_kab_nama;
+  if (lapor.dom_kec_nama) out.kecamatan = lapor.dom_kec_nama;
+  if (lapor.dom_kel_nama) out.kelurahan = lapor.dom_kel_nama;
+  if (lapor.dom_jalan) out.jalan = lapor.dom_jalan;
+  if (lapor.dom_rt) out.rt = lapor.dom_rt;
+  if (lapor.dom_rw) out.rw = lapor.dom_rw;
+  if (lapor.dom_kodepos) out.kodePos = lapor.dom_kodepos;
+  if (lapor.sat_jalan) out.alamatTempatTugas = lapor.sat_jalan;
+  if (lapor.sat_prov_nama) out.provinsiTugas = lapor.sat_prov_nama;
+  if (lapor.sat_kab_nama) out.kabupatenTugas = lapor.sat_kab_nama;
+  if (lapor.JenjangMengajar) out.jenjang = lapor.JenjangMengajar;
+  if (lapor.statusGuru) out.statusGuru = lapor.statusGuru;
+  return out;
+}
+
+/**
  * Pembacaan super-cepat ringkasan Data_Peserta tanpa membaca 70+ kolom Lapor Diri/RPL/Pra-UKIN.
  * Dipakai oleh modul Serdik, Distribusi Serdik, & Kelas Induksi agar muat 5-10x lebih cepat.
  */
@@ -111,24 +159,27 @@ function getPesertaSummaryList_(ss, session, withLaporContact) {
   const cols = Math.max(pSheet.getLastColumn(), 44);
   const pRows = pSheet.getRange(2, 1, pSheet.getLastRow() - 1, cols).getValues();
 
-  let contactMap = null;
-  if (withLaporContact) {
-    contactMap = {};
-    const lSheet = ss.getSheetByName(SHEETS.LAPOR_DIRI);
-    if (lSheet && lSheet.getLastRow() >= 2) {
-      const lCols = Math.min(Math.max(lSheet.getLastColumn(), 40), 40);
-      const lRows = lSheet.getRange(2, 1, lSheet.getLastRow() - 1, lCols).getValues();
-      for (let j = 0; j < lRows.length; j++) {
-        const lr = lRows[j];
-        const k = normalizeNoPeserta_(lr[1]);
-        if (!k) continue;
-        contactMap[k] = {
-          whatsapp: cleanNoPeserta_(lr[16]),
-          kontakDarurat: cleanNoPeserta_(lr[17]),
-          sat_prov_nama: String(lr[37] || lr[36] || '').toUpperCase(),
-          sat_kab_nama: String(lr[39] || lr[38] || '').toUpperCase(),
-        };
-      }
+  const contactMap = {};
+  const lSheet = ss.getSheetByName(SHEETS.LAPOR_DIRI);
+  if (lSheet && lSheet.getLastRow() >= 2) {
+    const lCols = withLaporContact ? Math.min(Math.max(lSheet.getLastColumn(), 40), 40) : 3;
+    const lRows = lSheet.getRange(2, 1, lSheet.getLastRow() - 1, lCols).getValues();
+    for (let j = 0; j < lRows.length; j++) {
+      const lr = lRows[j];
+      const k = normalizeNoPeserta_(lr[1]);
+      if (!k) continue;
+      contactMap[k] = withLaporContact
+        ? {
+            namaLengkap: String(lr[2] || '').trim(),
+            whatsapp: cleanNoPeserta_(lr[16]),
+            kontakDarurat: cleanNoPeserta_(lr[17]),
+            hubDarurat: String(lr[18] || '').trim(),
+            sat_prov_nama: String(lr[37] || lr[36] || lr[23] || lr[22] || '').toUpperCase(),
+            sat_kab_nama: String(lr[39] || lr[38] || lr[25] || lr[24] || '').toUpperCase(),
+          }
+        : {
+            namaLengkap: String(lr[2] || '').trim(),
+          };
     }
   }
 
@@ -149,21 +200,24 @@ function getPesertaSummaryList_(ss, session, withLaporContact) {
       const matchKelas = session.kelasBinaan === 'ALL' || (session.kelasBinaan && kelas === session.kelasBinaan);
       if (!matchPlot && !matchKelas) continue;
     }
+    const ld = contactMap[normalizeNoPeserta_(akun)] || {};
     const item = {
       noAkun: akun,
       nim: String(r[2] || '-'),
-      nama: String(r[3] || ''),
+      nama: ld.namaLengkap || String(r[3] || ''),
       mapel: String(r[7] || ''),
-      telp: cleanNoPeserta_(r[11]),
+      telp: ld.whatsapp || cleanNoPeserta_(r[11]),
+      kontakDarurat: ld.kontakDarurat || '',
+      hubDarurat: ld.hubDarurat || '',
       kelas: kelas,
       statusAktif: String(r[20] || 'Aktif'),
       provinsi: String(r[32] || ''),
       kabupaten: String(r[33] || ''),
-      provinsiTugas: String(r[41] || r[32] || ''),
-      kabupatenTugas: String(r[42] || r[33] || ''),
+      provinsiTugas: ld.sat_prov_nama || String(r[41] || r[32] || ''),
+      kabupatenTugas: ld.sat_kab_nama || String(r[42] || r[33] || ''),
     };
     if (withLaporContact) {
-      item.laporDiri = contactMap[normalizeNoPeserta_(akun)] || {};
+      item.laporDiri = ld;
     }
     out.push(item);
   }
@@ -375,9 +429,11 @@ function handleGetMonitoring_(session, payload) {
         if (!matchPlot && !matchKelas) continue;
       }
       const norm = normalizeNoPeserta_(profile.noAkun);
+      const laporObj = laporIndex[norm] || { filled: false, revisiStatus: 0 };
+      const mergedProfile = laporObj.filled ? applyLaporDiriToProfile_(profile, laporObj) : profile;
       seenAkun[norm] = true;
-      list.push(Object.assign({}, profile, {
-        laporDiri: laporIndex[norm] || { filled: false, revisiStatus: 0 },
+      list.push(Object.assign({}, mergedProfile, {
+        laporDiri: laporObj,
         rpl: rplIndex[norm] || { filled: false, revisiStatus: 0 },
         praUkin: ukinIndex[norm] || { linkVideo: '', linkPerangkat: '', verifVideo: 'Belum Dinilai', verifPerangkat: 'Belum Dinilai', catatanVideo: '', catatanPerangkat: '' },
       }));

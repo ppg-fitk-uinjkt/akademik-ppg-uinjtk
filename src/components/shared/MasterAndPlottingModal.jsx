@@ -195,7 +195,7 @@ export default function MasterAndPlottingModal({
     if (mode === 'serdik_io') return enrich(mapRowsToSerdikImport(sourceRows));
     if (mode === 'distribusi_io') return enrich(mapRowsToDistribusiImport(sourceRows));
     if (mode === 'status_io') return enrich(mapRowsToStatusPesertaImport(sourceRows, peserta));
-    return enrich(mapRowsToPlottingWalas(sourceRows));
+    return enrich(mapRowsToPlottingWalas(sourceRows, peserta));
   }, [sourceRows, mode, staff, peserta, existingAkunSet, nonAktifAkunSet]);
 
   const masterNewRowsCount = useMemo(
@@ -584,8 +584,8 @@ export default function MasterAndPlottingModal({
             Menghasilkan file Microsoft Excel (.xlsx) siap olah untuk seluruh hasil isian Lapor Diri dan rekap terpadu antar modul.
           </StatusBanner>
         ) : (
-          <StatusBanner tone="success" title="Template Pembagian Kelas & Wali Kelas (DPA) (.XLSX — Peserta Aktif)">
-            {`Terdapat ${activeCount} peserta Aktif (${nonAktifCount} Non-Aktif dikecualikan). Provinsi Tugas, Kabupaten/Kota Tugas, Nomor Pribadi & Darurat diambil otomatis dari Lapor Diri.`}
+          <StatusBanner tone="success" title="Template Import Pembagian Kelas 5 Kolom (.XLSX — Peserta Aktif)">
+            {`Terdapat ${activeCount} peserta Aktif (${nonAktifCount} Non-Aktif dikecualikan). Cukup impor 5 kolom: Nomor Akun, Nama Kelas, Nama Wali Kelas, Nomor Wali Kelas, & Link Grup Kelas. Nama Lengkap, Provinsi/Kabupaten Tugas, No. Telepon Aktif, No. Darurat, & Status Kontak Darurat otomatis diambil dari Lapor Diri.`}
           </StatusBanner>
         )}
 
@@ -1119,8 +1119,8 @@ export default function MasterAndPlottingModal({
                     )}
                     {mode === 'plotting' && (
                       <>
-                        <th className="px-3 py-2">Kelas</th>
-                        <th className="px-3 py-2">Wali Kelas (DPA)</th>
+                        <th className="px-3 py-2">Nama Kelas</th>
+                        <th className="px-3 py-2">Nama &amp; Nomor Wali Kelas</th>
                       </>
                     )}
                     {mode === 'induksi_io' && (
@@ -1241,7 +1241,10 @@ export default function MasterAndPlottingModal({
                       {mode === 'plotting' && (
                         <>
                           <td className="px-3 py-1.5 font-bold ppg-text-primary">{row.kelas || '-'}</td>
-                          <td className="px-3 py-1.5">{row.waliKelas || '-'}</td>
+                          <td className="px-3 py-1.5">
+                            <div>{row.waliKelas || '-'}</div>
+                            {row.waWaliKelas && <div className="font-mono text-[11px] text-slate-500">{row.waWaliKelas}</div>}
+                          </td>
                         </>
                       )}
                       {mode === 'induksi_io' && (

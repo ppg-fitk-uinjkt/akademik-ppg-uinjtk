@@ -53,13 +53,14 @@ function handleGetInduksiMhs_(session, payload) {
 
   const induksiMap = getKelasInduksiMap_(ss);
   const rec = induksiMap[normalizeNoPeserta_(noAkun)] || {};
+  const lapor = getExistingLaporDataByAkun_(noAkun);
 
   return {
     ok: true,
     data: {
       noAkun: peserta.noAkun,
       nim: rec.nim || peserta.nim || '',
-      nama: peserta.nama,
+      nama: (lapor && lapor.namaLengkap) ? lapor.namaLengkap : peserta.nama,
       bidang: peserta.mapel,
       kelasInduksi: rec.kelasInduksi || 'BELUM DIPLOT',
       dosenInduksi: rec.dosenInduksi || 'BELUM DITENTUKAN',
@@ -164,6 +165,7 @@ function handleGetInduksiResume_(session) {
       kabupatenTugas: ld.sat_kab_nama || p.kabupatenTugas || p.kabupaten || '',
       noPribadi: ld.whatsapp || p.telp || '',
       noDarurat: ld.kontakDarurat || '',
+      statusDarurat: ld.hubDarurat || '',
     });
 
     if (!grouped[kelasInduksi]) {
