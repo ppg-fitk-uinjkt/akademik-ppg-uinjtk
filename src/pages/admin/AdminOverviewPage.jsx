@@ -11,11 +11,13 @@ import {
   ClipboardCheck,
   Loader2,
   Sliders,
+  Download,
 } from 'lucide-react';
 import { callApi } from '../../services/apiClient';
 import { useMonitoringData } from '../../services/monitoringStore';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
+import { downloadOverviewExportXlsx } from '../../utils/excelTemplateUtils';
 import Card from '../../components/ui/Card';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
@@ -291,6 +293,17 @@ export default function AdminOverviewPage({ onNavigate }) {
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
+          <Button
+            variant="emerald"
+            size="sm"
+            icon={Download}
+            onClick={async () => {
+              const total = await downloadOverviewExportXlsx(filteredPeserta);
+              showToast('success', `Export Semua Proses (.xlsx) diunduh (${total} peserta).`);
+            }}
+          >
+            Export (.xlsx)
+          </Button>
           <Button variant="outline" size="sm" icon={Sliders} onClick={() => onNavigate('/admin/moduls')}>
             Kelola Modul ({data.moduls?.length || 0})
           </Button>

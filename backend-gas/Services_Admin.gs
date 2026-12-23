@@ -146,12 +146,12 @@ function handleGetMonitoring_(session, payload) {
   if (session.role !== 'admin' && session.role !== 'wali_kelas' && !hasPermission_(session, 'lihat_monitoring')) {
     return { ok: false, message: 'Akses ditolak.' };
   }
-  const currentVersion = getDataVersion_();
+  const ss = getMasterSpreadsheet_();
+  const currentVersion = getLiveSpreadsheetFingerprint_(ss);
   if (payload && payload.knownVersion && String(payload.knownVersion) === String(currentVersion)) {
     return { ok: true, data: { unchanged: true, version: currentVersion } };
   }
 
-  const ss = getMasterSpreadsheet_();
   const tz = ss.getSpreadsheetTimeZone();
   const pSheet = ss.getSheetByName(SHEETS.PESERTA);
 
@@ -269,13 +269,20 @@ function handleGetMonitoring_(session, payload) {
     const rRows = rSheet.getRange(2, 1, rSheet.getLastRow() - 1, 11).getValues();
     rRows.forEach(function(r) {
       const key = normalizeNoPeserta_(r[1]);
+      if (!key) return;
+      const ped = String(r[3] || '');
+      const per = String(r[4] || '');
+      const pro = String(r[5] || '');
+      const adm = String(r[6] || '');
+      const ino = String(r[7] || '');
+      if (!ped && !per && !pro && !adm && !ino) return;
       rplIndex[key] = {
         filled: true,
-        pedagogik: String(r[3] || ''),
-        perangkat: String(r[4] || ''),
-        profesional: String(r[5] || ''),
-        administrasi: String(r[6] || ''),
-        inovasi: String(r[7] || ''),
+        pedagogik: ped,
+        perangkat: per,
+        profesional: pro,
+        administrasi: adm,
+        inovasi: ino,
         revisiStatus: Number(r[COL_RPL_STATUS_REVISI] || 0),
         verifStatus: String(r[9] || 'Menunggu Verifikasi'),
         catatanVerifikator: String(r[10] || ''),
@@ -289,9 +296,14 @@ function handleGetMonitoring_(session, payload) {
   if (uSheet && uSheet.getLastRow() >= 2) {
     const uRows = uSheet.getRange(2, 1, uSheet.getLastRow() - 1, 11).getValues();
     uRows.forEach(function(r) {
-      ukinIndex[normalizeNoPeserta_(r[0])] = {
-        linkVideo: String(r[3] || ''),
-        linkPerangkat: String(r[4] || ''),
+      const key = normalizeNoPeserta_(r[0]);
+      if (!key) return;
+      const lv = String(r[3] || '');
+      const lp = String(r[4] || '');
+      if (!lv && !lp && !String(r[5] || '') && !String(r[6] || '')) return;
+      ukinIndex[key] = {
+        linkVideo: lv,
+        linkPerangkat: lp,
         verifVideo: String(r[5] || 'Belum Dinilai'),
         verifPerangkat: String(r[6] || 'Belum Dinilai'),
         catatanVideo: String(r[7] || ''),
@@ -322,54 +334,6 @@ function handleGetMonitoring_(session, payload) {
         rpl: rplIndex[norm] || { filled: false, revisiStatus: 0 },
         praUkin: ukinIndex[norm] || { linkVideo: '', linkPerangkat: '', verifVideo: 'Belum Dinilai', verifPerangkat: 'Belum Dinilai', catatanVideo: '', catatanPerangkat: '' },
       }));
-    }
-  }
-
-  // Sinkronkan baris Lapor Diri / RPL / Pra UKIN yang belum tercatat di Data_Peserta agar benar-benar tersimpan ke database
-  if (session.role === 'admin') {
-    const orphanKeys = Object.keys(laporIndex).concat(Object.keys(rplIndex)).concat(Object.keys(ukinIndex));
-    const missingPesertaRows = [];
-    let nextSeq = pSheet ? Math.max(pSheet.getLastRow(), 1) : 1;
-    orphanKeys.forEach(function(norm) {
-      if (!norm || seenAkun[norm]) return;
-      seenAkun[norm] = true;
-      const ld = laporIndex[norm];
-      const newProfileRow = padMatrixRow_([], 48);
-      newProfileRow[0] = nextSeq++;
-      newProfileRow[1] = "'" + norm;
-      newProfileRow[2] = '-';
-      newProfileRow[3] = (ld && ld.namaLengkap) ? ld.namaLengkap : ('Peserta ' + norm);
-      newProfileRow[5] = 'Laki-laki';
-      newProfileRow[6] = (ld && ld.satker_nama) ? ld.satker_nama : '';
-      newProfileRow[7] = 'Pendidikan Agama Islam';
-      newProfileRow[8] = (ld && ld.namaIjazahS1) ? ld.namaIjazahS1 : '';
-      newProfileRow[10] = (ld && ld.emailPribadi) ? ld.emailPribadi : '';
-      newProfileRow[11] = (ld && ld.whatsapp) ? ("'" + cleanNoPeserta_(ld.whatsapp)) : '';
-      newProfileRow[13] = "'" + norm;
-      newProfileRow[17] = (ld && ld.tempatlahir) ? ld.tempatlahir : '';
-      newProfileRow[18] = (ld && ld.tanggallahir) ? ld.tanggallahir : '';
-      newProfileRow[20] = 'Aktif';
-      newProfileRow[21] = 'Auto-sinkron dari data modul ke Data_Peserta';
-      newProfileRow[23] = new Date();
-      newProfileRow[24] = 'system-sync';
-      if (ld) {
-        newProfileRow[32] = String(ld.dom_prov_nama || '').toUpperCase();
-        newProfileRow[33] = String(ld.dom_kab_nama || '').toUpperCase();
-        newProfileRow[41] = String(ld.sat_prov_nama || '').toUpperCase();
-        newProfileRow[42] = String(ld.sat_kab_nama || '').toUpperCase();
-        newProfileRow[43] = ld.JenjangMengajar || '';
-        newProfileRow[46] = ld.statusGuru || '';
-      }
-      missingPesertaRows.push(newProfileRow);
-      list.push(Object.assign({}, mapPesertaRowToProfile_(newProfileRow, tz), {
-        laporDiri: ld || { filled: false, revisiStatus: 0 },
-        rpl: rplIndex[norm] || { filled: false, revisiStatus: 0 },
-        praUkin: ukinIndex[norm] || { linkVideo: '', linkPerangkat: '', verifVideo: 'Belum Dinilai', verifPerangkat: 'Belum Dinilai', catatanVideo: '', catatanPerangkat: '' },
-      }));
-    });
-    if (missingPesertaRows.length > 0) {
-      const targetPSheet = ensurePesertaSheetColumns_(ss);
-      targetPSheet.getRange(targetPSheet.getLastRow() + 1, 1, missingPesertaRows.length, 48).setValues(missingPesertaRows);
     }
   }
 
@@ -824,7 +788,12 @@ function handleResetRevisi_(session, payload) {
   if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
   const noAkun = cleanNoPeserta_(payload.noAkun || '');
   const modul = payload.modul === 'rpl' ? 'rpl' : 'lapor-diri';
-  const catatan = String(payload.catatan || 'Reset kuota revisi oleh Admin').trim();
+  const catatan = String(payload.catatan || 'Pengaturan kuota revisi oleh Admin').trim();
+  let nextRevisi = Number(payload.targetRevisi);
+  if (isNaN(nextRevisi) || payload.targetRevisi === undefined || payload.targetRevisi === null || payload.targetRevisi === '') {
+    nextRevisi = 0;
+  }
+  nextRevisi = Math.max(0, Math.min(MAX_REVISI, Math.floor(nextRevisi)));
 
   const ss = getMasterSpreadsheet_();
   const sheetName = modul === 'rpl' ? SHEETS.RPL : SHEETS.LAPOR_DIRI;
@@ -836,14 +805,14 @@ function handleResetRevisi_(session, payload) {
   if (rowIdx === -1) return { ok: false, message: 'Peserta belum memiliki data pada modul ini.' };
 
   const beforeVal = sheet.getRange(rowIdx, colIdx).getValue();
-  sheet.getRange(rowIdx, colIdx).setValue(0);
+  sheet.getRange(rowIdx, colIdx).setValue(nextRevisi);
 
   appendAuditLog_({
     actorRole: session.role, actorId: session.userId, actorName: session.nama,
     targetNoAkun: noAkun, targetSheet: sheetName, actionType: 'RESET_REVISI',
-    summary: 'Reset kuota revisi ' + modul + ' menjadi 0',
+    summary: 'Mengatur kuota revisi ' + modul + ' menjadi ' + nextRevisi + '/' + MAX_REVISI + ' (Sisa ' + (MAX_REVISI - nextRevisi) + 'x edit)',
     beforeData: { revisiStatus: beforeVal },
-    afterData: { revisiStatus: 0 },
+    afterData: { revisiStatus: nextRevisi },
     catatan: catatan,
   });
 
@@ -1402,7 +1371,7 @@ function handleImportNimBatch_(session, payload) {
     const lastRow = pSheet.getLastRow();
     if (lastRow < 2) return { ok: false, message: 'Data_Peserta masih kosong.' };
 
-    const pData = pSheet.getRange(2, 1, lastRow - 1, 4).getValues();
+    const pData = pSheet.getRange(2, 1, lastRow - 1, 21).getValues();
     const indexMap = {};
     for (let i = 0; i < pData.length; i++) {
       const k = normalizeNoPeserta_(pData[i][1]);
@@ -1430,7 +1399,12 @@ function handleImportNimBatch_(session, payload) {
         skipped++;
         return;
       }
-      pData[indexMap[norm]][2] = "'" + nim;
+      const pRowRef = pData[indexMap[norm]];
+      if (String(pRowRef[20] || 'Aktif').trim().toLowerCase() === 'non-aktif') {
+        skipped++;
+        return;
+      }
+      pRowRef[2] = "'" + nim;
       updated++;
       if (serdikMap[norm] !== undefined) {
         serdikData[serdikMap[norm]][1] = "'" + nim;
@@ -1439,7 +1413,7 @@ function handleImportNimBatch_(session, payload) {
     });
 
     if (updated > 0) {
-      pSheet.getRange(2, 1, pData.length, 4).setValues(pData);
+      pSheet.getRange(2, 1, pData.length, 21).setValues(pData);
     }
     if (serdikSheet && serdikSynced > 0) {
       serdikSheet.getRange(2, 1, serdikData.length, 2).setValues(serdikData);

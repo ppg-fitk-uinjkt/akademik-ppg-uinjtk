@@ -14,6 +14,7 @@ import { callApi } from '../../services/apiClient';
 import { useMonitoringData } from '../../services/monitoringStore';
 import { useToast } from '../../context/ToastContext';
 import { loadXlsx } from '../../utils/externalLibs';
+import { downloadProgresLaporDiriExportXlsx } from '../../utils/excelTemplateUtils';
 import Card from '../../components/ui/Card';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
@@ -401,6 +402,19 @@ export default function MonitoringProgresLaporDiriPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2 shrink-0">
+          <Button
+            variant="outline"
+            size="sm"
+            icon={Download}
+            className="bg-white/10 text-white border-white/25 hover:bg-white/20"
+            onClick={async () => {
+              const source = filteredDatabaseRows.length ? filteredDatabaseRows : databaseRows;
+              const total = await downloadProgresLaporDiriExportXlsx(source, peserta);
+              showToast('success', `Export Progres Lapor Diri (.xlsx) diunduh (${total} peserta).`);
+            }}
+          >
+            Export Progres (.xlsx)
+          </Button>
           <Button variant="emerald" size="sm" icon={RefreshCw} loading={loadingPortal} onClick={loadPortalData}>
             Muat Ulang Data Live
           </Button>

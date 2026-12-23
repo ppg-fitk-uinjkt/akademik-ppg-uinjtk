@@ -136,7 +136,7 @@ export default function AdminSerdikPage({ forcedTab }) {
                 size="sm"
                 icon={FileSpreadsheet}
                 onClick={async () => {
-                  const total = await downloadSerdikExportXlsx(activeRows);
+                  const total = await downloadSerdikExportXlsx(activeRows, peserta);
                   showToast('success', `Export Data Serdik (.xlsx) diunduh (${total} peserta aktif, kunci Nomor Akun).`);
                 }}
               >

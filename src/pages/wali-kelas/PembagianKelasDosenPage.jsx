@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
   Clock,
+  Download,
   ExternalLink,
   Link2,
   MessageCircle,
@@ -12,8 +13,10 @@ import {
   XCircle,
 } from 'lucide-react';
 import { callApi } from '../../services/apiClient';
+import { useMonitoringData } from '../../services/monitoringStore';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
+import { downloadDosenKelasExportXlsx } from '../../utils/excelTemplateUtils';
 import Card from '../../components/ui/Card';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
@@ -32,6 +35,7 @@ function formatWaNumber(raw) {
 export default function PembagianKelasDosenPage({ readOnly = false }) {
   const { user } = useAuth();
   const { showToast } = useToast();
+  const { peserta } = useMonitoringData({ intervalMs: 0 });
 
   const [students, setStudents] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -181,13 +185,27 @@ export default function PembagianKelasDosenPage({ readOnly = false }) {
   return (
     <PageTransition className="space-y-5">
       {!readOnly && (
-        <div>
-          <h2 className="text-xl font-extrabold text-slate-900">
-            Grup WhatsApp &amp; Perwalian Kelas ({user?.kelasBinaan || 'Semua'})
-          </h2>
-          <p className="text-xs sm:text-sm text-slate-500">
-            Kelola tautan Grup WA kelas, hubungi nomor pribadi/darurat mahasiswa aktif, dan catat status kehadiran grup.
-          </p>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-xl font-extrabold text-slate-900">
+              Grup WhatsApp &amp; Perwalian Kelas ({user?.kelasBinaan || 'Semua'})
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-500">
+              Kelola tautan Grup WA kelas, hubungi nomor pribadi/darurat mahasiswa aktif, dan catat status kehadiran grup.
+            </p>
+          </div>
+          <Button
+            variant="emerald"
+            size="sm"
+            icon={Download}
+            disabled={!filtered.length}
+            onClick={async () => {
+              const total = await downloadDosenKelasExportXlsx(filtered, peserta);
+              showToast('success', `Export Perwalian Kelas (.xlsx) diunduh (${total} mahasiswa).`);
+            }}
+          >
+            Export Kelas (.xlsx)
+          </Button>
         </div>
       )}
 

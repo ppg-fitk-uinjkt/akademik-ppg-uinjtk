@@ -210,6 +210,7 @@ function handleImportPraUkinBatch_(session, payload) {
     let updatedExisting = 0;
     let pUpdated = 0;
     let total = 0;
+    let skipped = 0;
     const now = new Date();
 
     for (let idx = 0; idx < rows.length; idx++) {
@@ -217,6 +218,10 @@ function handleImportPraUkinBatch_(session, payload) {
       const noAkun = cleanNoPeserta_(item.noAkun || '');
       const norm = normalizeNoPeserta_(noAkun);
       if (!norm) continue;
+      if (pMap[norm] !== undefined && String(pMatrix[pMap[norm]][20] || 'Aktif').trim().toLowerCase() === 'non-aktif') {
+        skipped++;
+        continue;
+      }
 
       const uPos = uMap[norm];
       if (uPos !== undefined) {
@@ -266,7 +271,7 @@ function handleImportPraUkinBatch_(session, payload) {
     } else {
       bumpDataVersion_();
     }
-    return { ok: true, data: { updated: total } };
+    return { ok: true, data: { updated: total, skipped: skipped } };
   } finally {
     lock.releaseLock();
   }

@@ -459,55 +459,6 @@ function handleListVerifikasiAdmin_(session, payload) {
     });
   });
 
-  if (session.role === 'admin') {
-    Object.keys(laporMap).forEach(function(norm) {
-      if (seenNorm[norm]) return;
-      const lapor = laporMap[norm];
-      const v = verifMap[norm] || { linearity: { status: '', reason: '' } };
-      const derived = deriveOverallVerifStatus_(v);
-      const fallbackBidang = 'Pendidikan Agama Islam';
-      const autoLin = evaluateLinearityGas_({
-        bidangStudi: fallbackBidang,
-        jenjang: lapor.jenjangPendidikan || 'S1',
-        prodiS1: lapor.prodiS1 || '',
-        prodiS2: lapor.s2Prodi || '',
-        tmtPendidik: lapor.tmtMengajar || '',
-        jenisPt: lapor.jenisPt || 'Umum',
-        ptName: lapor.ptS1 || '',
-      }, masterGas);
-      records.push({
-        noAkun: lapor.rawAkun || norm,
-        nim: '-',
-        nama: lapor.namaLengkap || lapor.namaIjazah || ('Peserta ' + norm),
-        namaIjazah: lapor.namaIjazah || lapor.namaLengkap || '-',
-        studyField: fallbackBidang,
-        kelas: '',
-        verifikatorLinieritas: '',
-        statusAktif: autoLin.status === 'TIDAK LINIER' && derived.status !== 'Sesuai' ? 'Non-Aktif' : 'Aktif',
-        tempatLahir: lapor.tempatLahir || '',
-        tanggalLahir: lapor.tanggalLahir,
-        provinsiLms: lapor.provinsiLms || '',
-        kotaLms: lapor.kotaLms || '',
-        bachelorInstitution: lapor.ptS1,
-        bachelorProgram: lapor.prodiS1,
-        s2Prodi: lapor.s2Prodi,
-        jenjangPendidikan: lapor.jenjangPendidikan,
-        jenisPt: lapor.jenisPt,
-        tmtMengajar: lapor.tmtMengajar,
-        autoLinearity: autoLin,
-        graduationDate: lapor.tanggalLulusS1,
-        diplomaNumber: lapor.nomorIjazahS1,
-        diplomaUrl: lapor.fileIjazahS1,
-        ktpUrl: lapor.fileKtp,
-        linearity: v.linearity,
-        overallStatus: derived.status,
-        overallReason: derived.reason,
-        updatedAt: v.updatedAt || '',
-        updatedBy: v.updatedBy || '',
-      });
-    });
-  }
-
   return {
     ok: true,
     data: {
@@ -655,6 +606,20 @@ function handleSaveVerifikasiBatchAdmin_(session, payload) {
       if (k) indexByAkun[k] = i;
     }
 
+    const skipNonAktif = Boolean(payload && payload.skipNonAktif);
+    const pAllGlobal = pSheet && pSheet.getLastRow() >= 2
+      ? pSheet.getRange(2, 1, pSheet.getLastRow() - 1, Math.max(pSheet.getLastColumn(), 25)).getValues()
+      : [];
+    const pNonAktifMap = {};
+    if (skipNonAktif) {
+      for (let pi = 0; pi < pAllGlobal.length; pi++) {
+        const ak = normalizeNoPeserta_(pAllGlobal[pi][1]);
+        if (ak && String(pAllGlobal[pi][20] || 'Aktif').trim().toLowerCase() === 'non-aktif') {
+          pNonAktifMap[ak] = true;
+        }
+      }
+    }
+
     const now = new Date();
     const newRows = [];
     let saved = 0;
@@ -665,6 +630,7 @@ function handleSaveVerifikasiBatchAdmin_(session, payload) {
       const noAkun = cleanNoPeserta_(typeof rawItem === 'string' ? rawItem : (rawItem && rawItem.noAkun) || '');
       const normKey = normalizeNoPeserta_(noAkun);
       if (!normKey) { skipped++; continue; }
+      if (skipNonAktif && pNonAktifMap[normKey]) { skipped++; continue; }
       if (session.role !== 'admin' && !scopeMap[normKey]) { skipped++; continue; }
 
       const st = (rawItem && rawItem.status) || defaultStatus;

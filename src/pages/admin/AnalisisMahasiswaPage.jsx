@@ -241,6 +241,8 @@ export default function AnalisisMahasiswaPage() {
         return {
           No: idx + 1,
           'Nomor Akun': p.noAkun,
+          NIM: p.nim && p.nim !== '-' ? p.nim : '',
+          'Nama Lengkap Sesuai Lapor Diri': ld.namaLengkap || p.nama || '',
           'Nama Lengkap': p.nama,
           'Bidang Studi': bidStudi,
           'Sumber Dana': p.sumberDana || '',
@@ -412,10 +414,12 @@ export default function AnalisisMahasiswaPage() {
   const handleDownloadXlsxMassal = async () => {
     if (!individuFiltered.length) return;
     const XLSX = await loadXlsx();
-    const exportCols = allHeaders;
+    const exportCols = allHeaders.filter((h) => !String(h || '').startsWith('__'));
     const aoa = [
       exportCols,
-      ...individuFiltered.map((row) => exportCols.map((h) => String(row[h] ?? ''))),
+      ...individuFiltered.map((row, idx) =>
+        exportCols.map((h) => (h === 'No' ? String(idx + 1) : String(row[h] ?? '')))
+      ),
     ];
     const ws = XLSX.utils.aoa_to_sheet(aoa);
     const range = XLSX.utils.decode_range(ws['!ref'] || 'A1:A1');

@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ClipboardCheck, Eye, GraduationCap, Loader2, ShieldCheck, Users } from 'lucide-react';
+import { ClipboardCheck, Download, Eye, GraduationCap, Loader2, ShieldCheck, Users } from 'lucide-react';
 import { callApi } from '../../services/apiClient';
 import { useMonitoringData } from '../../services/monitoringStore';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
+import { downloadOverviewExportXlsx } from '../../utils/excelTemplateUtils';
 import Card from '../../components/ui/Card';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
@@ -111,14 +112,27 @@ export default function WaliKelasDashboardPage({ onNavigate }) {
 
   return (
     <PageTransition className="space-y-5">
-      <div>
-        <h2 className="text-xl font-extrabold text-slate-900 flex items-center gap-2">
-          <GraduationCap className="w-6 h-6 text-blue-600" />
-          Portal Wali Kelas — Kelas {user?.kelasBinaan || '-'}
-        </h2>
-        <p className="text-xs sm:text-sm text-slate-500">
-          Pantau progres peserta kelas binaan, lakukan verifikasi Pra UKIN, kelola grup WA perwalian, dan buka Bypass Preview.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-extrabold text-slate-900 flex items-center gap-2">
+            <GraduationCap className="w-6 h-6 text-blue-600" />
+            Portal Wali Kelas — Kelas {user?.kelasBinaan || '-'}
+          </h2>
+          <p className="text-xs sm:text-sm text-slate-500">
+            Pantau progres peserta kelas binaan, lakukan verifikasi Pra UKIN, kelola grup WA perwalian, dan buka Bypass Preview.
+          </p>
+        </div>
+        <Button
+          variant="emerald"
+          size="sm"
+          icon={Download}
+          onClick={async () => {
+            const count = await downloadOverviewExportXlsx(peserta);
+            showToast('success', `Export data binaan (.xlsx) selesai (${count} peserta).`);
+          }}
+        >
+          Export (.xlsx)
+        </Button>
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">

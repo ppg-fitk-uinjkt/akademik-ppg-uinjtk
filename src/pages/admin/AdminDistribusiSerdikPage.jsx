@@ -255,7 +255,7 @@ export default function AdminDistribusiSerdikPage({ forcedTab }) {
                 size="sm"
                 icon={FileSpreadsheet}
                 onClick={async () => {
-                  const total = await downloadDistribusiExportXlsx(activeRows);
+                  const total = await downloadDistribusiExportXlsx(activeRows, peserta);
                   showToast('success', `Export Status Distribusi (.xlsx) diunduh (${total} peserta aktif).`);
                 }}
               >

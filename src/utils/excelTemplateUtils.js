@@ -8,6 +8,7 @@
  */
 
 import { loadXlsx } from './externalLibs';
+import { getRplAssessmentProgress, getRplComponents, hasAnyKelasInPeserta, hasRealKelas } from './rplUtils';
 
 export const MASTER_COLUMNS_35 = [
   'No',
@@ -199,8 +200,11 @@ export const LAPOR_DIRI_IMPORT_COLUMNS_66 = [
 ];
 
 export const REKAP_TERPADU_COLUMNS = [
+  'No',
   'Nomor Akun',
-  'Nama Lengkap',
+  'NIM',
+  'Nama Lengkap Sesuai Lapor Diri',
+  'Nama Lengkap (Master)',
   'Status Keaktifan',
   'Catatan Non-Aktif',
   'Mapel Terdaftar',
@@ -223,6 +227,31 @@ export const REKAP_TERPADU_COLUMNS = [
   'Rata-rata Skor RPL',
   'Status Pra UKIN',
 ];
+
+function cleanNimExport(rawNim, pesertaObj) {
+  const v = String(rawNim || pesertaObj?.nim || '').trim();
+  return !v || v === '-' ? '' : v;
+}
+
+function getNamaLaporDiriExport(item, pesertaObj) {
+  return String(
+    item?.laporDiri?.namaLengkap ||
+      pesertaObj?.laporDiri?.namaLengkap ||
+      item?.namaLengkap ||
+      item?.nama ||
+      pesertaObj?.nama ||
+      ''
+  ).trim();
+}
+
+function buildPesertaLookupMap(pesertaList = []) {
+  const m = new Map();
+  (pesertaList || []).forEach((p) => {
+    const k = String(p.noAkun || '').trim();
+    if (k) m.set(k, p);
+  });
+  return m;
+}
 
 function asTextCell(val) {
   return val === null || val === undefined ? '' : String(val);
@@ -310,9 +339,18 @@ export async function downloadMasterTemplateCsv(includeExample = true) {
 }
 
 export async function downloadMasterExportXlsx(pesertaList = []) {
+  const exportHeaders = [
+    'No',
+    'Nomor Akun',
+    'NIM',
+    'Nama Lengkap Sesuai Lapor Diri',
+    ...MASTER_COLUMNS_35.slice(2),
+  ];
   const rows = (pesertaList || []).map((p, idx) => [
     String(idx + 1),
     p.noAkun || '',
+    cleanNimExport(p.nim, p),
+    getNamaLaporDiriExport(p, p),
     p.nama || '',
     p.kategoriPeserta || '',
     p.jk || '',
@@ -350,7 +388,7 @@ export async function downloadMasterExportXlsx(pesertaList = []) {
   await triggerXlsxDownload(
     `Export_Database_Peserta_${stamp}.xlsx`,
     'Database_Peserta',
-    MASTER_COLUMNS_35,
+    exportHeaders,
     rows
   );
   return rows.length;
@@ -383,15 +421,34 @@ export async function downloadActivePlottingTemplateCsv(pesertaList = [], templa
   const activeOnly = pesertaList.filter(
     (p) => p.statusAktif === 'Aktif' && String(p.nonAktifPermanen || '').toLowerCase() !== 'ya'
   );
-  const rows = activeOnly.map((p) => {
+  const exportHeaders = [
+    'No',
+    'Nomor Akun',
+    'NIM',
+    'Nama Lengkap Sesuai Lapor Diri',
+    'Bidang Studi',
+    'Provinsi Tugas',
+    'Nomor Pribadi',
+    'Nomor Darurat',
+    'Kabupaten/Kota Tugas',
+    'Kelas',
+    'Nama Wali Kelas (DPA)',
+    'Nomor Wali Kelas',
+    'Link Grup Kelas',
+    'Status Grup WA',
+  ];
+  const rows = activeOnly.map((p, idx) => {
     const ld = p.laporDiri || {};
     const provTugas = ld.sat_prov_nama || p.provinsiTugas || p.provinsi || '';
     const kabTugas = ld.sat_kab_nama || p.kabupatenTugas || p.kabupaten || '';
     const noPribadi = ld.whatsapp || p.telp || '';
     const noDarurat = ld.kontakDarurat || '';
     return [
+      String(idx + 1),
       p.noAkun || '',
-      p.nama || '',
+      cleanNimExport(p.nim, p),
+      getNamaLaporDiriExport(p, p),
+      p.mapel || '',
       provTugas,
       noPribadi,
       noDarurat,
@@ -400,13 +457,14 @@ export async function downloadActivePlottingTemplateCsv(pesertaList = [], templa
       p.waliKelas || '',
       p.waWaliKelas || '',
       p.linkGrupWa || '',
+      p.statusGrupWa || '',
     ];
   });
   const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
   await triggerXlsxDownload(
     `Export_Pembagian_Kelas_Peserta_Aktif_${stamp}.xlsx`,
     'Pembagian_Kelas',
-    PLOTTING_COLUMNS,
+    exportHeaders,
     rows
   );
   return activeOnly.length;
@@ -435,12 +493,27 @@ export async function downloadLinieritasPlottingTemplateXlsx(pesertaList = [], v
   const verMap = new Map();
   (verifikasiRecords || []).forEach((v) => verMap.set(String(v.noAkun || '').trim(), v));
 
-  const rows = activeOnly.map((p) => {
+  const exportHeaders = [
+    'No',
+    'Nomor Akun',
+    'NIM',
+    'Nama Lengkap Sesuai Lapor Diri',
+    'Mapel Terdaftar',
+    'Perguruan Tinggi S1',
+    'Program Studi S1',
+    'Deteksi Linieritas',
+    'Hasil Verifikasi',
+    'Alasan Ketidaksesuaian',
+    'Verifikator Linieritas (ID/Username/Nama)',
+  ];
+  const rows = activeOnly.map((p, idx) => {
     const v = verMap.get(String(p.noAkun || '').trim()) || {};
     const ld = p.laporDiri || {};
     return [
+      String(idx + 1),
       p.noAkun || '',
-      p.nama || '',
+      cleanNimExport(p.nim || v.nim, p),
+      getNamaLaporDiriExport(p, p),
       p.mapel || '',
       ld.s1Univ || v.bachelorInstitution || '',
       ld.s1Prodi || v.bachelorProgram || '',
@@ -454,7 +527,7 @@ export async function downloadLinieritasPlottingTemplateXlsx(pesertaList = [], v
   await triggerXlsxDownload(
     `Export_Verif_Linieritas_${stamp}.xlsx`,
     'Verif_Linieritas',
-    LINIERITAS_PLOTTING_COLUMNS,
+    exportHeaders,
     rows
   );
   return activeOnly.length;
@@ -464,7 +537,7 @@ export async function downloadLinieritasPlottingExportXlsx(pesertaList = [], ver
   return downloadLinieritasPlottingTemplateXlsx(pesertaList, verifikasiRecords, false);
 }
 
-export async function downloadRplTemplateCsv(pesertaList = [], templateOnly = true, staffList = []) {
+export async function downloadRplTemplateCsv(pesertaList = [], templateOnly = true, staffList = [], rubrik = null) {
   if (templateOnly) {
     const sampleRows = [
       [
@@ -489,18 +562,41 @@ export async function downloadRplTemplateCsv(pesertaList = [], templateOnly = tr
     if (s.staffId) staffMap.set(String(s.staffId), s.nama || s.staffId);
   });
   const activeOnly = (pesertaList || []).filter((p) => p.statusAktif !== 'Non-Aktif');
-  const rows = activeOnly.map((p) => {
+  const includeKelas = hasAnyKelasInPeserta(activeOnly);
+  const comps = getRplComponents(rubrik);
+  const exportHeaders = [
+    'No',
+    'Nomor Akun',
+    'NIM',
+    'Nama Lengkap Sesuai Lapor Diri',
+    'Bidang Studi',
+    ...(includeKelas ? ['Kelas'] : []),
+    'Status Pengumpulan',
+    'Kuota Revisi (Maks 3)',
+    'Status Penilaian (dari 5)',
+    'Persentase Penilaian (%)',
+    ...comps.map((c) => `Link ${c.label}`),
+    'Rata-Rata Nilai RPL',
+    'Nama Penilai RPL',
+  ];
+  const rows = activeOnly.map((p, idx) => {
     const rpl = p.rpl || {};
+    const prog = getRplAssessmentProgress(rpl, rpl.assessment, rubrik);
     const penilaiNama = p.verifikatorRpl ? (staffMap.get(String(p.verifikatorRpl)) || p.verifikatorRpl) : '';
+    const revCount = Number(rpl.revisiStatus || 0);
     return [
+      String(idx + 1),
       p.noAkun || '',
-      p.nama || '',
-      p.kelas === 'Belum Diplot' ? '' : (p.kelas || ''),
-      rpl.pedagogik || '',
-      rpl.perangkat || '',
-      rpl.profesional || '',
-      rpl.administrasi || '',
-      rpl.inovasi || '',
+      cleanNimExport(p.nim, p),
+      getNamaLaporDiriExport(p, p),
+      p.mapel || '',
+      ...(includeKelas ? [hasRealKelas(p.kelas) ? p.kelas : ''] : []),
+      rpl.filled ? 'Sudah Mengumpulkan' : 'Belum Mengumpulkan',
+      rpl.filled ? `${revCount}/3 (Sisa ${Math.max(0, 3 - revCount)})` : '-',
+      rpl.filled ? `${prog.assessedCount}/${prog.total}` : '-',
+      rpl.filled ? `${prog.pct}%` : '0%',
+      ...comps.map((c) => rpl[c.key] || ''),
+      prog.assessedCount > 0 ? String(prog.rataRata.toFixed(2)) : '',
       penilaiNama,
     ];
   });
@@ -508,14 +604,14 @@ export async function downloadRplTemplateCsv(pesertaList = [], templateOnly = tr
   await triggerXlsxDownload(
     `Export_Data_RPL_Lengkap_${stamp}.xlsx`,
     'Data_RPL',
-    RPL_EXPORT_COLUMNS,
+    exportHeaders,
     rows
   );
   return rows.length;
 }
 
-export async function downloadRplExportXlsx(pesertaList = [], staffList = []) {
-  return downloadRplTemplateCsv(pesertaList, false, staffList);
+export async function downloadRplExportXlsx(pesertaList = [], staffList = [], rubrik = null) {
+  return downloadRplTemplateCsv(pesertaList, false, staffList, rubrik);
 }
 
 export async function downloadRplPenilaiTemplateXlsx(pesertaList = [], staffList = [], templateOnly = true) {
@@ -536,17 +632,30 @@ export async function downloadRplPenilaiTemplateXlsx(pesertaList = [], staffList
     if (s.staffId) staffMap.set(String(s.staffId), s.nama || s.staffId);
   });
   const activeOnly = (pesertaList || []).filter((p) => p.statusAktif !== 'Non-Aktif');
-  const rows = activeOnly.map((p) => [
+  const includeKelas = hasAnyKelasInPeserta(activeOnly);
+  const exportHeaders = [
+    'No',
+    'Nomor Akun',
+    'NIM',
+    'Nama Lengkap Sesuai Lapor Diri',
+    'Bidang Studi',
+    ...(includeKelas ? ['Kelas'] : []),
+    'Nama Penilai',
+  ];
+  const rows = activeOnly.map((p, idx) => [
+    String(idx + 1),
     p.noAkun || '',
-    p.nama || '',
-    p.kelas === 'Belum Diplot' ? '' : (p.kelas || ''),
+    cleanNimExport(p.nim, p),
+    getNamaLaporDiriExport(p, p),
+    p.mapel || '',
+    ...(includeKelas ? [hasRealKelas(p.kelas) ? p.kelas : ''] : []),
     p.verifikatorRpl ? (staffMap.get(String(p.verifikatorRpl)) || p.verifikatorRpl) : '',
   ]);
   const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
   await triggerXlsxDownload(
     `Export_Plotting_Penilai_RPL_${stamp}.xlsx`,
     'Plotting_Penilai_RPL',
-    RPL_PENILAI_EXPORT_COLUMNS,
+    exportHeaders,
     rows
   );
   return rows.length;
@@ -554,6 +663,59 @@ export async function downloadRplPenilaiTemplateXlsx(pesertaList = [], staffList
 
 export async function downloadRplPenilaiExportXlsx(pesertaList = [], staffList = []) {
   return downloadRplPenilaiTemplateXlsx(pesertaList, staffList, false);
+}
+
+export async function downloadPenilaianRplExportXlsx(rplList = [], pesertaList = [], rubrik = null) {
+  const pMap = buildPesertaLookupMap(pesertaList);
+  const comps = getRplComponents(rubrik);
+  const includeKelas = (rplList || []).some((row) => {
+    const pObj = pMap.get(String(row.noAkun || '').trim());
+    return hasRealKelas(row.kelas) || hasRealKelas(pObj?.kelas);
+  });
+  const exportHeaders = [
+    'No',
+    'Nomor Akun',
+    'NIM',
+    'Nama Lengkap Sesuai Lapor Diri',
+    'Bidang Studi',
+    ...(includeKelas ? ['Kelas'] : []),
+    'Status Penilaian (dari 5)',
+    'Persentase Penilaian (%)',
+    ...comps.map((c) => `Skor ${c.judul || c.key}`),
+    'Rata-Rata Nilai RPL',
+    'Catatan Akhir Penilai',
+    'Dinilai Oleh',
+    'Waktu Penilaian',
+  ];
+  const rows = (rplList || []).map((row, idx) => {
+    const pObj = pMap.get(String(row.noAkun || '').trim());
+    const ass = row.assessment;
+    const prog = getRplAssessmentProgress(row.rpl || { filled: true }, ass, rubrik);
+    const kVal = hasRealKelas(row.kelas) ? row.kelas : (hasRealKelas(pObj?.kelas) ? pObj.kelas : '');
+    return [
+      String(idx + 1),
+      row.noAkun || '',
+      cleanNimExport(row.nim, pObj),
+      getNamaLaporDiriExport(row, pObj),
+      row.mapel || pObj?.mapel || '',
+      ...(includeKelas ? [kVal] : []),
+      `${prog.assessedCount}/${prog.total}`,
+      `${prog.pct}%`,
+      ...comps.map((c) => (ass?.scores?.[c.key]?.nilai !== undefined && ass?.scores?.[c.key]?.nilai !== '' ? String(ass.scores[c.key].nilai) : '')),
+      prog.assessedCount > 0 ? String(prog.rataRata.toFixed(2)) : '',
+      ass?.catatanAkhir || '',
+      ass?.assessedBy || '',
+      ass?.assessedAt || '',
+    ];
+  });
+  const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  await triggerXlsxDownload(
+    `Export_Penilaian_RPL_${stamp}.xlsx`,
+    'Penilaian_RPL',
+    exportHeaders,
+    rows
+  );
+  return rows.length;
 }
 
 export async function downloadPraUkinTemplateCsv(pesertaList = [], templateOnly = true) {
@@ -578,17 +740,37 @@ export async function downloadPraUkinTemplateCsv(pesertaList = [], templateOnly 
     );
     return sampleRows.length;
   }
+  const exportHeaders = [
+    'No',
+    'Nomor Akun',
+    'NIM',
+    'Nama Lengkap Sesuai Lapor Diri',
+    'Bidang Studi',
+    'Kelas',
+    'Link Video UKIN',
+    'Link Perangkat UKIN',
+    'Hasil Verifikasi Link 1',
+    'Catatan Video',
+    'Hasil Verifikasi Link 2',
+    'Catatan Perangkat',
+    'Penilai Pra UKIN',
+  ];
   const activeOnly = (pesertaList || []).filter((p) => p.statusAktif !== 'Non-Aktif');
-  const rows = activeOnly.map((p) => {
+  const rows = activeOnly.map((p, idx) => {
     const ukin = p.praUkin || {};
     return [
+      String(idx + 1),
       p.noAkun || '',
-      p.nama || '',
+      cleanNimExport(p.nim, p),
+      getNamaLaporDiriExport(p, p),
+      p.mapel || '',
       p.kelas === 'Belum Diplot' ? '' : (p.kelas || ''),
       ukin.linkVideo || '',
       ukin.linkPerangkat || '',
       ukin.verifVideo || 'Belum Dinilai',
+      ukin.catatanVideo || '',
       ukin.verifPerangkat || 'Belum Dinilai',
+      ukin.catatanPerangkat || '',
       p.verifikatorUkin || '',
     ];
   });
@@ -596,7 +778,7 @@ export async function downloadPraUkinTemplateCsv(pesertaList = [], templateOnly 
   await triggerXlsxDownload(
     `Export_Data_Pra_UKIN_Lengkap_${stamp}.xlsx`,
     'Data_Pra_UKIN',
-    PRA_UKIN_TEMPLATE_COLUMNS,
+    exportHeaders,
     rows
   );
   return rows.length;
@@ -612,9 +794,11 @@ export async function downloadLaporDiriExportCsv(pesertaList = [], verifikasiRec
     verMap.set(String(v.noAkun || '').trim(), v);
   });
   const headers = [
+    'No',
     'Nomor Akun',
+    'NIM',
+    'Nama Lengkap Sesuai Lapor Diri',
     'Nama Lengkap (Master)',
-    'Nama Lengkap (Form)',
     'Nama Sesuai Ijazah S1',
     'Tempat Lahir',
     'Tanggal Lahir',
@@ -676,13 +860,15 @@ export async function downloadLaporDiriExportCsv(pesertaList = [], verifikasiRec
     'Link Riwayat S2',
   ];
   const activeOnly = (pesertaList || []).filter((p) => p.statusAktif !== 'Non-Aktif');
-  const rows = activeOnly.map((p) => {
+  const rows = activeOnly.map((p, idx) => {
     const ld = p.laporDiri || {};
     const v = verMap.get(String(p.noAkun || '').trim()) || {};
     return [
+      String(idx + 1),
       p.noAkun || '',
+      cleanNimExport(p.nim, p),
+      getNamaLaporDiriExport(p, p),
       p.nama || '',
-      ld.namaLengkap || '',
       ld.namaIjazahS1 || '',
       ld.tempatlahir || '',
       ld.tanggallahir || '',
@@ -841,14 +1027,17 @@ export async function downloadIntegratedRekapCsv(pesertaList = [], verifikasiRec
     verMap.set(String(v.noAkun || '').trim(), v);
   });
   const activeOnly = (pesertaList || []).filter((p) => p.statusAktif !== 'Non-Aktif');
-  const rows = activeOnly.map((p) => {
+  const rows = activeOnly.map((p, idx) => {
     const v = verMap.get(String(p.noAkun || '').trim()) || {};
     const ld = p.laporDiri || {};
     const autoLin = v.autoLinearity || {};
     const assessment = p.rpl?.assessment;
     const ukin = p.praUkin || {};
     return [
+      String(idx + 1),
       p.noAkun || '',
+      cleanNimExport(p.nim, p),
+      getNamaLaporDiriExport(p, p),
       p.nama || '',
       p.statusAktif || 'Aktif',
       p.catatanStatus || '',
@@ -1288,15 +1477,29 @@ export async function downloadStatusPesertaTemplateXlsx(pesertaList = [], modeTy
   let rows = [];
   let filename = 'Template_NonAktif_Peserta.xlsx';
 
+  let exportHeaders = STATUS_PESERTA_COLUMNS;
   if (mode === 'export_non_aktif' || mode === 'export_all') {
     const source =
       mode === 'export_non_aktif'
         ? (pesertaList || []).filter((p) => p.statusAktif === 'Non-Aktif')
         : pesertaList || [];
-    rows = source.map((p) => {
+    exportHeaders = [
+      'No',
+      'Nomor Akun',
+      'NIM',
+      'Nama Lengkap Sesuai Lapor Diri',
+      'Status Keaktifan',
+      'Alasan Non-Aktif',
+      'Keterangan / Catatan Tambahan',
+      'Link Bukti (URL Drive / Dokumen)',
+    ];
+    rows = source.map((p, idx) => {
       const { alasan, keterangan } = parseStatusReasonAndDetail(p.catatanStatus);
       return [
+        String(idx + 1),
         p.noAkun || '',
+        cleanNimExport(p.nim, p),
+        getNamaLaporDiriExport(p, p),
         p.statusAktif || 'Aktif',
         alasan,
         keterangan,
@@ -1333,7 +1536,7 @@ export async function downloadStatusPesertaTemplateXlsx(pesertaList = [], modeTy
   await triggerXlsxDownload(
     filename,
     'Status_Peserta',
-    STATUS_PESERTA_COLUMNS,
+    exportHeaders,
     rows
   );
   return rows.length;
@@ -1456,7 +1659,7 @@ export const INDUKSI_HEADERS = [
   'Status Grup Induksi',
 ];
 
-export async function downloadInduksiTemplateXlsx(rowsData = [], templateOnly = true) {
+export async function downloadInduksiTemplateXlsx(rowsData = [], templateOnly = true, pesertaList = []) {
   if (templateOnly) {
     const sampleRows = [
       [
@@ -1480,31 +1683,49 @@ export async function downloadInduksiTemplateXlsx(rowsData = [], templateOnly = 
     );
     return sampleRows.length;
   }
+  const pMap = buildPesertaLookupMap(pesertaList);
+  const exportHeaders = [
+    'No',
+    'Nomor Akun',
+    'NIM',
+    'Nama Lengkap Sesuai Lapor Diri',
+    'Bidang Studi PPG',
+    'Kelas Reguler',
+    'Kelas Induksi',
+    'Dosen / Pengampu Induksi',
+    'WA Dosen Induksi',
+    'Link Grup Kelas Induksi',
+    'Status Grup Induksi',
+  ];
   const active = (rowsData || []).filter((p) => p.statusAktif !== 'Non-Aktif');
-  const dataRows = active.map((p, idx) => [
-    String(idx + 1),
-    p.noAkun || '',
-    p.nama || '',
-    p.mapel || '',
-    p.kelasReguler || p.kelas || '',
-    p.kelasInduksi && p.kelasInduksi !== 'BELUM DIPLOT' ? p.kelasInduksi : 'INDUKSI-A',
-    p.dosenInduksi && p.dosenInduksi !== 'Belum Diplot' ? p.dosenInduksi : '',
-    p.waDosen || '',
-    p.linkGrup || '',
-    p.statusGrup || 'BELUM MASUK GRUP',
-  ]);
+  const dataRows = active.map((p, idx) => {
+    const pObj = pMap.get(String(p.noAkun || '').trim());
+    return [
+      String(idx + 1),
+      p.noAkun || '',
+      cleanNimExport(p.nim, pObj),
+      getNamaLaporDiriExport(p, pObj),
+      p.mapel || pObj?.mapel || '',
+      p.kelasReguler || p.kelas || pObj?.kelas || '',
+      p.kelasInduksi && p.kelasInduksi !== 'BELUM DIPLOT' ? p.kelasInduksi : 'INDUKSI-A',
+      p.dosenInduksi && p.dosenInduksi !== 'Belum Diplot' ? p.dosenInduksi : '',
+      p.waDosen || '',
+      p.linkGrup || '',
+      p.statusGrup || 'BELUM MASUK GRUP',
+    ];
+  });
   const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
   await triggerXlsxDownload(
     `Export_Plotting_Kelas_Induksi_${stamp}.xlsx`,
     'Plotting_Kelas_Induksi',
-    INDUKSI_HEADERS,
+    exportHeaders,
     dataRows
   );
   return dataRows.length;
 }
 
-export async function downloadInduksiExportXlsx(rowsData = []) {
-  return downloadInduksiTemplateXlsx(rowsData, false);
+export async function downloadInduksiExportXlsx(rowsData = [], pesertaList = []) {
+  return downloadInduksiTemplateXlsx(rowsData, false, pesertaList);
 }
 
 export function mapRowsToInduksiImport(rows) {
@@ -1530,9 +1751,10 @@ export const SERDIK_HEADERS = [
 ];
 
 export const SERDIK_EXPORT_HEADERS = [
+  'No',
   'Nomor Akun',
   'NIM',
-  'Nama Lengkap',
+  'Nama Lengkap Sesuai Lapor Diri',
   'Bidang Studi',
   'Kelas',
   'Link Sertifikat',
@@ -1551,16 +1773,21 @@ export async function downloadSerdikTemplateXlsx() {
   return sampleRows.length;
 }
 
-export async function downloadSerdikExportXlsx(serdikRows = []) {
+export async function downloadSerdikExportXlsx(serdikRows = [], pesertaList = []) {
+  const pMap = buildPesertaLookupMap(pesertaList);
   const activeOnly = (serdikRows || []).filter((r) => r.statusAktif !== 'Non-Aktif');
-  const dataRows = activeOnly.map((r) => [
-    r.noAkun || '',
-    r.nim || '',
-    r.nama || '',
-    r.bidang || r.mapel || '',
-    r.kelas || '',
-    r.linkSertifikat || '',
-  ]);
+  const dataRows = activeOnly.map((r, idx) => {
+    const pObj = pMap.get(String(r.noAkun || '').trim());
+    return [
+      String(idx + 1),
+      r.noAkun || '',
+      cleanNimExport(r.nim, pObj),
+      getNamaLaporDiriExport(r, pObj),
+      r.bidang || r.mapel || pObj?.mapel || '',
+      r.kelas || pObj?.kelas || '',
+      r.linkSertifikat || '',
+    ];
+  });
   const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
   await triggerXlsxDownload(
     `Export_Sertifikat_Pendidik_${stamp}.xlsx`,
@@ -1598,7 +1825,7 @@ export const DISTRIBUSI_HEADERS = [
   'Jenis Kendala',
 ];
 
-export async function downloadDistribusiTemplateXlsx(distRows = [], templateOnly = true) {
+export async function downloadDistribusiTemplateXlsx(distRows = [], templateOnly = true, pesertaList = []) {
   if (templateOnly) {
     const sampleRows = [
       [
@@ -1624,33 +1851,53 @@ export async function downloadDistribusiTemplateXlsx(distRows = [], templateOnly
     );
     return sampleRows.length;
   }
+  const pMap = buildPesertaLookupMap(pesertaList);
+  const exportHeaders = [
+    'No',
+    'Nomor Akun',
+    'NIM',
+    'Nama Lengkap Sesuai Lapor Diri',
+    'Bidang Studi',
+    'Metode (DIAMBIL/DIKIRIM)',
+    'Jadwal / Alamat',
+    'Nomor Telepon',
+    'Tanggal Distribusi',
+    'Status Distribusi',
+    'Nomor Resi (Pos)',
+    'Konfirmasi Penerimaan',
+    'Jenis Kendala',
+  ];
   const activeOnly = (distRows || []).filter((r) => r.statusAktif !== 'Non-Aktif');
-  const dataRows = activeOnly.map((r) => [
-    r.noAkun || '',
-    r.nim || '',
-    r.nama || '',
-    r.bidangStudi || r.mapel || '',
-    r.metode || '',
-    r.metode === 'DIKIRIM' ? (r.addressText || '') : (r.jadwalAmbil || ''),
-    r.phoneNumber || '',
-    r.tanggalDistribusi || '',
-    r.statusDistribusi || '',
-    r.nomorResi || '',
-    r.konfirmasiStatus || '',
-    r.konfirmasiKendala || '',
-  ]);
+  const dataRows = activeOnly.map((r, idx) => {
+    const pObj = pMap.get(String(r.noAkun || '').trim());
+    return [
+      String(idx + 1),
+      r.noAkun || '',
+      cleanNimExport(r.nim, pObj),
+      getNamaLaporDiriExport(r, pObj),
+      r.bidangStudi || r.mapel || pObj?.mapel || '',
+      r.metode || '',
+      r.metode === 'DIKIRIM' ? (r.addressText || '') : (r.jadwalAmbil || ''),
+      r.phoneNumber || '',
+      r.tanggalDistribusi || '',
+      r.statusDistribusi || '',
+      r.nomorResi || '',
+      r.konfirmasiStatus || '',
+      r.konfirmasiKendala || '',
+    ];
+  });
   const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
   await triggerXlsxDownload(
     `Export_Status_Distribusi_Serdik_${stamp}.xlsx`,
     'Status_Distribusi_Serdik',
-    DISTRIBUSI_HEADERS,
+    exportHeaders,
     dataRows
   );
   return dataRows.length;
 }
 
-export async function downloadDistribusiExportXlsx(distRows = []) {
-  return downloadDistribusiTemplateXlsx(distRows, false);
+export async function downloadDistribusiExportXlsx(distRows = [], pesertaList = []) {
+  return downloadDistribusiTemplateXlsx(distRows, false, pesertaList);
 }
 
 export function mapRowsToDistribusiImport(rows) {
@@ -1669,7 +1916,7 @@ export function mapRowsToDistribusiImport(rows) {
 
 // ==================== TEMPLATE & UPLOAD NIM PESERTA (.XLSX) ====================
 export const NIM_HEADERS = ['Nomor Akun', 'NIM'];
-export const NIM_EXPORT_HEADERS = ['Nomor Akun', 'NIM', 'Nama Lengkap', 'Bidang Studi'];
+export const NIM_EXPORT_HEADERS = ['No', 'Nomor Akun', 'NIM', 'Nama Lengkap Sesuai Lapor Diri', 'Bidang Studi'];
 
 export async function downloadNimTemplateXlsx() {
   const sampleRows = [['91000090199001', '2126010001']];
@@ -1683,10 +1930,11 @@ export async function downloadNimTemplateXlsx() {
 }
 
 export async function downloadNimExportXlsx(pesertaList = []) {
-  const dataRows = (pesertaList || []).map((p) => [
+  const dataRows = (pesertaList || []).map((p, idx) => [
+    String(idx + 1),
     p.noAkun || '',
-    p.nim && p.nim !== '-' ? p.nim : '',
-    p.nama || '',
+    cleanNimExport(p.nim, p),
+    getNamaLaporDiriExport(p, p),
     p.mapel || '',
   ]);
   const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
@@ -1694,6 +1942,132 @@ export async function downloadNimExportXlsx(pesertaList = []) {
     `Export_NIM_Peserta_${stamp}.xlsx`,
     'Data_NIM_Peserta',
     NIM_EXPORT_HEADERS,
+    dataRows
+  );
+  return dataRows.length;
+}
+
+// ==================== EKSPOR SEMUA PROSES, PROGRES LAPOR DIRI & PERWALIAN ====================
+export async function downloadOverviewExportXlsx(pesertaList = []) {
+  const headers = [
+    'No',
+    'Nomor Akun',
+    'NIM',
+    'Nama Lengkap Sesuai Lapor Diri',
+    'Bidang Studi',
+    'Kelas',
+    'Status Keaktifan',
+    'Alasan / Catatan Status',
+    'Status Lapor Diri',
+    'Status RPL',
+    'Verif Video UKIN',
+    'Verif Perangkat UKIN',
+  ];
+  const dataRows = (pesertaList || []).map((p, idx) => [
+    String(idx + 1),
+    p.noAkun || '',
+    cleanNimExport(p.nim, p),
+    getNamaLaporDiriExport(p, p),
+    p.mapel || '',
+    p.kelas || '',
+    p.statusAktif || 'Aktif',
+    p.catatanStatus || '',
+    p.laporDiri?.filled ? `Sudah (${p.laporDiri.revisiStatus || 0}/3)` : 'Belum',
+    p.rpl?.filled ? (p.rpl.verifStatus || 'Sudah Isi') : 'Belum',
+    p.praUkin?.verifVideo || 'Belum Dinilai',
+    p.praUkin?.verifPerangkat || 'Belum Dinilai',
+  ]);
+  const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  await triggerXlsxDownload(
+    `Export_Semua_Proses_PPG_${stamp}.xlsx`,
+    'Monitoring_Proses',
+    headers,
+    dataRows
+  );
+  return dataRows.length;
+}
+
+export async function downloadProgresLaporDiriExportXlsx(rows = [], pesertaList = []) {
+  const pMap = buildPesertaLookupMap(pesertaList);
+  const headers = [
+    'No',
+    'Nomor Akun',
+    'NIM',
+    'Nama Lengkap Sesuai Lapor Diri',
+    'Bidang Studi',
+    'Tempat Tugas',
+    'Provinsi Tugas',
+    'Kabupaten/Kota Tugas',
+    'Nomor Telepon',
+    'Status Keaktifan',
+    'Status Lapor Diri',
+    'Time Stamp Lapor Diri',
+  ];
+  const dataRows = (rows || []).map((r, idx) => {
+    const pObj = pMap.get(String(r.account || r.noAkun || '').trim());
+    return [
+      String(idx + 1),
+      r.account || r.noAkun || '',
+      cleanNimExport(pObj?.nim, pObj),
+      getNamaLaporDiriExport(pObj, pObj) || r.name || '',
+      r.subject || pObj?.mapel || '',
+      r.workplace || '',
+      r.province || '',
+      r.district || '',
+      r.phone || '',
+      r.statusAktif || 'Aktif',
+      r.done ? 'SUDAH LAPOR DIRI' : 'BELUM LAPOR DIRI',
+      r.timestamp || '',
+    ];
+  });
+  const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  await triggerXlsxDownload(
+    `Export_Progres_Lapor_Diri_${stamp}.xlsx`,
+    'Progres_Lapor_Diri',
+    headers,
+    dataRows
+  );
+  return dataRows.length;
+}
+
+export async function downloadDosenKelasExportXlsx(students = [], pesertaList = []) {
+  const pMap = buildPesertaLookupMap(pesertaList);
+  const headers = [
+    'No',
+    'Nomor Akun',
+    'NIM',
+    'Nama Lengkap Sesuai Lapor Diri',
+    'Bidang Studi',
+    'Kelas',
+    'Wali Kelas',
+    'Provinsi Domisili',
+    'Kabupaten/Kota Domisili',
+    'WA Pribadi',
+    'Kontak Darurat',
+    'Status Grup WA',
+  ];
+  const dataRows = (students || []).map((s, idx) => {
+    const pObj = pMap.get(String(s.noAkun || '').trim());
+    return [
+      String(idx + 1),
+      s.noAkun || '',
+      cleanNimExport(s.nim, pObj),
+      getNamaLaporDiriExport(pObj, pObj) || s.nama || '',
+      s.bidang || pObj?.mapel || '',
+      s.kelas || '',
+      s.dosen || '',
+      s.provinsi || '',
+      s.kota || '',
+      s.waPribadi || '',
+      s.darurat || '',
+      s.statusGrup || '',
+    ];
+  });
+  const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  await triggerXlsxDownload(
+    `Export_Perwalian_Grup_Kelas_${stamp}.xlsx`,
+    'Perwalian_Kelas',
+    headers,
     dataRows
   );
   return dataRows.length;

@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import {
   CheckCircle2,
   Clock,
+  Download,
   ExternalLink,
   FileSpreadsheet,
   GraduationCap,
@@ -13,6 +14,7 @@ import {
 import { callApi } from '../../services/apiClient';
 import { useMonitoringData } from '../../services/monitoringStore';
 import { useToast } from '../../context/ToastContext';
+import { downloadActivePlottingExportXlsx } from '../../utils/excelTemplateUtils';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import Badge from '../../components/ui/Badge';
@@ -162,6 +164,17 @@ export default function PembagianKelasAdminPage({ viewMode = 'monitoring' }) {
               </button>
             ))}
           </div>
+          <Button
+            variant="primary"
+            size="sm"
+            icon={Download}
+            onClick={async () => {
+              const total = await downloadActivePlottingExportXlsx(peserta);
+              showToast('success', `Export Pembagian Kelas (.xlsx) diunduh (${total} peserta aktif).`);
+            }}
+          >
+            Export Kelas (.xlsx)
+          </Button>
           {tab === 'plotting' && (
             <Button variant="emerald" size="sm" icon={FileSpreadsheet} onClick={() => setPlottingOpen(true)}>
               Export / Import Plotting Kelas

@@ -260,10 +260,17 @@ function handleImportInduksiBatch_(session, payload) {
     const pesertaSheet = ss.getSheetByName(SHEETS.PESERTA);
     const pesertaByAkun = {};
     if (pesertaSheet && pesertaSheet.getLastRow() >= 2) {
-      const pRows = pesertaSheet.getRange(2, 1, pesertaSheet.getLastRow() - 1, 4).getValues();
+      const pRows = pesertaSheet.getRange(2, 1, pesertaSheet.getLastRow() - 1, 21).getValues();
       pRows.forEach(function(r) {
         const k = normalizeNoPeserta_(r[1]);
-        if (k) pesertaByAkun[k] = { noAkun: cleanNoPeserta_(r[1]), nim: cleanNoPeserta_(r[2]), nama: String(r[3] || '') };
+        if (k) {
+          pesertaByAkun[k] = {
+            noAkun: cleanNoPeserta_(r[1]),
+            nim: cleanNoPeserta_(r[2]),
+            nama: String(r[3] || ''),
+            statusAktif: String(r[20] || 'Aktif').trim(),
+          };
+        }
       });
     }
 
@@ -290,6 +297,10 @@ function handleImportInduksiBatch_(session, payload) {
         return;
       }
       const master = pesertaByAkun[norm];
+      if (master && master.statusAktif.toLowerCase() === 'non-aktif') {
+        skipped++;
+        return;
+      }
       const kelasInduksi = String(item.kelasInduksi || item.kelas || '').trim();
       const dosenInduksi = String(item.dosenInduksi || item.waliKelas || '').trim();
       const waDosen = cleanNoPeserta_(item.waDosen || item.waWaliKelas || '');

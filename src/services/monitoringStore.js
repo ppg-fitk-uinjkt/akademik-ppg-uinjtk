@@ -25,34 +25,6 @@ function getCacheOwnerKey() {
   return `${token.slice(-16)}::${period || 'active'}`;
 }
 
-function hydrateFromSession() {
-  if (store.data) return;
-  try {
-    const raw = sessionStorage.getItem(STORAGE_CACHE_KEY);
-    if (!raw) return;
-    const parsed = JSON.parse(raw);
-    if (parsed && parsed.owner === getCacheOwnerKey() && parsed.data) {
-      store.data = parsed.data;
-      store.version = String(parsed.version || '');
-      store.lastSyncedAt = Number(parsed.lastSyncedAt || 0);
-      store.cacheOwner = parsed.owner;
-    }
-  } catch {
-    // Abaikan jika sessionStorage tidak tersedia atau gagal parse
-  }
-}
-
-function persistToSession(owner, version, data, lastSyncedAt) {
-  try {
-    sessionStorage.setItem(
-      STORAGE_CACHE_KEY,
-      JSON.stringify({ owner, version, lastSyncedAt, data })
-    );
-  } catch {
-    // Abaikan jika melebihi kuota sessionStorage (misal >5MB untuk 5000+ peserta)
-  }
-}
-
 function notify() {
   store.listeners.forEach((fn) => fn());
 }
@@ -79,8 +51,6 @@ export function invalidateMonitoringCache() {
 registerCacheResetListener(clearMonitoringCache);
 
 export async function fetchMonitoring({ force = false, silent } = {}) {
-  hydrateFromSession();
-
   const owner = getCacheOwnerKey();
   if (store.cacheOwner && store.cacheOwner !== owner) {
     store.data = null;
@@ -120,7 +90,6 @@ export async function fetchMonitoring({ force = false, silent } = {}) {
         store.version = String(res.data.version || Date.now());
         store.lastSyncedAt = Date.now();
         store.cacheOwner = owner;
-        persistToSession(owner, store.version, nextData, store.lastSyncedAt);
         notify();
         return nextData;
       }
@@ -138,12 +107,11 @@ export async function fetchMonitoring({ force = false, silent } = {}) {
 
 /**
  * Shared monitoring data hook:
- * - Memuat data di awal login/buka pertama kali saja dengan indikator proses.
- * - Setelah data tersedia di memori/sessionStorage, perpindahan antar-menu instan (0ms)
- *   dan sinkronisasi lanjutan berjalan senyap di latar belakang tanpa animasi mengganggu.
+ * - Selalu membaca kondisi terbaru database pada muat awal halaman (F5/login).
+ * - Perpindahan antar-menu memakai memori aktif lalu memvalidasi sidik jari live spreadsheet secara senyap
+ *   sehingga data yang dihapus langsung di Google Sheets otomatis ikut terhapus di web.
  */
-export function useMonitoringData({ intervalMs = 60000, enabled = true } = {}) {
-  hydrateFromSession();
+export function useMonitoringData({ intervalMs = 30000, enabled = true } = {}) {
   const [, setTick] = useState(0);
   const [loading, setLoading] = useState(() => enabled && !store.data);
   const [refreshing, setRefreshing] = useState(false);
@@ -171,8 +139,7 @@ export function useMonitoringData({ intervalMs = 60000, enabled = true } = {}) {
 
   useEffect(() => {
     if (!enabled) return;
-    // Jika baru disinkronkan < 30 detik lalu, pakai data cache langsung tanpa request ulang
-    if (store.data && Date.now() - store.lastSyncedAt < 30000) {
+    if (store.data && Date.now() - store.lastSyncedAt < 5000) {
       setLoading(false);
       return;
     }
@@ -187,7 +154,7 @@ export function useMonitoringData({ intervalMs = 60000, enabled = true } = {}) {
     }, intervalMs);
 
     const onVisible = () => {
-      if (document.visibilityState === 'visible' && Date.now() - store.lastSyncedAt >= 30000) {
+      if (document.visibilityState === 'visible' && Date.now() - store.lastSyncedAt >= 5000) {
         sync({ force: false, showSpinner: false, silent: true });
       }
     };

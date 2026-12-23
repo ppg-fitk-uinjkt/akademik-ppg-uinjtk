@@ -5,6 +5,7 @@ import {
   BookOpen,
   CheckCircle2,
   ClipboardCheck,
+  Download,
   Eye,
   FileSpreadsheet,
   Filter,
@@ -22,6 +23,7 @@ import { fetchMonitoring } from '../../services/monitoringStore';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { DEFAULT_LINEARITY_MASTER, evaluateLinearity } from '../../utils/linearityEngine';
+import { downloadLinieritasPlottingExportXlsx } from '../../utils/excelTemplateUtils';
 import Card from '../../components/ui/Card';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
@@ -341,6 +343,17 @@ export default function VerifikasiLaporDiriAdminPage() {
           )}
           {role === 'admin' && (
             <>
+              <Button
+                variant="outline"
+                size="sm"
+                icon={Download}
+                onClick={async () => {
+                  const total = await downloadLinieritasPlottingExportXlsx(Object.values(pesertaMap), records);
+                  showToast('success', `Export Verifikasi Linieritas (.xlsx) diunduh (${total} peserta aktif).`);
+                }}
+              >
+                Export (.xlsx)
+              </Button>
               <Button
                 variant="emerald"
                 size="sm"

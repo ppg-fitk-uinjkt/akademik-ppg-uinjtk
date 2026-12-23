@@ -809,7 +809,14 @@ export async function mockCall(action, payload = {}, token = '') {
 
   // RPL
   if (action === 'rpl.get') {
-    return { ok: true, data: db.rpl[targetAkun] || null };
+    const raw = db.rpl[targetAkun] || null;
+    if (!raw) return { ok: true, data: null };
+    if (session.role === 'user') {
+      // Hasil penilaian tidak terlihat di peserta
+      const { verifStatus: _vs, catatanVerifikator: _cv, assessment: _as, ...safeUserRpl } = raw;
+      return { ok: true, data: { ...safeUserRpl, verifStatus: 'Terkirim', catatanVerifikator: '' } };
+    }
+    return { ok: true, data: raw };
   }
 
   if (action === 'rpl.submit') {
@@ -1075,6 +1082,7 @@ export async function mockCall(action, payload = {}, token = '') {
         noAkun: p.noAkun,
         nim: p.nim,
         nama: p.nama,
+        namaLaporDiri: db.laporDiri?.[p.noAkun]?.namaLengkap || p.nama,
         mapel: p.mapel,
         kelas: p.kelas,
         verifikatorRpl: p.verifikatorRpl || '',
@@ -1095,21 +1103,39 @@ export async function mockCall(action, payload = {}, token = '') {
     }
     if (!db.rplScores) db.rplScores = {};
     const prev = db.rplScores[payload.noAkun] || null;
-    const rataRata = Number(payload.rataRata || 0);
+    const comps = db.rplRubrik?.komponen?.length ? db.rplRubrik.komponen : INITIAL_DB.rplRubrik.komponen;
+    const totalComps = comps.length || 5;
+    const scoresObj = payload.scores || {};
+    let assessedCount = 0;
+    let scoreSum = 0;
+    comps.forEach((c) => {
+      const v = scoresObj[c.key]?.nilai;
+      if (v !== '' && v !== null && v !== undefined && Number.isFinite(Number(v))) {
+        assessedCount++;
+        scoreSum += Number(v);
+      }
+    });
+    const pct = totalComps > 0 ? Math.min(100, Math.round((assessedCount / totalComps) * 100)) : 0;
+    const rataRata = assessedCount > 0 ? Number((scoreSum / assessedCount).toFixed(2)) : Number(payload.rataRata || 0);
     db.rplScores[payload.noAkun] = {
-      scores: payload.scores || {},
+      scores: scoresObj,
       rataRata,
       catatanAkhir: payload.catatanAkhir || '',
       assessedBy: session.nama,
       assessedAt: new Date().toISOString(),
     };
-    db.rpl[payload.noAkun].verifStatus = `Sudah Dinilai (${rataRata.toFixed(1)})`;
+    db.rpl[payload.noAkun].verifStatus =
+      assessedCount === 0
+        ? 'Menunggu Verifikasi'
+        : assessedCount < totalComps
+        ? `Proses (${assessedCount}/${totalComps} • ${pct}%)`
+        : `Sudah Dinilai (${rataRata.toFixed(1)})`;
     db.rpl[payload.noAkun].catatanVerifikator = payload.catatanAkhir || '';
     appendLog(db, {
       actorRole: session.role, actorId: session.userId, actorName: session.nama,
       targetNoAkun: p.noAkun, targetNama: p.nama,
       targetSheet: 'Nilai_RPL', actionType: 'PENILAIAN_RPL',
-      summary: `Simpan Nilai RPL (Rata-rata: ${rataRata.toFixed(1)})`,
+      summary: `Simpan Nilai RPL ${assessedCount}/${totalComps} (${pct}%, Rata-rata: ${rataRata.toFixed(1)})`,
       beforeData: prev, afterData: db.rplScores[payload.noAkun],
       catatan: payload.catatanAkhir || '',
     });
@@ -1391,18 +1417,23 @@ export async function mockCall(action, payload = {}, token = '') {
     const item = target[payload.noAkun];
     if (!item) return { ok: false, message: 'Peserta belum memiliki data pada modul tersebut.' };
     const prevVal = item.revisiStatus;
-    item.revisiStatus = 0;
-    item.sisaRevisi = 3;
-    item.canRevisi = true;
+    const rawTarget = payload.targetRevisi;
+    const nextRevisi =
+      rawTarget === undefined || rawTarget === null || rawTarget === '' || Number.isNaN(Number(rawTarget))
+        ? 0
+        : Math.max(0, Math.min(3, Math.floor(Number(rawTarget))));
+    item.revisiStatus = nextRevisi;
+    item.sisaRevisi = Math.max(0, 3 - nextRevisi);
+    item.canRevisi = nextRevisi < 3;
     appendLog(db, {
       actorRole: session.role, actorId: session.userId, actorName: session.nama,
       targetNoAkun: payload.noAkun,
       targetSheet: payload.modul === 'rpl' ? 'Data_RPL' : 'Data_Lapor_Diri',
       actionType: 'RESET_REVISI',
-      summary: `Reset kuota revisi ${payload.modul} ke 0`,
+      summary: `Mengatur kuota revisi ${payload.modul} menjadi ${nextRevisi}/3 (Sisa ${Math.max(0, 3 - nextRevisi)}x)`,
       beforeData: { revisiStatus: prevVal },
-      afterData: { revisiStatus: 0 },
-      catatan: payload.catatan || 'Reset oleh Admin',
+      afterData: { revisiStatus: nextRevisi },
+      catatan: payload.catatan || 'Pengaturan kuota oleh Admin',
     });
     writeDb(db);
     return { ok: true };
@@ -1555,53 +1586,6 @@ export async function mockCall(action, payload = {}, token = '') {
       });
     });
 
-    if (session.role === 'admin') {
-      Object.entries(laporNormMap).forEach(([nk, lapor]) => {
-        if (seenNorm[nk]) return;
-        const v = verifNormMap[nk] || { linearity: { status: '', reason: '' } };
-        const overallStatus = v.linearity?.status || '';
-        const noAkunRaw = lapor.noAkun || nk;
-        records.push({
-          noAkun: noAkunRaw,
-          nim: '-',
-          nama: lapor.namaLengkap || lapor.namaIjazah || noAkunRaw,
-          namaIjazah: lapor.namaIjazah || lapor.namaLengkap || noAkunRaw,
-          studyField: lapor.mapel || '-',
-          kelas: '-',
-          verifikatorLinieritas: '',
-          statusAktif: 'Aktif',
-          provinsiLms: lapor.dom_prov_nama || lapor.provinsiLms || '-',
-          kotaLms: lapor.dom_kab_nama || lapor.kotaLms || '-',
-          bachelorInstitution: lapor.s1Univ || lapor.ptS1 || '-',
-          bachelorProgram: lapor.s1Prodi || lapor.prodiS1 || '-',
-          s2Prodi: lapor.s2Prodi || '',
-          jenjangPendidikan: lapor.jenjangPendidikan || 'S1',
-          jenisPt: lapor.jenisPt || 'Umum',
-          tmtMengajar: lapor.tmtMengajar || '',
-          recommendedBidang: lapor.recommendedBidang || '',
-          autoLinearity: evaluateLinearity(
-            {
-              bidangStudi: lapor.mapel || '-',
-              jenjang: lapor.jenjangPendidikan || 'S1',
-              prodiS1: lapor.s1Prodi || lapor.prodiS1 || '',
-              prodiS2: lapor.s2Prodi || '',
-              tmtPendidik: lapor.tmtMengajar || '',
-              jenisPt: lapor.jenisPt || 'Umum',
-              ptName: lapor.s1Univ || lapor.ptS1 || '',
-            },
-            db.linieritasMaster || DEFAULT_LINEARITY_MASTER
-          ),
-          graduationDate: lapor.s1Lulus || '-',
-          diplomaNumber: lapor.s1NoIjazah || '-',
-          diplomaUrl: lapor.ijazahS1 || '',
-          ktpUrl: lapor.ktp || '',
-          linearity: v.linearity,
-          overallStatus,
-          updatedAt: v.updatedAt || '',
-          updatedBy: v.updatedBy || '',
-        });
-      });
-    }
     return { ok: true, data: { published, juknisUrl: JUKNIS_VERIF_URL, records } };
   }
 
@@ -1673,10 +1657,12 @@ export async function mockCall(action, payload = {}, token = '') {
     const nowIso = new Date().toISOString();
     let saved = 0;
     let skipped = 0;
+    const skipNonAktif = Boolean(payload.skipNonAktif);
     items.forEach((rawItem) => {
       const noAkun = String(typeof rawItem === 'string' ? rawItem : rawItem?.noAkun || '').trim();
       if (!noAkun) { skipped++; return; }
       const pCheck = db.peserta.find((x) => x.noAkun === noAkun);
+      if (skipNonAktif && pCheck?.statusAktif === 'Non-Aktif') { skipped++; return; }
       if (session.role !== 'admin' && pCheck) {
         const matchPlot = pCheck.verifikatorLinieritas && pCheck.verifikatorLinieritas === session.userId;
         const matchScope = !pCheck.verifikatorLinieritas && matchesScopeBidang(session, pCheck.mapel);
@@ -1948,9 +1934,12 @@ export async function mockCall(action, payload = {}, token = '') {
     if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
     const rows = Array.isArray(payload.rows) ? payload.rows : [];
     let updated = 0;
+    let skipped = 0;
     rows.forEach((item) => {
       const noAkun = String(item.noAkun || '').trim();
-      if (!noAkun) return;
+      if (!noAkun) { skipped++; return; }
+      const tp = db.peserta.find((x) => x.noAkun === noAkun);
+      if (tp && tp.statusAktif === 'Non-Aktif') { skipped++; return; }
       const prev = db.rpl[noAkun] || { revisiStatus: 0, sisaRevisi: 3, canRevisi: true, maxRevisi: 3, verifStatus: 'Menunggu Penilaian' };
       db.rpl[noAkun] = {
         ...prev,
@@ -1960,19 +1949,18 @@ export async function mockCall(action, payload = {}, token = '') {
         administrasi: item.administrasi ?? prev.administrasi ?? '',
         inovasi: item.inovasi ?? prev.inovasi ?? '',
       };
-      if (item.verifikatorRpl !== undefined) {
-        const tp = db.peserta.find((x) => x.noAkun === noAkun);
-        if (tp && tp.statusAktif !== 'Non-Aktif') tp.verifikatorRpl = item.verifikatorRpl;
+      if (item.verifikatorRpl !== undefined && tp) {
+        tp.verifikatorRpl = item.verifikatorRpl;
       }
       updated++;
     });
     appendLog(db, {
       actorRole: session.role, actorId: session.userId, actorName: session.nama,
       targetSheet: 'Data_RPL', actionType: 'RPL_IMPORT',
-      summary: `Import Batch Data RPL (${updated} peserta)`,
+      summary: `Import Batch Data RPL (${updated} peserta, ${skipped} dilewati)`,
     });
     writeDb(db);
-    return { ok: true, data: { updated } };
+    return { ok: true, data: { updated, skipped } };
   }
 
   if (action === 'admin.importRplPenilaiBatch') {
@@ -2078,9 +2066,12 @@ export async function mockCall(action, payload = {}, token = '') {
     if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
     const rows = Array.isArray(payload.rows) ? payload.rows : [];
     let updated = 0;
+    let skipped = 0;
     rows.forEach((item) => {
       const noAkun = String(item.noAkun || '').trim();
-      if (!noAkun) return;
+      if (!noAkun) { skipped++; return; }
+      const tp = db.peserta.find((x) => x.noAkun === noAkun);
+      if (tp && tp.statusAktif === 'Non-Aktif') { skipped++; return; }
       const prev = db.praUkin[noAkun] || {
         linkVideo: '', linkPerangkat: '', verifVideo: 'Belum Dinilai', verifPerangkat: 'Belum Dinilai', catatanVideo: '', catatanPerangkat: '',
       };
@@ -2091,19 +2082,18 @@ export async function mockCall(action, payload = {}, token = '') {
         verifVideo: item.verifVideo || prev.verifVideo || 'Belum Dinilai',
         verifPerangkat: item.verifPerangkat || prev.verifPerangkat || 'Belum Dinilai',
       };
-      if (item.verifikatorUkin !== undefined) {
-        const tp = db.peserta.find((x) => x.noAkun === noAkun);
-        if (tp && tp.statusAktif !== 'Non-Aktif') tp.verifikatorUkin = item.verifikatorUkin;
+      if (item.verifikatorUkin !== undefined && tp) {
+        tp.verifikatorUkin = item.verifikatorUkin;
       }
       updated++;
     });
     appendLog(db, {
       actorRole: session.role, actorId: session.userId, actorName: session.nama,
       targetSheet: 'Data_Pra_UKIN', actionType: 'UKIN_IMPORT',
-      summary: `Import Batch Data Pra UKIN (${updated} peserta)`,
+      summary: `Import Batch Data Pra UKIN (${updated} peserta, ${skipped} dilewati)`,
     });
     writeDb(db);
-    return { ok: true, data: { updated } };
+    return { ok: true, data: { updated, skipped } };
   }
 
   if (action === 'admin.importLaporDiriBatch') {
@@ -2112,9 +2102,12 @@ export async function mockCall(action, payload = {}, token = '') {
     if (!rows.length) return { ok: false, message: 'Tidak ada data Lapor Diri untuk diimpor.' };
     let inserted = 0;
     let updated = 0;
+    let skipped = 0;
     rows.forEach((item) => {
       const noAkun = String(item.noAkun || '').trim();
-      if (!noAkun) return;
+      if (!noAkun) { skipped++; return; }
+      const pCheck = db.peserta.find((x) => x.noAkun === noAkun);
+      if (pCheck && pCheck.statusAktif === 'Non-Aktif') { skipped++; return; }
       const existing = db.laporDiri[noAkun];
       const revisiStatus = Math.min(3, Math.max(0, Number(item.revisiStatus ?? existing?.revisiStatus ?? 0)));
       const merged = {
@@ -2189,10 +2182,10 @@ export async function mockCall(action, payload = {}, token = '') {
       actorRole: session.role, actorId: session.userId, actorName: session.nama,
       targetSheet: 'Data_Lapor_Diri', actionType: 'LAPOR_DIRI_IMPORT',
       summary: `Import Batch Data Lapor Diri 66-Kolom: ${inserted} baru, ${updated} diperbarui`,
-      afterData: { inserted, updated },
+      afterData: { inserted, updated, skipped },
     });
     writeDb(db);
-    return { ok: true, data: { inserted, updated } };
+    return { ok: true, data: { inserted, updated, skipped } };
   }
 
   // ================= BACKUP, RESTORE & RESET =================
@@ -2547,7 +2540,7 @@ export async function mockCall(action, payload = {}, token = '') {
     rows.forEach((item) => {
       const noAkun = String(item.noAkun || '').trim();
       const master = db.peserta.find((x) => x.noAkun === noAkun);
-      if (!noAkun || !master) { skipped++; return; }
+      if (!noAkun || !master || master.statusAktif === 'Non-Aktif') { skipped++; return; }
       const existing = db.kelasInduksi[noAkun];
       db.kelasInduksi[noAkun] = {
         noAkun,
@@ -2643,6 +2636,7 @@ export async function mockCall(action, payload = {}, token = '') {
       const noAkun = String(item.noAkun || '').trim();
       if (!noAkun) { skipped++; return; }
       const p = db.peserta.find((x) => x.noAkun === noAkun);
+      if (p && p.statusAktif === 'Non-Aktif') { skipped++; return; }
       const nim = String(item.nim || '').trim();
       const linkSertifikat = String(item.linkSertifikat || '').trim();
       if (p && nim) p.nim = nim;
@@ -2971,6 +2965,7 @@ export async function mockCall(action, payload = {}, token = '') {
       const noAkun = String(item.noAkun || '').trim();
       if (!noAkun) { skipped++; return; }
       const p = db.peserta.find((x) => x.noAkun === noAkun);
+      if (p && p.statusAktif === 'Non-Aktif') { skipped++; return; }
       const existing = db.distribusiSerdik[noAkun];
       const metode = String(item.metode || existing?.metode || '').toUpperCase();
       const resi = String(item.nomorResi || existing?.nomorResi || '').trim();
@@ -3023,7 +3018,7 @@ export async function mockCall(action, payload = {}, token = '') {
       const k = normAkun(item.noAkun);
       const nim = String(item.nim || '').trim();
       const target = k ? byNorm.get(k) : null;
-      if (!target || !nim) {
+      if (!target || !nim || target.statusAktif === 'Non-Aktif') {
         skipped++;
         return;
       }

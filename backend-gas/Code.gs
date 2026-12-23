@@ -57,6 +57,70 @@ function bumpDataVersion_() {
   return v;
 }
 
+function onEdit(e) {
+  try { bumpDataVersion_(); } catch (err) {}
+}
+
+function onChange(e) {
+  try { bumpDataVersion_(); } catch (err) {}
+}
+
+/**
+ * Sidik jari cepat kondisi live Google Sheets (mendeteksi hapus baris, tekan Delete, atau edit manual
+ * langsung di Google Sheets meskipun tidak melalui API web).
+ */
+function getLiveSpreadsheetFingerprint_(ss) {
+  const sheetSpecs = [
+    [SHEETS.PESERTA, 2, 21],
+    [SHEETS.STAFF, 1, 7],
+    [SHEETS.MODUL_CONFIG, 1, 5],
+    [SHEETS.SETTINGS, 1, 2],
+    [SHEETS.LAPOR_DIRI, 2, 67],
+    [SHEETS.RPL, 2, 4],
+    [SHEETS.NILAI_RPL, 1, 3],
+    [SHEETS.PRA_UKIN, 1, 4],
+    [SHEETS.VERIFIKASI_LAPOR_DIRI, 1, 2],
+    [SHEETS.KELAS_INDUKSI, 1, 4],
+    [SHEETS.SERTIFIKAT_PENDIDIK, 1, 4],
+    [SHEETS.DISTRIBUSI_SERDIK, 1, 5],
+  ];
+  const parts = [String(getDataVersion_())];
+  for (let i = 0; i < sheetSpecs.length; i++) {
+    const spec = sheetSpecs[i];
+    const sh = ss.getSheetByName(spec[0]);
+    if (!sh) {
+      parts.push('0');
+      continue;
+    }
+    const lr = sh.getLastRow();
+    if (lr < 2) {
+      parts.push(String(lr));
+      continue;
+    }
+    const keyCol = spec[1];
+    const valCol = spec[2];
+    const keyVals = sh.getRange(2, keyCol, lr - 1, 1).getValues();
+    const extraVals = valCol !== keyCol ? sh.getRange(2, valCol, lr - 1, 1).getValues() : null;
+    let nonEmpty = 0;
+    let hash = 0;
+    for (let r = 0; r < keyVals.length; r++) {
+      const s = String(keyVals[r][0] === null || keyVals[r][0] === undefined ? '' : keyVals[r][0]).trim();
+      if (s) {
+        nonEmpty++;
+        hash = ((hash << 5) - hash + s.length + s.charCodeAt(0) + s.charCodeAt(s.length - 1)) | 0;
+      }
+      if (extraVals) {
+        const ex = String(extraVals[r][0] === null || extraVals[r][0] === undefined ? '' : extraVals[r][0]).trim();
+        if (ex) {
+          hash = ((hash << 5) - hash + ex.length + ex.charCodeAt(0)) | 0;
+        }
+      }
+    }
+    parts.push(lr + ':' + nonEmpty + ':' + hash);
+  }
+  return parts.join('|');
+}
+
 function fastDateYmd_(val) {
   if (val === null || val === undefined || val === '') return '';
   if (val instanceof Date && !isNaN(val.getTime())) {

@@ -320,16 +320,18 @@ export default function AdminLaporDiriPage({ onNavigate, viewMode = 'monitoring'
               Pengaturan Lapor Diri
             </button>
           </div>
-          {tab === 'monitoring' && (
+          {(tab === 'monitoring' || tab === 'sementara') && (
             <>
-              <Button
-                variant="outline"
-                size="sm"
-                icon={FileSpreadsheet}
-                onClick={() => setImportOpen(true)}
-              >
-                Template &amp; Import Lapor Diri (.xlsx)
-              </Button>
+              {tab === 'monitoring' && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  icon={FileSpreadsheet}
+                  onClick={() => setImportOpen(true)}
+                >
+                  Template &amp; Import Lapor Diri (.xlsx)
+                </Button>
+              )}
               <Button
                 variant="emerald"
                 size="sm"

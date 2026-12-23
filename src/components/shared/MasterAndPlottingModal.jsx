@@ -152,6 +152,16 @@ export default function MasterAndPlottingModal({
     return s;
   }, [peserta]);
 
+  const nonAktifAkunSet = useMemo(() => {
+    const s = new Set();
+    (peserta || []).forEach((p) => {
+      if (p.statusAktif !== 'Non-Aktif') return;
+      const k = normAkunKey(p.noAkun);
+      if (k) s.add(k);
+    });
+    return s;
+  }, [peserta]);
+
   const parsedPreview = useMemo(() => {
     if (!sourceRows.length || mode === 'rekap') return [];
     const seenInFile = new Set();
@@ -161,6 +171,8 @@ export default function MasterAndPlottingModal({
         let __dupStatus = 'BARU';
         if (mode === 'master' && existingAkunSet.has(k)) {
           __dupStatus = 'SUDAH_ADA';
+        } else if (mode !== 'master' && mode !== 'status_io' && k && nonAktifAkunSet.has(k)) {
+          __dupStatus = 'NON_AKTIF';
         } else if (k && seenInFile.has(k)) {
           __dupStatus = 'GANDA_FILE';
         } else if (k) {
@@ -184,11 +196,20 @@ export default function MasterAndPlottingModal({
     if (mode === 'distribusi_io') return enrich(mapRowsToDistribusiImport(sourceRows));
     if (mode === 'status_io') return enrich(mapRowsToStatusPesertaImport(sourceRows, peserta));
     return enrich(mapRowsToPlottingWalas(sourceRows));
-  }, [sourceRows, mode, staff, peserta, existingAkunSet]);
+  }, [sourceRows, mode, staff, peserta, existingAkunSet, nonAktifAkunSet]);
 
   const masterNewRowsCount = useMemo(
-    () => parsedPreview.filter((r) => (mode === 'master' ? r.__dupStatus === 'BARU' : r.__dupStatus !== 'GANDA_FILE')).length,
+    () =>
+      parsedPreview.filter((r) =>
+        mode === 'master'
+          ? r.__dupStatus === 'BARU'
+          : r.__dupStatus !== 'GANDA_FILE' && r.__dupStatus !== 'NON_AKTIF'
+      ).length,
     [mode, parsedPreview]
+  );
+  const nonAktifSkippedCount = useMemo(
+    () => parsedPreview.filter((r) => r.__dupStatus === 'NON_AKTIF').length,
+    [parsedPreview]
   );
   const masterSkippedCount = useMemo(
     () => parsedPreview.length - masterNewRowsCount,
@@ -228,13 +249,19 @@ export default function MasterAndPlottingModal({
     setSaving(true);
     try {
       let cleanRows = parsedPreview
-        .filter((r) => (mode === 'master' ? r.__dupStatus === 'BARU' : r.__dupStatus !== 'GANDA_FILE'))
+        .filter((r) =>
+          mode === 'master'
+            ? r.__dupStatus === 'BARU'
+            : r.__dupStatus !== 'GANDA_FILE' && r.__dupStatus !== 'NON_AKTIF'
+        )
         .map(({ __links, __dupStatus, ...rest }) => rest);
 
-      if (mode === 'master' && !cleanRows.length) {
+      if (!cleanRows.length) {
         showToast(
           'info',
-          `Seluruh ${parsedPreview.length.toLocaleString('id-ID')} Nomor Akun sudah terdaftar di database atau ganda di file. Tidak ada data baru untuk diimpor.`
+          mode === 'master'
+            ? `Seluruh ${parsedPreview.length.toLocaleString('id-ID')} Nomor Akun sudah terdaftar di database atau ganda di file. Tidak ada data baru untuk diimpor.`
+            : `Seluruh ${parsedPreview.length.toLocaleString('id-ID')} baris berstatus Non-Aktif atau ganda di file sehingga tidak disimpan.`
         );
         setSaving(false);
         return;
@@ -361,6 +388,7 @@ export default function MasterAndPlottingModal({
               })),
               status: 'Sesuai',
               reason: 'Impor Excel Verifikasi Linieritas',
+              skipNonAktif: true,
             });
             if (!res?.ok) throw new Error(res?.message || 'Gagal mengimpor hasil verifikasi linieritas.');
             totalSavedVerif += Number(res.data?.saved || chunk.length);
@@ -439,8 +467,8 @@ export default function MasterAndPlottingModal({
         mode === 'master'
           ? `Import Master selesai: ${totalInserted.toLocaleString('id-ID')} peserta baru masuk${totalSkipped ? `, ${totalSkipped.toLocaleString('id-ID')} Nomor Akun ganda/sudah ada dilewati` : ''}.`
           : mode === 'rpl_penilai_io'
-          ? `Plotting Penilai RPL selesai: ${totalUpdated.toLocaleString('id-ID')} peserta diplotting${totalInserted ? `, ${totalInserted.toLocaleString('id-ID')} nama penilai baru ditambahkan ke Akun & Petugas untuk aktivasi` : ''}.`
-          : `Berhasil mengimpor ${totalRows.toLocaleString('id-ID')} baris (${totalInserted.toLocaleString('id-ID')} baru, ${totalUpdated.toLocaleString('id-ID')} diperbarui).`
+          ? `Plotting Penilai RPL selesai: ${totalUpdated.toLocaleString('id-ID')} peserta diplotting${totalInserted ? `, ${totalInserted.toLocaleString('id-ID')} nama penilai baru ditambahkan ke Akun & Petugas` : ''}${totalSkipped ? ` (${totalSkipped.toLocaleString('id-ID')} Non-Aktif/dilewati)` : ''}.`
+          : `Berhasil mengimpor ${totalRows.toLocaleString('id-ID')} baris (${totalInserted.toLocaleString('id-ID')} baru, ${totalUpdated.toLocaleString('id-ID')} diperbarui${totalSkipped ? `, ${totalSkipped.toLocaleString('id-ID')} Non-Aktif/ganda tidak disimpan` : ''}).`
       );
       setParsedRows([]);
       setRawText('');
@@ -469,7 +497,7 @@ export default function MasterAndPlottingModal({
               variant="primary"
               icon={CheckCircle2}
               loading={saving}
-              disabled={mode === 'master' ? masterNewRowsCount === 0 : !parsedPreview.length}
+              disabled={masterNewRowsCount === 0}
               onClick={handleImport}
             >
               Simpan{' '}
@@ -478,7 +506,7 @@ export default function MasterAndPlottingModal({
                   ? `(${masterNewRowsCount} Baru)`
                   : 'Import'
                 : parsedPreview.length > 0
-                ? `(${parsedPreview.length} Baris)`
+                ? `(${masterNewRowsCount} Baris)`
                 : 'Import'}
             </Button>
           )}
@@ -658,7 +686,7 @@ export default function MasterAndPlottingModal({
                   icon={Download}
                   onClick={async () => {
                     const source = induksiRows.length ? induksiRows : peserta;
-                    const total = await downloadInduksiExportXlsx(source);
+                    const total = await downloadInduksiExportXlsx(source, peserta);
                     showToast('success', `Ekspor Kelas Induksi Lengkap (.xlsx) selesai (${total} aktif).`);
                   }}
                 >
@@ -684,7 +712,7 @@ export default function MasterAndPlottingModal({
                   icon={Download}
                   onClick={async () => {
                     const source = serdikRows.length ? serdikRows : peserta;
-                    const total = await downloadSerdikExportXlsx(source);
+                    const total = await downloadSerdikExportXlsx(source, peserta);
                     showToast('success', `Ekspor Sertifikat Pendidik Lengkap (.xlsx) selesai (${total} peserta).`);
                   }}
                 >
@@ -710,7 +738,7 @@ export default function MasterAndPlottingModal({
                   icon={Download}
                   onClick={async () => {
                     const source = distribusiRows.length ? distribusiRows : peserta;
-                    const total = await downloadDistribusiExportXlsx(source);
+                    const total = await downloadDistribusiExportXlsx(source, peserta);
                     showToast('success', `Ekspor Status Distribusi Lengkap (.xlsx) selesai (${total} peserta).`);
                   }}
                 >
@@ -1031,9 +1059,12 @@ export default function MasterAndPlottingModal({
                   </>
                 ) : (
                   <>
-                    <Badge tone="success">{masterNewRowsCount} baris unik akan diproses</Badge>
-                    {masterSkippedCount > 0 && (
-                      <Badge tone="warning">{masterSkippedCount} Nomor Akun ganda di file dilewati</Badge>
+                    <Badge tone="success">{masterNewRowsCount} baris aktif siap disimpan</Badge>
+                    {nonAktifSkippedCount > 0 && (
+                      <Badge tone="danger">{nonAktifSkippedCount} Nomor Akun Non-Aktif dilewati (tidak disimpan)</Badge>
+                    )}
+                    {masterSkippedCount - nonAktifSkippedCount > 0 && (
+                      <Badge tone="warning">{masterSkippedCount - nonAktifSkippedCount} ganda di file dilewati</Badge>
                     )}
                   </>
                 )}
@@ -1125,6 +1156,9 @@ export default function MasterAndPlottingModal({
                     <tr key={`${row.noAkun}-${idx}`}>
                       <td className="px-3 py-1.5 font-mono">
                         <div>{row.noAkun}</div>
+                        {mode !== 'master' && row.__dupStatus === 'NON_AKTIF' && (
+                          <Badge tone="danger">Non-Aktif · Tidak Disimpan</Badge>
+                        )}
                         {mode !== 'master' && row.__dupStatus === 'GANDA_FILE' && (
                           <Badge tone="danger">Ganda di File (Lewati)</Badge>
                         )}

@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, ClipboardCheck, Clock, Eye, FileSpreadsheet, Search, Users, Video } from 'lucide-react';
+import { CheckCircle2, ClipboardCheck, Clock, Download, Eye, FileSpreadsheet, Search, Users, Video } from 'lucide-react';
 import { callApi } from '../../services/apiClient';
 import { useMonitoringData } from '../../services/monitoringStore';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
+import { downloadPraUkinExportXlsx } from '../../utils/excelTemplateUtils';
 import Card from '../../components/ui/Card';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
@@ -133,11 +134,24 @@ export default function AdminPraUkinPage({ viewMode = 'live' }) {
               : 'Periksa link Video & Perangkat Pra UKIN dan berikan status verifikasi beserta catatan.'}
           </p>
         </div>
-        {role === 'admin' && (
-          <div className="flex flex-wrap items-center gap-2 self-start">
+        <div className="flex flex-wrap items-center gap-2 self-start">
+          <Button
+            variant="primary"
+            size="sm"
+            icon={Download}
+            onClick={async () => {
+              const total = await downloadPraUkinExportXlsx(peserta);
+              showToast('success', `Export Data Pra UKIN (.xlsx) diunduh (${total} peserta aktif).`);
+            }}
+          >
+            Export Pra UKIN (.xlsx)
+          </Button>
+          {role === 'admin' && (
             <Button variant="emerald" size="sm" icon={FileSpreadsheet} onClick={() => setIoModalOpen(true)}>
               Export / Import Pra UKIN
             </Button>
+          )}
+        </div>
             <div className="inline-flex p-1 bg-slate-200/70 rounded-xl gap-1">
               {[
                 { id: 'monitoring', label: 'Monitoring' },

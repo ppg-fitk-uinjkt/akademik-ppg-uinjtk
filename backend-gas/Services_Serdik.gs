@@ -324,11 +324,11 @@ function handleImportSerdikBatch_(session, payload) {
     const pSheet = ss.getSheetByName(SHEETS.PESERTA);
     const pIndexMap = {};
     const pData = pSheet && pSheet.getLastRow() >= 2
-      ? pSheet.getRange(2, 1, pSheet.getLastRow() - 1, 4).getValues()
+      ? pSheet.getRange(2, 1, pSheet.getLastRow() - 1, 21).getValues()
       : [];
     pData.forEach(function(r, idx) {
       const k = normalizeNoPeserta_(r[1]);
-      if (k) pIndexMap[k] = { rowIdx: idx + 2, nama: String(r[3] || ''), nim: cleanNoPeserta_(r[2]) };
+      if (k) pIndexMap[k] = { rowIdx: idx + 2, nama: String(r[3] || ''), nim: cleanNoPeserta_(r[2]), statusAktif: String(r[20] || 'Aktif').trim() };
     });
 
     const existingRows = sheet.getLastRow() >= 2
@@ -357,6 +357,10 @@ function handleImportSerdikBatch_(session, payload) {
       const nim = cleanNoPeserta_(item.nim || '');
       const link = String(item.linkSertifikat || '').trim();
       const pMeta = pIndexMap[norm];
+      if (pMeta && pMeta.statusAktif.toLowerCase() === 'non-aktif') {
+        skipped++;
+        return;
+      }
       const nama = (pMeta && pMeta.nama) || String(item.nama || '');
 
       if (pMeta && nim && pData[pMeta.rowIdx - 2]) {
@@ -388,7 +392,7 @@ function handleImportSerdikBatch_(session, payload) {
     });
 
     if (pSheet && pUpdated > 0) {
-      pSheet.getRange(2, 1, pData.length, 4).setValues(pData);
+      pSheet.getRange(2, 1, pData.length, 21).setValues(pData);
     }
     if (existingRows.length > 0 && updated > 0) {
       sheet.getRange(2, 1, existingRows.length, 6).setValues(existingRows);
@@ -867,9 +871,9 @@ function handleImportDistribusiStatusBatch_(session, payload) {
     const pSheet = ss.getSheetByName(SHEETS.PESERTA);
     const pesertaByAkun = {};
     if (pSheet && pSheet.getLastRow() >= 2) {
-      pSheet.getRange(2, 1, pSheet.getLastRow() - 1, 8).getValues().forEach(function(r) {
+      pSheet.getRange(2, 1, pSheet.getLastRow() - 1, 21).getValues().forEach(function(r) {
         const k = normalizeNoPeserta_(r[1]);
-        if (k) pesertaByAkun[k] = { noAkun: cleanNoPeserta_(r[1]), nim: cleanNoPeserta_(r[2]), nama: String(r[3] || ''), mapel: String(r[7] || '') };
+        if (k) pesertaByAkun[k] = { noAkun: cleanNoPeserta_(r[1]), nim: cleanNoPeserta_(r[2]), nama: String(r[3] || ''), mapel: String(r[7] || ''), statusAktif: String(r[20] || 'Aktif').trim() };
       });
     }
 
@@ -896,6 +900,10 @@ function handleImportDistribusiStatusBatch_(session, payload) {
         return;
       }
       const pMeta = pesertaByAkun[norm];
+      if (pMeta && pMeta.statusAktif.toLowerCase() === 'non-aktif') {
+        skipped++;
+        return;
+      }
       const metode = String(item.metode || '').trim().toUpperCase();
       const tanggal = String(item.tanggalDistribusi || '').trim();
       const status = String(item.statusDistribusi || '').trim();

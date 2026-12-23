@@ -5,14 +5,18 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Clock,
+  Download,
   FolderOpen,
   Save,
   Search,
   Users,
 } from 'lucide-react';
 import { callApi } from '../../services/apiClient';
+import { useMonitoringData } from '../../services/monitoringStore';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
+import { downloadPenilaianRplExportXlsx } from '../../utils/excelTemplateUtils';
+import { getRplAssessmentProgress, hasAnyKelasInPeserta, hasRealKelas } from '../../utils/rplUtils';
 import Card from '../../components/ui/Card';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
@@ -25,6 +29,7 @@ import DrivePreviewModal from '../../components/shared/DrivePreviewModal';
 export default function PenilaianRplPage() {
   const { role } = useAuth();
   const { showToast } = useToast();
+  const { peserta } = useMonitoringData({ intervalMs: 0, enabled: role === 'admin' });
 
   const [list, setList] = useState([]);
   const [rubrik, setRubrik] = useState(null);
@@ -62,17 +67,28 @@ export default function PenilaianRplPage() {
     return () => clearInterval(timer);
   }, [loadData]);
 
+  const hasAnyKelas = useMemo(
+    () => hasAnyKelasInPeserta(list) || hasAnyKelasInPeserta(peserta),
+    [list, peserta]
+  );
+
   const stats = useMemo(() => {
     const total = list.length;
-    const done = list.filter((x) => Boolean(x.assessment)).length;
-    return { total, done, pending: total - done };
-  }, [list]);
+    const done = list.filter((x) => getRplAssessmentProgress(x.rpl, x.assessment, rubrik).pct === 100).length;
+    const partial = list.filter((x) => {
+      const pct = getRplAssessmentProgress(x.rpl, x.assessment, rubrik).pct;
+      return pct > 0 && pct < 100;
+    }).length;
+    return { total, done, partial, pending: total - done - partial };
+  }, [list, rubrik]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return list.filter((r) => {
       if (!q) return true;
-      return `${r.noAkun} ${r.nama} ${r.mapel} ${r.kelas}`.toLowerCase().includes(q);
+      return `${r.noAkun} ${r.nim || ''} ${r.namaLaporDiri || r.nama} ${r.mapel} ${hasRealKelas(r.kelas) ? r.kelas : ''}`
+        .toLowerCase()
+        .includes(q);
     });
   }, [list, query]);
 
@@ -91,29 +107,18 @@ export default function PenilaianRplPage() {
     setCatatanAkhir(row.assessment?.catatanAkhir || '');
   };
 
-  const liveRataRata = useMemo(() => {
-    const comps = rubrik?.komponen || [];
-    if (!comps.length) return 0;
-    let sum = 0;
-    let count = 0;
-    comps.forEach((c) => {
-      const v = Number(scores[c.key]?.nilai);
-      if (scores[c.key]?.nilai !== '' && !Number.isNaN(v)) {
-        sum += v;
-        count++;
-      }
-    });
-    return count > 0 ? sum / comps.length : 0;
-  }, [rubrik, scores]);
+  const liveProgress = useMemo(
+    () => getRplAssessmentProgress({ filled: true }, { scores }, rubrik),
+    [rubrik, scores]
+  );
+  const liveRataRata = liveProgress.rataRata;
 
   const isReadOnlyAdmin = role === 'admin';
 
   const handleSave = async () => {
     if (isReadOnlyAdmin) return;
-    const comps = rubrik?.komponen || [];
-    const incomplete = comps.some((c) => scores[c.key]?.nilai === '' || scores[c.key]?.nilai === undefined);
-    if (incomplete) {
-      showToast('error', 'Harap isi nilai untuk seluruh komponen rubrik RPL.');
+    if (liveProgress.assessedCount === 0) {
+      showToast('error', 'Harap isi minimal 1 komponen rubrik RPL untuk menyimpan progres penilaian.');
       return;
     }
     setSaving(true);
@@ -126,7 +131,10 @@ export default function PenilaianRplPage() {
         catatanAkhir,
       });
       if (!res?.ok) throw new Error(res?.message || 'Gagal menyimpan penilaian.');
-      showToast('success', `Nilai RPL untuk ${selected.nama} disimpan (Rata-rata: ${liveRataRata.toFixed(1)}).`);
+      showToast(
+        'success',
+        `Penilaian RPL ${selected.nama} disimpan (${liveProgress.assessedCount}/${liveProgress.total} • ${liveProgress.pct}%, Rata-rata: ${liveRataRata.toFixed(1)}).`
+      );
       setSelected(null);
       loadData();
     } catch (err) {
@@ -138,15 +146,29 @@ export default function PenilaianRplPage() {
 
   return (
     <PageTransition className="space-y-5">
-      <div>
-        <h2 className="text-xl font-extrabold text-slate-900">
-          {isReadOnlyAdmin ? 'Live Hasil Penilaian RPL (Hanya-Baca)' : 'Laman Penilaian Portofolio RPL'}
-        </h2>
-        <p className="text-xs sm:text-sm text-slate-500">
-          {isReadOnlyAdmin
-            ? 'Monitoring live hasil penilaian oleh Penilai RPL. Admin tidak berhak mengisi/mengubah nilai; kelola rubrik & plotting di menu RPL.'
-            : 'Daftar peserta yang diplot kepada Anda beserta folder Drive & rubrik penilaian dari Admin.'}
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-extrabold text-slate-900">
+            {isReadOnlyAdmin ? 'Live Hasil Penilaian RPL (Hanya-Baca)' : 'Laman Penilaian Portofolio RPL'}
+          </h2>
+          <p className="text-xs sm:text-sm text-slate-500">
+            {isReadOnlyAdmin
+              ? 'Monitoring live hasil penilaian oleh Penilai RPL. Admin tidak berhak mengisi/mengubah nilai; kelola rubrik & plotting di menu RPL.'
+              : 'Daftar peserta yang diplot kepada Anda beserta folder Drive & rubrik penilaian dari Admin.'}
+          </p>
+        </div>
+        <Button
+          variant="emerald"
+          size="sm"
+          icon={Download}
+          disabled={!filtered.length}
+          onClick={async () => {
+            const total = await downloadPenilaianRplExportXlsx(filtered, peserta, rubrik);
+            showToast('success', `Export Nilai RPL (.xlsx) diunduh (${total} peserta).`);
+          }}
+        >
+          Export Nilai RPL (.xlsx)
+        </Button>
       </div>
 
       {rubrik && (
@@ -193,62 +215,88 @@ export default function PenilaianRplPage() {
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
               <tr>
-                <th className="px-4 py-3">Peserta &amp; Mapel</th>
-                <th className="px-4 py-3">Folder Drive RPL</th>
-                <th className="px-4 py-3">Status &amp; Skor Akhir</th>
+                <th className="px-4 py-3">No</th>
+                <th className="px-4 py-3">Nomor Akun, NIM &amp; Nama Lengkap</th>
+                {hasAnyKelas && <th className="px-4 py-3">Kelas</th>}
+                <th className="px-4 py-3">Folder Drive RPL (Sesuai Judul)</th>
+                <th className="px-4 py-3">Status Penilaian (5 Aspek)</th>
                 <th className="px-4 py-3">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading ? (
-                <tr><td colSpan={4} className="px-4 py-8 text-center text-slate-500">Memuat peserta penilaian RPL...</td></tr>
+                <tr><td colSpan={hasAnyKelas ? 6 : 5} className="px-4 py-8 text-center text-slate-500">Memuat peserta penilaian RPL...</td></tr>
               ) : filtered.length === 0 ? (
-                <tr><td colSpan={4} className="px-4 py-8 text-center text-slate-500">Belum ada peserta RPL yang diplot kepada Anda.</td></tr>
+                <tr><td colSpan={hasAnyKelas ? 6 : 5} className="px-4 py-8 text-center text-slate-500">Belum ada peserta RPL yang diplot kepada Anda.</td></tr>
               ) : (
-                filtered.map((row) => (
-                  <tr key={row.noAkun} className="hover:bg-slate-50">
-                    <td className="px-4 py-3">
-                      <p className="font-bold text-slate-900">{row.nama}</p>
-                      <p className="font-mono text-slate-500">{row.noAkun} · {row.kelas} · {row.mapel}</p>
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex flex-wrap gap-1">
-                        {(rubrik?.komponen || []).map((comp) => (
-                          <Button
-                            key={comp.key}
-                            variant="outline"
-                            size="sm"
-                            icon={FolderOpen}
-                            disabled={!row.rpl?.[comp.key]}
-                            onClick={() =>
-                              setPreview({
-                                open: true,
-                                url: row.rpl[comp.key],
-                                title: `${comp.judul} — ${row.nama}`,
-                              })
-                            }
-                          >
-                            {comp.key}
-                          </Button>
-                        ))}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3">
-                      {row.assessment ? (
-                        <Badge tone="success" icon={Award}>
-                          Nilai: {Number(row.assessment.rataRata).toFixed(1)}
-                        </Badge>
-                      ) : (
-                        <Badge tone="warning">Belum Dinilai</Badge>
+                filtered.map((row, idx) => {
+                  const prog = getRplAssessmentProgress(row.rpl, row.assessment, rubrik);
+                  const displayName = row.namaLaporDiri || row.nama;
+                  return (
+                    <tr key={row.noAkun} className="hover:bg-slate-50">
+                      <td className="px-4 py-3 font-mono text-slate-500">{idx + 1}</td>
+                      <td className="px-4 py-3">
+                        <p className="font-bold text-slate-900">{displayName}</p>
+                        <p className="font-mono text-slate-500">
+                          Akun: {row.noAkun} • NIM: {row.nim && row.nim !== '-' ? row.nim : '-'}
+                        </p>
+                        <p className="text-[11px] font-semibold text-blue-700 mt-0.5">{row.mapel || '-'}</p>
+                      </td>
+                      {hasAnyKelas && (
+                        <td className="px-4 py-3">
+                          {hasRealKelas(row.kelas) ? <Badge tone="info">{row.kelas}</Badge> : <span className="text-slate-400">-</span>}
+                        </td>
                       )}
-                    </td>
-                    <td className="px-4 py-3">
-                      <Button variant={isReadOnlyAdmin ? 'outline' : 'cyan'} size="sm" icon={ClipboardCheck} onClick={() => openAssessModal(row)}>
-                        {isReadOnlyAdmin ? 'Lihat Live Nilai' : row.assessment ? 'Edit Nilai' : 'Nilai RPL'}
-                      </Button>
-                    </td>
-                  </tr>
-                ))
+                      <td className="px-4 py-3">
+                        <div className="flex flex-wrap gap-1.5">
+                          {(rubrik?.komponen || []).map((comp) => (
+                            <Button
+                              key={comp.key}
+                              variant="outline"
+                              size="sm"
+                              icon={FolderOpen}
+                              disabled={!row.rpl?.[comp.key]}
+                              onClick={() =>
+                                setPreview({
+                                  open: true,
+                                  url: row.rpl[comp.key],
+                                  title: `${comp.judul} — ${displayName}`,
+                                })
+                              }
+                            >
+                              {comp.judul}
+                            </Button>
+                          ))}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 min-w-[175px] space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <Badge tone={prog.pct === 100 ? 'success' : prog.pct > 0 ? 'info' : 'warning'}>
+                            {prog.assessedCount}/{prog.total} ({prog.pct}%)
+                          </Badge>
+                          {prog.assessedCount > 0 && (
+                            <Badge tone="purple" icon={Award}>
+                              {prog.rataRata.toFixed(1)}
+                            </Badge>
+                          )}
+                        </div>
+                        <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all ${
+                              prog.pct === 100 ? 'bg-emerald-500' : prog.pct > 0 ? 'bg-cyan-500' : 'bg-slate-200'
+                            }`}
+                            style={{ width: `${prog.pct}%` }}
+                          />
+                        </div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <Button variant={isReadOnlyAdmin ? 'outline' : 'cyan'} size="sm" icon={ClipboardCheck} onClick={() => openAssessModal(row)}>
+                          {isReadOnlyAdmin ? 'Lihat Live Nilai' : prog.assessedCount > 0 ? 'Edit Nilai' : 'Nilai RPL'}
+                        </Button>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -260,13 +308,20 @@ export default function PenilaianRplPage() {
         open={Boolean(selected)}
         onClose={() => setSelected(null)}
         title="Lembar Penilaian Rubrik RPL"
-        subtitle={selected ? `${selected.nama} (${selected.noAkun}) • ${selected.mapel}` : ''}
+        subtitle={
+          selected
+            ? `${selected.namaLaporDiri || selected.nama} • Akun: ${selected.noAkun}${selected.nim && selected.nim !== '-' ? ` • NIM: ${selected.nim}` : ''} • ${selected.mapel}`
+            : ''
+        }
         size="xl"
         footer={
           <div className="w-full flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Badge tone={liveProgress.pct === 100 ? 'success' : 'info'}>
+                Progres: {liveProgress.assessedCount}/{liveProgress.total} ({liveProgress.pct}%)
+              </Badge>
               <span className="text-xs font-bold text-slate-500">Rata-rata Nilai:</span>
-              <Badge tone="info" className="text-sm">{liveRataRata.toFixed(1)}</Badge>
+              <Badge tone="purple" className="text-sm">{liveRataRata.toFixed(1)}</Badge>
             </div>
             <div className="flex gap-2">
               <Button variant="outline" onClick={() => setSelected(null)}>

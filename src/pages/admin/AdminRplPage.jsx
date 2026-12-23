@@ -1,8 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { motion } from 'framer-motion';
 import {
+  Award,
+  BarChart3,
   BookOpenCheck,
   CheckCircle2,
   Clock,
+  Download,
   FileSpreadsheet,
   FolderOpen,
   Lock,
@@ -19,6 +23,14 @@ import { callApi } from '../../services/apiClient';
 import { useMonitoringData } from '../../services/monitoringStore';
 import { useConfig } from '../../context/ConfigContext';
 import { useToast } from '../../context/ToastContext';
+import { downloadRplExportXlsx } from '../../utils/excelTemplateUtils';
+import {
+  RPL_MAX_REVISI,
+  getRplAssessmentProgress,
+  getRplComponents,
+  hasAnyKelasInPeserta,
+  hasRealKelas,
+} from '../../utils/rplUtils';
 import Card from '../../components/ui/Card';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
@@ -31,14 +43,6 @@ import { FormField, Input, Select, Textarea } from '../../components/ui/Input';
 import DrivePreviewModal from '../../components/shared/DrivePreviewModal';
 import MasterAndPlottingModal from '../../components/shared/MasterAndPlottingModal';
 
-const RPL_LINKS = [
-  { key: 'pedagogik', label: 'Pedagogik' },
-  { key: 'perangkat', label: 'Perangkat' },
-  { key: 'profesional', label: 'Profesional' },
-  { key: 'administrasi', label: 'Administrasi' },
-  { key: 'inovasi', label: 'Inovasi' },
-];
-
 export default function AdminRplPage({ viewMode = 'monitoring' }) {
   const { bootstrap, updateSettingsLocal } = useConfig();
   const { showToast } = useToast();
@@ -47,12 +51,14 @@ export default function AdminRplPage({ viewMode = 'monitoring' }) {
   useEffect(() => {
     setTab(viewMode);
   }, [viewMode]);
+
   const { peserta, staff, loading, forceRefresh: refreshMonitoring } = useMonitoringData();
   const [rubrik, setRubrik] = useState(null);
   const [rplSettings, setRplSettings] = useState({
     rplRequireLaporDiri: 'Ya',
     rplLockTitle: 'Akses RPL Belum Terbuka — Selesaikan Lapor Diri Terlebih Dahulu',
-    rplLockMessage: 'Anda wajib melengkapi dan mengirim formulir Lapor Diri terlebih dahulu sebelum dapat mengakses dan mengisi portofolio RPL.',
+    rplLockMessage:
+      'Anda wajib melengkapi dan mengirim formulir Lapor Diri terlebih dahulu sebelum dapat mengakses dan mengisi portofolio RPL.',
   });
   const [savingSettings, setSavingSettings] = useState(false);
 
@@ -60,17 +66,26 @@ export default function AdminRplPage({ viewMode = 'monitoring' }) {
     if (bootstrap.settings) {
       setRplSettings({
         rplRequireLaporDiri: bootstrap.settings.rplRequireLaporDiri || 'Ya',
-        rplLockTitle: bootstrap.settings.rplLockTitle || 'Akses RPL Belum Terbuka — Selesaikan Lapor Diri Terlebih Dahulu',
-        rplLockMessage: bootstrap.settings.rplLockMessage || 'Anda wajib melengkapi dan mengirim formulir Lapor Diri terlebih dahulu sebelum dapat mengakses dan mengisi portofolio RPL.',
+        rplLockTitle:
+          bootstrap.settings.rplLockTitle ||
+          'Akses RPL Belum Terbuka — Selesaikan Lapor Diri Terlebih Dahulu',
+        rplLockMessage:
+          bootstrap.settings.rplLockMessage ||
+          'Anda wajib melengkapi dan mengirim formulir Lapor Diri terlebih dahulu sebelum dapat mengakses dan mengisi portofolio RPL.',
       });
     }
   }, [bootstrap.settings]);
+
   const [query, setQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'filled' | 'empty'
+  const [assessFilter, setAssessFilter] = useState('all'); // 'all' | 'pending' | 'partial' | 'complete'
+  const [mapelFilter, setMapelFilter] = useState('all');
+  const [kelasFilter, setKelasFilter] = useState('all');
   const [page, setPage] = useState(1);
   const pageSize = 25;
   const [preview, setPreview] = useState({ open: false, url: '', title: '' });
   const [resetTarget, setResetTarget] = useState(null);
+  const [targetRevisiVal, setTargetRevisiVal] = useState('0');
   const [resetCatatan, setResetCatatan] = useState('');
   const [saving, setSaving] = useState(false);
   const [ioModalOpen, setIoModalOpen] = useState(false);
@@ -91,6 +106,8 @@ export default function AdminRplPage({ viewMode = 'monitoring' }) {
     loadRubrik();
   }, [loadRubrik]);
 
+  const rplComponents = useMemo(() => getRplComponents(rubrik), [rubrik]);
+
   const rplAssessors = useMemo(
     () =>
       staff.filter(
@@ -107,26 +124,86 @@ export default function AdminRplPage({ viewMode = 'monitoring' }) {
     [peserta]
   );
 
-  const stats = useMemo(() => {
-    const total = activePeserta.length;
-    const filled = activePeserta.filter((p) => p.rpl?.filled).length;
-    const assessed = activePeserta.filter((p) => String(p.rpl?.verifStatus || '').includes('Sudah Dinilai')).length;
-    return { total, filled, empty: total - filled, assessed };
+  const hasAnyKelas = useMemo(() => hasAnyKelasInPeserta(activePeserta), [activePeserta]);
+
+  const mapelOptions = useMemo(() => {
+    const set = new Set();
+    activePeserta.forEach((p) => {
+      if (p.mapel && p.mapel !== '-') set.add(p.mapel);
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'id'));
   }, [activePeserta]);
+
+  const kelasOptions = useMemo(() => {
+    if (!hasAnyKelas) return [];
+    const set = new Set();
+    activePeserta.forEach((p) => {
+      if (hasRealKelas(p.kelas)) set.add(String(p.kelas).trim());
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'id', { numeric: true }));
+  }, [activePeserta, hasAnyKelas]);
+
+  const enrichedPeserta = useMemo(
+    () =>
+      activePeserta.map((p) => ({
+        ...p,
+        _namaDisplay: p.laporDiri?.namaLengkap || p.nama || '',
+        _rplProg: getRplAssessmentProgress(p.rpl, p.rpl?.assessment, rubrik),
+      })),
+    [activePeserta, rubrik]
+  );
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return activePeserta.filter((p) => {
+    return enrichedPeserta.filter((p) => {
       if (statusFilter === 'filled' && !p.rpl?.filled) return false;
       if (statusFilter === 'empty' && p.rpl?.filled) return false;
-      if (statusFilter === 'assessed' && !String(p.rpl?.verifStatus || '').includes('Sudah Dinilai')) return false;
+      if (assessFilter !== 'all') {
+        if (assessFilter === 'pending' && !(p.rpl?.filled && p._rplProg.assessedCount === 0)) return false;
+        if (assessFilter === 'partial' && !(p.rpl?.filled && p._rplProg.assessedCount > 0 && p._rplProg.pct < 100)) {
+          return false;
+        }
+        if (assessFilter === 'complete' && p._rplProg.pct !== 100) return false;
+      }
+      if (mapelFilter !== 'all' && p.mapel !== mapelFilter) return false;
+      if (hasAnyKelas && kelasFilter !== 'all') {
+        if (kelasFilter === '__EMPTY__' && hasRealKelas(p.kelas)) return false;
+        if (kelasFilter !== '__EMPTY__' && String(p.kelas || '').trim() !== kelasFilter) return false;
+      }
       if (q) {
-        const hay = `${p.noAkun} ${p.nama} ${p.kelas} ${p.mapel} ${p.instansi}`.toLowerCase();
+        const hay = `${p.noAkun} ${p.nim || ''} ${p._namaDisplay} ${p.nama} ${p.mapel || ''} ${
+          hasRealKelas(p.kelas) ? p.kelas : ''
+        }`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [activePeserta, query, statusFilter]);
+  }, [enrichedPeserta, query, statusFilter, assessFilter, mapelFilter, kelasFilter, hasAnyKelas]);
+
+  const stats = useMemo(() => {
+    const total = filtered.length;
+    const filled = filtered.filter((p) => p.rpl?.filled).length;
+    const empty = total - filled;
+    const assessed100 = filtered.filter((p) => p._rplProg.pct === 100).length;
+    const assessedPartial = filtered.filter(
+      (p) => p._rplProg.assessedCount > 0 && p._rplProg.pct < 100
+    ).length;
+    const waitingAssess = filtered.filter((p) => p.rpl?.filled && p._rplProg.assessedCount === 0).length;
+    const filledPct = total ? Math.round((filled / total) * 100) : 0;
+    const emptyPct = total ? Math.round((empty / total) * 100) : 0;
+    const assessedPct = total ? Math.round((assessed100 / total) * 100) : 0;
+    return {
+      total,
+      filled,
+      empty,
+      assessed100,
+      assessedPartial,
+      waitingAssess,
+      filledPct,
+      emptyPct,
+      assessedPct,
+    };
+  }, [filtered]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const safePage = Math.min(page, totalPages);
@@ -137,7 +214,68 @@ export default function AdminRplPage({ viewMode = 'monitoring' }) {
 
   useEffect(() => {
     setPage(1);
-  }, [query, statusFilter]);
+  }, [query, statusFilter, assessFilter, mapelFilter, kelasFilter]);
+
+  const componentBreakdown = useMemo(
+    () =>
+      rplComponents.map((comp) => {
+        let uploaded = 0;
+        let scored = 0;
+        filtered.forEach((p) => {
+          if (p.rpl?.filled && p.rpl?.[comp.key]) uploaded++;
+          if (p._rplProg.completedKeys?.[comp.key]) scored++;
+        });
+        const total = filtered.length;
+        return {
+          ...comp,
+          uploaded,
+          scored,
+          uploadPct: total ? Math.round((uploaded / total) * 100) : 0,
+          scorePct: uploaded ? Math.round((scored / uploaded) * 100) : 0,
+        };
+      }),
+    [filtered, rplComponents]
+  );
+
+  const mapelSummary = useMemo(() => {
+    const map = {};
+    filtered.forEach((p) => {
+      const m = p.mapel || 'Tidak Diketahui';
+      if (!map[m]) map[m] = { label: m, total: 0, filled: 0, assessed100: 0 };
+      map[m].total++;
+      if (p.rpl?.filled) map[m].filled++;
+      if (p._rplProg.pct === 100) map[m].assessed100++;
+    });
+    return Object.values(map).sort((a, b) => b.total - a.total || a.label.localeCompare(b.label, 'id'));
+  }, [filtered]);
+
+  const classSummary = useMemo(() => {
+    if (!hasAnyKelas) return [];
+    const map = {};
+    filtered.forEach((p) => {
+      const k = hasRealKelas(p.kelas) ? String(p.kelas).trim() : 'Belum Ada Kelas';
+      if (!map[k]) map[k] = { kelas: k, total: 0, filled: 0, assessed100: 0 };
+      map[k].total++;
+      if (p.rpl?.filled) map[k].filled++;
+      if (p._rplProg.pct === 100) map[k].assessed100++;
+    });
+    return Object.values(map).sort((a, b) => a.kelas.localeCompare(b.kelas, 'id', { numeric: true }));
+  }, [filtered, hasAnyKelas]);
+
+  const hasActiveFilter =
+    Boolean(query.trim()) ||
+    statusFilter !== 'all' ||
+    assessFilter !== 'all' ||
+    mapelFilter !== 'all' ||
+    kelasFilter !== 'all';
+
+  const clearFilters = () => {
+    setQuery('');
+    setStatusFilter('all');
+    setAssessFilter('all');
+    setMapelFilter('all');
+    setKelasFilter('all');
+  };
 
   const handlePlotPenilai = async (noAkun, staffId) => {
     try {
@@ -150,33 +288,34 @@ export default function AdminRplPage({ viewMode = 'monitoring' }) {
     }
   };
 
-  const classSummary = useMemo(() => {
-    const map = {};
-    activePeserta.forEach((p) => {
-      const k = p.kelas || 'Belum Diplot';
-      if (!map[k]) map[k] = { kelas: k, total: 0, filled: 0, assessed: 0 };
-      map[k].total++;
-      if (p.rpl?.filled) map[k].filled++;
-      if (String(p.rpl?.verifStatus || '').includes('Sudah Dinilai')) map[k].assessed++;
-    });
-    return Object.values(map).sort((a, b) => a.kelas.localeCompare(b.kelas));
-  }, [activePeserta]);
+  const openRevisiQuotaModal = (p) => {
+    setResetTarget(p);
+    setTargetRevisiVal('0');
+    setResetCatatan('');
+  };
 
   const handleReset = async () => {
     setSaving(true);
     try {
+      const parsedTarget = Math.max(0, Math.min(RPL_MAX_REVISI, Number(targetRevisiVal) || 0));
       const res = await callApi('admin.resetRevisi', {
         noAkun: resetTarget.noAkun,
         modul: 'rpl',
-        catatan: resetCatatan || 'Reset kuota revisi RPL oleh Admin',
+        targetRevisi: parsedTarget,
+        catatan:
+          resetCatatan ||
+          `Pengaturan kuota revisi RPL ke ${parsedTarget}/${RPL_MAX_REVISI} (Sisa ${RPL_MAX_REVISI - parsedTarget}x edit) oleh Admin`,
       });
-      if (!res?.ok) throw new Error(res?.message || 'Gagal reset.');
-      showToast('success', `Kuota revisi RPL ${resetTarget.nama} direset ke 0.`);
+      if (!res?.ok) throw new Error(res?.message || 'Gagal memperbarui kuota revisi.');
+      showToast(
+        'success',
+        `Kuota revisi RPL ${resetTarget._namaDisplay || resetTarget.nama} diatur ke ${parsedTarget}/${RPL_MAX_REVISI} (Sisa ${RPL_MAX_REVISI - parsedTarget}x edit).`
+      );
       setResetTarget(null);
       setResetCatatan('');
       loadData();
     } catch (err) {
-      showToast('error', err?.message || 'Gagal reset.');
+      showToast('error', err?.message || 'Gagal memperbarui kuota revisi.');
     } finally {
       setSaving(false);
     }
@@ -235,8 +374,12 @@ export default function AdminRplPage({ viewMode = 'monitoring' }) {
     try {
       const nextPatch = {
         rplRequireLaporDiri: rplSettings.rplRequireLaporDiri === 'Tidak' ? 'Tidak' : 'Ya',
-        rplLockTitle: rplSettings.rplLockTitle.trim() || 'Akses RPL Belum Terbuka — Selesaikan Lapor Diri Terlebih Dahulu',
-        rplLockMessage: rplSettings.rplLockMessage.trim() || 'Anda wajib melengkapi dan mengirim formulir Lapor Diri terlebih dahulu sebelum dapat mengakses dan mengisi portofolio RPL.',
+        rplLockTitle:
+          rplSettings.rplLockTitle.trim() ||
+          'Akses RPL Belum Terbuka — Selesaikan Lapor Diri Terlebih Dahulu',
+        rplLockMessage:
+          rplSettings.rplLockMessage.trim() ||
+          'Anda wajib melengkapi dan mengirim formulir Lapor Diri terlebih dahulu sebelum dapat mengakses dan mengisi portofolio RPL.',
       };
       const res = await callApi('admin.updateSettings', {
         settings: { ...(bootstrap.settings || {}), ...nextPatch },
@@ -251,13 +394,156 @@ export default function AdminRplPage({ viewMode = 'monitoring' }) {
     }
   };
 
+  const renderFilterCard = () => (
+    <Card>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
+        <div className="lg:col-span-4 relative">
+          <FormField label="Cari Peserta">
+            <div className="relative">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={
+                  hasAnyKelas
+                    ? 'Nomor akun, NIM, nama lengkap, kelas...'
+                    : 'Nomor akun, NIM, atau nama lengkap...'
+                }
+                className="pl-9"
+              />
+            </div>
+          </FormField>
+        </div>
+
+        <div className="lg:col-span-2">
+          <FormField label="Bidang Studi">
+            <Select value={mapelFilter} onChange={(e) => setMapelFilter(e.target.value)}>
+              <option value="all">Semua Bidang Studi</option>
+              {mapelOptions.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </Select>
+          </FormField>
+        </div>
+
+        {hasAnyKelas && (
+          <div className="lg:col-span-2">
+            <FormField label="Kelas">
+              <Select value={kelasFilter} onChange={(e) => setKelasFilter(e.target.value)}>
+                <option value="all">Semua Kelas</option>
+                {kelasOptions.map((k) => (
+                  <option key={k} value={k}>
+                    {k}
+                  </option>
+                ))}
+                <option value="__EMPTY__">Belum Ada Kelas</option>
+              </Select>
+            </FormField>
+          </div>
+        )}
+
+        <div className={hasAnyKelas ? 'lg:col-span-2' : 'lg:col-span-3'}>
+          <FormField label="Status Pengumpulan">
+            <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+              <option value="all">Semua Pengumpulan</option>
+              <option value="filled">Sudah Mengumpulkan</option>
+              <option value="empty">Belum Mengumpulkan</option>
+            </Select>
+          </FormField>
+        </div>
+
+        <div className={hasAnyKelas ? 'lg:col-span-2' : 'lg:col-span-3'}>
+          <FormField label="Status Penilaian (5 Aspek)">
+            <Select value={assessFilter} onChange={(e) => setAssessFilter(e.target.value)}>
+              <option value="all">Semua Penilaian</option>
+              <option value="pending">Belum Dinilai (0/5 • 0%)</option>
+              <option value="partial">Proses Penilaian (&lt; 100%)</option>
+              <option value="complete">Selesai Dinilai (5/5 • 100%)</option>
+            </Select>
+          </FormField>
+        </div>
+      </div>
+
+      {hasActiveFilter && (
+        <div className="mt-3 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="text-slate-600 font-semibold">
+            Menampilkan <strong>{filtered.length}</strong> dari <strong>{activePeserta.length}</strong> peserta aktif
+          </span>
+          <Button variant="outline" size="sm" onClick={clearFilters}>
+            Reset Filter
+          </Button>
+        </div>
+      )}
+    </Card>
+  );
+
+  const renderKpiCards = () => (
+    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+      <Card className="p-4">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+            <Users className="w-5 h-5" />
+          </div>
+          <div>
+            <p className="text-xs font-semibold text-slate-500">Peserta Aktif</p>
+            <p className="text-xl font-extrabold text-slate-900">{stats.total}</p>
+          </div>
+        </div>
+      </Card>
+      <Card className="p-4">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-cyan-50 text-cyan-600 flex items-center justify-center shrink-0">
+            <BookOpenCheck className="w-5 h-5" />
+          </div>
+          <div>
+            <p className="text-xs font-semibold text-slate-500">Sudah Mengumpulkan</p>
+            <p className="text-xl font-extrabold text-cyan-700">
+              {stats.filled} <span className="text-xs font-bold text-slate-400">({stats.filledPct}%)</span>
+            </p>
+          </div>
+        </div>
+      </Card>
+      <Card className="p-4">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+            <Clock className="w-5 h-5" />
+          </div>
+          <div>
+            <p className="text-xs font-semibold text-slate-500">Belum Mengumpulkan</p>
+            <p className="text-xl font-extrabold text-amber-700">
+              {stats.empty} <span className="text-xs font-bold text-slate-400">({stats.emptyPct}%)</span>
+            </p>
+          </div>
+        </div>
+      </Card>
+      <Card className="p-4">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+            <CheckCircle2 className="w-5 h-5" />
+          </div>
+          <div>
+            <p className="text-xs font-semibold text-slate-500">Penilaian Selesai (5/5 • 100%)</p>
+            <p className="text-xl font-extrabold text-emerald-700">
+              {stats.assessed100}{' '}
+              <span className="text-xs font-bold text-slate-400">
+                ({stats.assessedPct}%{stats.assessedPartial > 0 ? ` • +${stats.assessedPartial} proses` : ''})
+              </span>
+            </p>
+          </div>
+        </div>
+      </Card>
+    </div>
+  );
+
   return (
     <PageTransition className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-extrabold text-slate-900">
             {tab === 'monitoring'
-              ? 'Monitoring Progres RPL'
+              ? 'Monitoring RPL'
               : tab === 'rubrik'
               ? 'Rubrik & Redaksi Nilai RPL'
               : tab === 'pengaturan'
@@ -266,18 +552,30 @@ export default function AdminRplPage({ viewMode = 'monitoring' }) {
           </h2>
           <p className="text-xs sm:text-sm text-slate-500">
             {tab === 'monitoring'
-              ? 'Ringkasan capaian unggah folder Google Drive RPL & progres penilaian per kelas.'
+              ? 'Visualisasi data dan filter capaian pengumpulan 5 folder RPL serta progres penilaian (5/5 = 100%).'
               : tab === 'rubrik'
               ? 'Atur judul, redaksi aspek penilaian, serta skala skor rubrik RPL untuk Penilai.'
               : tab === 'pengaturan'
               ? 'Atur syarat penyelesaian Lapor Diri sebelum peserta dapat mengakses modul RPL beserta redaksi pengumumannya.'
-              : 'Kelola peserta pengisi RPL, uji akses 5 folder Google Drive via pop-up, dan plot Penilai RPL.'}
+              : 'Pantau pengumpulan peserta, status 5 penilaian (100%), akses folder sesuai judul, revisi kuota (maks 3x), dan plot Penilai RPL.'}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 self-start">
-          {tab !== 'pengaturan' && (
+          {tab !== 'pengaturan' && tab !== 'rubrik' && (
             <>
+              <Button
+                variant="primary"
+                size="sm"
+                icon={Download}
+                onClick={async () => {
+                  const exportList = hasActiveFilter ? filtered : activePeserta;
+                  const total = await downloadRplExportXlsx(exportList, staff, rubrik);
+                  showToast('success', `Export Data RPL (.xlsx) diunduh (${total} peserta aktif).`);
+                }}
+              >
+                Export RPL (.xlsx)
+              </Button>
               <Button
                 variant="emerald"
                 size="sm"
@@ -303,44 +601,44 @@ export default function AdminRplPage({ viewMode = 'monitoring' }) {
             </>
           )}
           <div className="inline-flex flex-wrap p-1 bg-slate-200/70 rounded-xl gap-1">
-          <button
-            type="button"
-            onClick={() => setTab('monitoring')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
-              tab === 'monitoring' ? 'bg-white ppg-text-primary shadow-sm' : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            Monitoring RPL
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('plotting')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
-              tab === 'plotting' ? 'bg-white ppg-text-primary shadow-sm' : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            Data &amp; Plotting
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('rubrik')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${
-              tab === 'rubrik' ? 'bg-white ppg-text-primary shadow-sm' : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Sliders className="w-3.5 h-3.5" />
-            Rubrik Nilai
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('pengaturan')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${
-              tab === 'pengaturan' ? 'bg-white ppg-text-primary shadow-sm' : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Settings className="w-3.5 h-3.5" />
-            Pengaturan RPL
-          </button>
+            <button
+              type="button"
+              onClick={() => setTab('monitoring')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                tab === 'monitoring' ? 'bg-white ppg-text-primary shadow-sm' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Monitoring RPL
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('plotting')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                tab === 'plotting' ? 'bg-white ppg-text-primary shadow-sm' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Data &amp; Plotting
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('rubrik')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${
+                tab === 'rubrik' ? 'bg-white ppg-text-primary shadow-sm' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Sliders className="w-3.5 h-3.5" />
+              Rubrik Nilai
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('pengaturan')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${
+                tab === 'pengaturan' ? 'bg-white ppg-text-primary shadow-sm' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Settings className="w-3.5 h-3.5" />
+              Pengaturan RPL
+            </button>
           </div>
         </div>
       </div>
@@ -352,208 +650,344 @@ export default function AdminRplPage({ viewMode = 'monitoring' }) {
         />
       )}
 
-      {tab === 'monitoring' ? (
+      {tab === 'monitoring' && (
         <div className="space-y-5">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-            <Card className="p-4">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center"><Users className="w-5 h-5" /></div>
-                <div><p className="text-xs font-semibold text-slate-500">Total Peserta Aktif</p><p className="text-xl font-extrabold text-slate-900">{stats.total}</p></div>
+          {renderFilterCard()}
+          {renderKpiCards()}
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            {/* Visualisasi 1: Distribusi Status Pengumpulan & 5 Penilaian (100%) */}
+            <Card
+              title="Distribusi Pengumpulan & Progres 5 Penilaian (100%)"
+              subtitle="Proporsi peserta aktif berdasarkan kelengkapan pengumpulan dan penilaian penilai RPL"
+              icon={BarChart3}
+            >
+              <div className="space-y-3.5">
+                {[
+                  {
+                    label: 'Selesai Dinilai (5/5 Aspek • 100%)',
+                    count: stats.assessed100,
+                    color: '#10b981',
+                  },
+                  {
+                    label: 'Proses Penilaian (1–4/5 Aspek • 20%–80%)',
+                    count: stats.assessedPartial,
+                    color: '#06b6d4',
+                  },
+                  {
+                    label: 'Sudah Mengumpulkan — Belum Dinilai (0/5 • 0%)',
+                    count: stats.waitingAssess,
+                    color: '#f59e0b',
+                  },
+                  {
+                    label: 'Belum Mengumpulkan Portofolio RPL',
+                    count: stats.empty,
+                    color: '#94a3b8',
+                  },
+                ].map((row) => {
+                  const pct = stats.total ? Math.round((row.count / stats.total) * 100) : 0;
+                  return (
+                    <div key={row.label} className="space-y-1">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-semibold text-slate-700">{row.label}</span>
+                        <span className="font-mono font-bold text-slate-900">
+                          {row.count} ({pct}%)
+                        </span>
+                      </div>
+                      <div className="h-3 w-full bg-slate-100 rounded-full overflow-hidden">
+                        <motion.div
+                          initial={{ width: 0 }}
+                          animate={{ width: `${pct}%` }}
+                          transition={{ duration: 0.4 }}
+                          className="h-full rounded-full"
+                          style={{ backgroundColor: row.color }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </Card>
-            <Card className="p-4">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-cyan-50 text-cyan-600 flex items-center justify-center"><BookOpenCheck className="w-5 h-5" /></div>
-                <div><p className="text-xs font-semibold text-slate-500">Sudah Isi RPL</p><p className="text-xl font-extrabold text-cyan-700">{stats.filled}</p></div>
-              </div>
-            </Card>
-            <Card className="p-4">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center"><Clock className="w-5 h-5" /></div>
-                <div><p className="text-xs font-semibold text-slate-500">Belum Isi</p><p className="text-xl font-extrabold text-amber-700">{stats.empty}</p></div>
-              </div>
-            </Card>
-            <Card className="p-4">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center"><CheckCircle2 className="w-5 h-5" /></div>
-                <div><p className="text-xs font-semibold text-slate-500">Sudah Dinilai</p><p className="text-xl font-extrabold text-emerald-700">{stats.assessed}</p></div>
+
+            {/* Visualisasi 2: Kelengkapan & Penilaian per 5 Aspek Rubrik */}
+            <Card
+              title="Progres per 5 Komponen Portofolio RPL"
+              subtitle="Perbandingan unggahan folder Drive vs komponen yang telah dinilai penilai"
+              icon={BookOpenCheck}
+            >
+              <div className="space-y-3.5">
+                {componentBreakdown.map((comp, idx) => (
+                  <div key={comp.key} className="space-y-1">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-bold text-slate-800 truncate">
+                        {idx + 1}. {comp.judul}
+                      </span>
+                      <span className="text-[11px] font-mono text-slate-600 shrink-0">
+                        Kumpul: <strong>{comp.uploaded}</strong> ({comp.uploadPct}%) · Dinilai:{' '}
+                        <strong className="text-emerald-700">{comp.scored}</strong> ({comp.scorePct}%)
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="h-2.5 bg-slate-100 rounded-full overflow-hidden" title="Terkumpul">
+                        <motion.div
+                          initial={{ width: 0 }}
+                          animate={{ width: `${comp.uploadPct}%` }}
+                          transition={{ duration: 0.35 }}
+                          className="h-full bg-blue-600 rounded-full"
+                        />
+                      </div>
+                      <div className="h-2.5 bg-slate-100 rounded-full overflow-hidden" title="Sudah Dinilai">
+                        <motion.div
+                          initial={{ width: 0 }}
+                          animate={{ width: `${comp.scorePct}%` }}
+                          transition={{ duration: 0.35 }}
+                          className="h-full bg-emerald-500 rounded-full"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                ))}
               </div>
             </Card>
           </div>
 
-          <Card title="Progres Pengisian & Penilaian RPL per Kelas" subtitle="Sinkron langsung dengan Data_RPL & Penilai RPL">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
-                  <tr>
-                    <th className="px-4 py-3">Kelas</th>
-                    <th className="px-4 py-3 text-right">Total Peserta</th>
-                    <th className="px-4 py-3 text-right">Sudah Unggah RPL</th>
-                    <th className="px-4 py-3 text-right">Sudah Dinilai</th>
-                    <th className="px-4 py-3">Capaian Pengisian</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {classSummary.map((c) => {
-                    const pctVal = c.total ? Math.round((c.filled / c.total) * 100) : 0;
-                    return (
-                      <tr key={c.kelas} className="hover:bg-slate-50">
-                        <td className="px-4 py-3 font-bold text-slate-900">{c.kelas}</td>
-                        <td className="px-4 py-3 text-right font-mono">{c.total}</td>
-                        <td className="px-4 py-3 text-right font-mono text-emerald-700 font-bold">{c.filled}</td>
-                        <td className="px-4 py-3 text-right font-mono text-blue-700 font-bold">{c.assessed}</td>
-                        <td className="px-4 py-3 min-w-[160px]">
-                          <div className="flex items-center gap-2">
-                            <div className="flex-1 h-2.5 bg-slate-100 rounded-full overflow-hidden">
-                              <div className="h-full ppg-header-grad rounded-full" style={{ width: `${pctVal}%` }} />
-                            </div>
-                            <span className="font-bold text-slate-700 w-9 text-right">{pctVal}%</span>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+          {/* Visualisasi 3: Progres per Bidang Studi */}
+          <Card
+            title="Visualisasi Progres RPL per Bidang Studi"
+            subtitle="Menampilkan perbandingan peserta yang sudah mengumpulkan dan yang sudah selesai dinilai (5/5 = 100%)"
+          >
+            {mapelSummary.length === 0 ? (
+              <p className="text-xs text-slate-400 py-8 text-center">Tidak ada data sesuai filter.</p>
+            ) : (
+              <div className="space-y-3 max-h-96 overflow-y-auto pr-1">
+                {mapelSummary.map((m) => {
+                  const collectPct = m.total ? Math.round((m.filled / m.total) * 100) : 0;
+                  const donePct = m.total ? Math.round((m.assessed100 / m.total) * 100) : 0;
+                  return (
+                    <div key={m.label} className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="font-bold text-slate-900">{m.label}</span>
+                        <div className="flex items-center gap-3 font-mono text-[11px]">
+                          <span className="text-slate-600">Total: <strong>{m.total}</strong></span>
+                          <span className="text-blue-700">Kumpul: <strong>{m.filled}</strong> ({collectPct}%)</span>
+                          <span className="text-emerald-700">Nilai 100%: <strong>{m.assessed100}</strong> ({donePct}%)</span>
+                        </div>
+                      </div>
+                      <div className="h-2.5 w-full bg-slate-200/70 rounded-full overflow-hidden flex">
+                        <div
+                          className="h-full bg-emerald-500 transition-all"
+                          style={{ width: `${donePct}%` }}
+                          title={`Selesai Dinilai: ${donePct}%`}
+                        />
+                        <div
+                          className="h-full bg-cyan-500 transition-all"
+                          style={{ width: `${Math.max(0, collectPct - donePct)}%` }}
+                          title={`Sudah Kumpul Menunggu/Proses Nilai: ${Math.max(0, collectPct - donePct)}%`}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </Card>
+
+          {/* Visualisasi 4 (Kondisional): Progres per Kelas hanya tampil jika kelas sudah diinput */}
+          {hasAnyKelas && (
+            <Card
+              title="Visualisasi Progres RPL per Kelas"
+              subtitle="Ditampilkan otomatis karena data pembagian kelas sudah diinput"
+            >
+              <div className="space-y-3 max-h-96 overflow-y-auto pr-1">
+                {classSummary.map((c) => {
+                  const collectPct = c.total ? Math.round((c.filled / c.total) * 100) : 0;
+                  const donePct = c.total ? Math.round((c.assessed100 / c.total) * 100) : 0;
+                  return (
+                    <div key={c.kelas} className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="font-bold text-slate-900">{c.kelas}</span>
+                        <div className="flex items-center gap-3 font-mono text-[11px]">
+                          <span className="text-slate-600">Total: <strong>{c.total}</strong></span>
+                          <span className="text-blue-700">Kumpul: <strong>{c.filled}</strong> ({collectPct}%)</span>
+                          <span className="text-emerald-700">Nilai 100%: <strong>{c.assessed100}</strong> ({donePct}%)</span>
+                        </div>
+                      </div>
+                      <div className="h-2.5 w-full bg-slate-200/70 rounded-full overflow-hidden flex">
+                        <div className="h-full bg-emerald-500 transition-all" style={{ width: `${donePct}%` }} />
+                        <div
+                          className="h-full bg-cyan-500 transition-all"
+                          style={{ width: `${Math.max(0, collectPct - donePct)}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </Card>
+          )}
         </div>
-      ) : tab === 'plotting' ? (
-        <>
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-            <Card className="p-4">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center"><Users className="w-5 h-5" /></div>
-                <div><p className="text-xs font-semibold text-slate-500">Total Peserta</p><p className="text-xl font-extrabold text-slate-900">{stats.total}</p></div>
-              </div>
-            </Card>
-            <Card className="p-4">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-cyan-50 text-cyan-600 flex items-center justify-center"><BookOpenCheck className="w-5 h-5" /></div>
-                <div><p className="text-xs font-semibold text-slate-500">Sudah Isi RPL</p><p className="text-xl font-extrabold text-cyan-700">{stats.filled}</p></div>
-              </div>
-            </Card>
-            <Card className="p-4">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center"><Clock className="w-5 h-5" /></div>
-                <div><p className="text-xs font-semibold text-slate-500">Belum Isi</p><p className="text-xl font-extrabold text-amber-700">{stats.empty}</p></div>
-              </div>
-            </Card>
-            <Card className="p-4">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center"><CheckCircle2 className="w-5 h-5" /></div>
-                <div><p className="text-xs font-semibold text-slate-500">Sudah Dinilai</p><p className="text-xl font-extrabold text-emerald-700">{stats.assessed}</p></div>
-              </div>
-            </Card>
-          </div>
+      )}
 
-          <Card>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              <div className="relative md:col-span-2">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <Input
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Cari nama, no akun, kelas, atau instansi..."
-                  className="pl-9"
-                />
-              </div>
-              <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-                <option value="all">Semua Status RPL</option>
-                <option value="filled">Sudah Isi RPL</option>
-                <option value="empty">Belum Isi</option>
-                <option value="assessed">Sudah Dinilai Penilai</option>
-              </Select>
-            </div>
-          </Card>
+      {tab === 'plotting' && (
+        <div className="space-y-5">
+          {renderKpiCards()}
+          {renderFilterCard()}
 
           <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
                   <tr>
-                    <th className="px-4 py-3">Peserta &amp; Kelas</th>
-                    <th className="px-4 py-3">5 Folder Google Drive RPL</th>
-                    <th className="px-4 py-3">Status &amp; Revisi</th>
+                    <th className="px-4 py-3">No</th>
+                    <th className="px-4 py-3">Nomor Akun, NIM &amp; Nama Lengkap</th>
+                    {hasAnyKelas && <th className="px-4 py-3">Kelas</th>}
+                    <th className="px-4 py-3">Link Folder RPL (Sesuai Judul)</th>
+                    <th className="px-4 py-3">Status Penilaian (5 Aspek) &amp; Kuota Revisi</th>
                     <th className="px-4 py-3">Plot Penilai RPL</th>
-                    <th className="px-4 py-3">Aksi</th>
+                    <th className="px-4 py-3">Aksi Revisi Kuota</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {loading ? (
-                    <tr><td colSpan={5} className="px-4 py-8 text-center text-slate-500">Memuat data RPL...</td></tr>
+                  {loading && peserta.length === 0 ? (
+                    <tr>
+                      <td colSpan={hasAnyKelas ? 7 : 6} className="px-4 py-8 text-center text-slate-500">
+                        Memuat data RPL...
+                      </td>
+                    </tr>
                   ) : pagedFiltered.length === 0 ? (
-                    <tr><td colSpan={5} className="px-4 py-8 text-center text-slate-500">Tidak ada data sesuai filter.</td></tr>
+                    <tr>
+                      <td colSpan={hasAnyKelas ? 7 : 6} className="px-4 py-8 text-center text-slate-500">
+                        Tidak ada data sesuai filter.
+                      </td>
+                    </tr>
                   ) : (
-                    pagedFiltered.map((p) => (
-                      <tr key={p.noAkun} className="hover:bg-slate-50">
-                        <td className="px-4 py-3">
-                          <p className="font-bold text-slate-900">{p.nama}</p>
-                          <p className="font-mono text-slate-500">{p.noAkun} · {p.mapel || '-'} · {p.kelas}</p>
-                        </td>
-                        <td className="px-4 py-3">
-                          {p.rpl?.filled ? (
-                            <div className="flex flex-wrap gap-1.5">
-                              {RPL_LINKS.map((item) => (
-                                <Button
-                                  key={item.key}
-                                  variant="outline"
-                                  size="sm"
-                                  icon={FolderOpen}
-                                  disabled={!p.rpl[item.key]}
-                                  onClick={() =>
-                                    setPreview({
-                                      open: true,
-                                      url: p.rpl[item.key],
-                                      title: `RPL ${item.label} - ${p.nama}`,
-                                    })
-                                  }
-                                >
-                                  {item.label}
-                                </Button>
+                    pagedFiltered.map((p, idx) => {
+                      const prog = p._rplProg;
+                      const revCount = Number(p.rpl?.revisiStatus || 0);
+                      const sisaRev = Math.max(0, RPL_MAX_REVISI - revCount);
+                      return (
+                        <tr key={p.noAkun} className="hover:bg-slate-50">
+                          <td className="px-4 py-3 font-mono text-slate-500">
+                            {(safePage - 1) * pageSize + idx + 1}
+                          </td>
+                          <td className="px-4 py-3 min-w-[220px]">
+                            <p className="font-bold text-slate-900">{p._namaDisplay}</p>
+                            <p className="font-mono text-slate-500">
+                              Akun: {p.noAkun} • NIM: {p.nim && p.nim !== '-' ? p.nim : '-'}
+                            </p>
+                            <p className="text-[11px] font-semibold text-blue-700 mt-0.5">{p.mapel || '-'}</p>
+                          </td>
+                          {hasAnyKelas && (
+                            <td className="px-4 py-3 whitespace-nowrap">
+                              {hasRealKelas(p.kelas) ? (
+                                <Badge tone="info">{p.kelas}</Badge>
+                              ) : (
+                                <span className="text-slate-400">-</span>
+                              )}
+                            </td>
+                          )}
+                          <td className="px-4 py-3 min-w-[280px]">
+                            {p.rpl?.filled ? (
+                              <div className="flex flex-wrap gap-1.5">
+                                {rplComponents.map((comp) => (
+                                  <Button
+                                    key={comp.key}
+                                    variant="outline"
+                                    size="sm"
+                                    icon={FolderOpen}
+                                    disabled={!p.rpl[comp.key]}
+                                    onClick={() =>
+                                      setPreview({
+                                        open: true,
+                                        url: p.rpl[comp.key],
+                                        title: `${comp.judul} — ${p._namaDisplay}`,
+                                      })
+                                    }
+                                  >
+                                    {comp.judul}
+                                  </Button>
+                                ))}
+                              </div>
+                            ) : (
+                              <Badge tone="neutral">Belum Mengumpulkan</Badge>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 min-w-[205px] space-y-1.5">
+                            {p.rpl?.filled ? (
+                              <>
+                                <div className="flex items-center justify-between gap-1.5">
+                                  <Badge
+                                    tone={
+                                      prog.pct === 100
+                                        ? 'success'
+                                        : prog.pct > 0
+                                        ? 'info'
+                                        : 'warning'
+                                    }
+                                  >
+                                    Penilaian: {prog.assessedCount}/{prog.total} ({prog.pct}%)
+                                  </Badge>
+                                  {prog.assessedCount > 0 && (
+                                    <Badge tone="purple" icon={Award}>
+                                      {prog.rataRata.toFixed(1)}
+                                    </Badge>
+                                  )}
+                                </div>
+                                <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
+                                  <div
+                                    className={`h-full rounded-full transition-all ${
+                                      prog.pct === 100
+                                        ? 'bg-emerald-500'
+                                        : prog.pct > 0
+                                        ? 'bg-cyan-500'
+                                        : 'bg-slate-200'
+                                    }`}
+                                    style={{ width: `${prog.pct}%` }}
+                                  />
+                                </div>
+                                <p className="text-[11px] font-semibold text-slate-600">
+                                  Kuota Edit: <strong>{revCount}/{RPL_MAX_REVISI}</strong>{' '}
+                                  <span className={sisaRev === 0 ? 'text-red-600' : 'text-emerald-700'}>
+                                    (Sisa {sisaRev}x)
+                                  </span>
+                                </p>
+                              </>
+                            ) : (
+                              <Badge tone="neutral">Belum Mengumpulkan (0/5 • 0%)</Badge>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 min-w-[200px]">
+                            <select
+                              value={p.verifikatorRpl || ''}
+                              onChange={(e) => handlePlotPenilai(p.noAkun, e.target.value)}
+                              className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs bg-white font-medium text-slate-800"
+                            >
+                              <option value="">-- Belum Diplot --</option>
+                              {rplAssessors.map((st) => (
+                                <option key={st.staffId} value={st.staffId}>
+                                  {st.nama}
+                                  {st.statusAkun !== 'Aktif' ? ` (${st.statusAkun})` : ''}
+                                </option>
                               ))}
-                            </div>
-                          ) : (
-                            <span className="text-slate-400">Belum mengunggah folder RPL</span>
-                          )}
-                        </td>
-                        <td className="px-4 py-3 space-y-1">
-                          {p.rpl?.filled ? (
-                            <>
-                              <Badge tone={String(p.rpl.verifStatus || '').includes('Sudah Dinilai') ? 'success' : 'warning'}>
-                                {p.rpl.verifStatus || 'Menunggu Penilaian'}
-                              </Badge>
-                              <p className="text-[11px] text-slate-500">Revisi: {p.rpl.revisiStatus || 0}/3</p>
-                            </>
-                          ) : (
-                            <Badge tone="neutral">Belum Isi</Badge>
-                          )}
-                        </td>
-                        <td className="px-4 py-3 min-w-[210px]">
-                          <select
-                            value={p.verifikatorRpl || ''}
-                            onChange={(e) => handlePlotPenilai(p.noAkun, e.target.value)}
-                            className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs bg-white font-medium text-slate-800"
-                          >
-                            <option value="">-- Belum Diplot --</option>
-                            {rplAssessors.map((st) => (
-                              <option key={st.staffId} value={st.staffId}>
-                                {st.nama}{st.statusAkun !== 'Aktif' ? ` (${st.statusAkun})` : ''}
-                              </option>
-                            ))}
-                          </select>
-                        </td>
-                        <td className="px-4 py-3">
-                          {p.rpl?.filled ? (
-                            <Button variant="outline" size="sm" icon={RotateCcw} onClick={() => setResetTarget(p)}>
-                              Reset Rev
-                            </Button>
-                          ) : (
-                            <span className="text-slate-400">-</span>
-                          )}
-                        </td>
-                      </tr>
-                    ))
+                            </select>
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            {p.rpl?.filled ? (
+                              <Button
+                                variant="orange"
+                                size="sm"
+                                icon={RotateCcw}
+                                onClick={() => openRevisiQuotaModal(p)}
+                              >
+                                Revisi Kuota
+                              </Button>
+                            ) : (
+                              <span className="text-slate-400">-</span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
                 </tbody>
               </table>
@@ -567,112 +1001,115 @@ export default function AdminRplPage({ viewMode = 'monitoring' }) {
               label="peserta RPL"
             />
           </div>
-        </>
-      ) : (
-        /* TAB 2: EDITOR RUBRIK & REDAKSI NILAI RPL (EDITABEL OLEH ADMIN) */
-        rubrik && (
-          <div className="space-y-5">
+        </div>
+      )}
+
+      {tab === 'rubrik' && rubrik && (
+        <div className="space-y-5">
+          <Card
+            title="Header & Redaksi Panduan Penilai RPL"
+            accent="cyan"
+            headerRight={
+              <Button variant="primary" size="sm" icon={Save} loading={saving} onClick={handleSaveRubrik}>
+                Simpan Rubrik RPL
+              </Button>
+            }
+          >
+            <div className="space-y-3">
+              <FormField label="Judul Rubrik Penilaian">
+                <Input
+                  value={rubrik.judul || ''}
+                  onChange={(e) => setRubrik((p) => ({ ...p, judul: e.target.value }))}
+                />
+              </FormField>
+              <FormField label="Redaksi Instruksi untuk Penilai">
+                <Textarea
+                  rows={2}
+                  value={rubrik.deskripsi || ''}
+                  onChange={(e) => setRubrik((p) => ({ ...p, deskripsi: e.target.value }))}
+                />
+              </FormField>
+            </div>
+          </Card>
+
+          {(rubrik.komponen || []).map((comp, cIdx) => (
             <Card
-              title="Header & Redaksi Panduan Penilai RPL"
-              accent="cyan"
+              key={comp.key}
+              title={`Komponen ${cIdx + 1}: ${comp.judul}`}
               headerRight={
-                <Button variant="primary" size="sm" icon={Save} loading={saving} onClick={handleSaveRubrik}>
-                  Simpan Rubrik RPL
+                <Button variant="outline" size="sm" icon={Plus} onClick={() => addLevel(cIdx)}>
+                  Tambah Opsi Nilai
                 </Button>
               }
             >
-              <div className="space-y-3">
-                <FormField label="Judul Rubrik Penilaian">
-                  <Input
-                    value={rubrik.judul || ''}
-                    onChange={(e) => setRubrik((p) => ({ ...p, judul: e.target.value }))}
-                  />
-                </FormField>
-                <FormField label="Redaksi Instruksi untuk Penilai">
-                  <Textarea
-                    rows={2}
-                    value={rubrik.deskripsi || ''}
-                    onChange={(e) => setRubrik((p) => ({ ...p, deskripsi: e.target.value }))}
-                  />
-                </FormField>
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <FormField label="Judul Komponen">
+                    <Input
+                      value={comp.judul}
+                      onChange={(e) => updateKomponenField(cIdx, 'judul', e.target.value)}
+                    />
+                  </FormField>
+                  <FormField label="Redaksi / Aspek yang Dinilai">
+                    <Input
+                      value={comp.redaksi}
+                      onChange={(e) => updateKomponenField(cIdx, 'redaksi', e.target.value)}
+                    />
+                  </FormField>
+                </div>
+
+                <div className="space-y-2">
+                  <p className="text-xs font-bold text-slate-700">Skala Nilai &amp; Redaksi Kriteria:</p>
+                  {comp.levels.map((lvl, lIdx) => (
+                    <div
+                      key={lIdx}
+                      className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center p-2.5 rounded-xl bg-slate-50 border border-slate-200"
+                    >
+                      <div className="sm:col-span-3">
+                        <Input
+                          value={lvl.label}
+                          placeholder="Label (mis. Baik)"
+                          onChange={(e) => updateLevelField(cIdx, lIdx, 'label', e.target.value)}
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <Input
+                          type="number"
+                          value={lvl.nilai}
+                          placeholder="Nilai"
+                          onChange={(e) => updateLevelField(cIdx, lIdx, 'nilai', e.target.value)}
+                        />
+                      </div>
+                      <div className="sm:col-span-6">
+                        <Input
+                          value={lvl.deskripsi}
+                          placeholder="Redaksi keterangan nilai..."
+                          onChange={(e) => updateLevelField(cIdx, lIdx, 'deskripsi', e.target.value)}
+                        />
+                      </div>
+                      <div className="sm:col-span-1 flex justify-end">
+                        <Button variant="outline" size="sm" icon={Trash2} onClick={() => removeLevel(cIdx, lIdx)} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
             </Card>
+          ))}
 
-            {(rubrik.komponen || []).map((comp, cIdx) => (
-              <Card
-                key={comp.key}
-                title={`Komponen ${cIdx + 1}: ${comp.judul}`}
-                headerRight={
-                  <Button variant="outline" size="sm" icon={Plus} onClick={() => addLevel(cIdx)}>
-                    Tambah Opsi Nilai
-                  </Button>
-                }
-              >
-                <div className="space-y-4">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    <FormField label="Judul Komponen">
-                      <Input
-                        value={comp.judul}
-                        onChange={(e) => updateKomponenField(cIdx, 'judul', e.target.value)}
-                      />
-                    </FormField>
-                    <FormField label="Redaksi / Aspek yang Dinilai">
-                      <Input
-                        value={comp.redaksi}
-                        onChange={(e) => updateKomponenField(cIdx, 'redaksi', e.target.value)}
-                      />
-                    </FormField>
-                  </div>
-
-                  <div className="space-y-2">
-                    <p className="text-xs font-bold text-slate-700">Skala Nilai &amp; Redaksi Kriteria:</p>
-                    {comp.levels.map((lvl, lIdx) => (
-                      <div key={lIdx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center p-2.5 rounded-xl bg-slate-50 border border-slate-200">
-                        <div className="sm:col-span-3">
-                          <Input
-                            value={lvl.label}
-                            placeholder="Label (mis. Baik)"
-                            onChange={(e) => updateLevelField(cIdx, lIdx, 'label', e.target.value)}
-                          />
-                        </div>
-                        <div className="sm:col-span-2">
-                          <Input
-                            type="number"
-                            value={lvl.nilai}
-                            placeholder="Nilai"
-                            onChange={(e) => updateLevelField(cIdx, lIdx, 'nilai', e.target.value)}
-                          />
-                        </div>
-                        <div className="sm:col-span-6">
-                          <Input
-                            value={lvl.deskripsi}
-                            placeholder="Redaksi keterangan nilai..."
-                            onChange={(e) => updateLevelField(cIdx, lIdx, 'deskripsi', e.target.value)}
-                          />
-                        </div>
-                        <div className="sm:col-span-1 flex justify-end">
-                          <Button variant="outline" size="sm" icon={Trash2} onClick={() => removeLevel(cIdx, lIdx)} />
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </Card>
-            ))}
-
-            <div className="flex justify-end">
-              <Button variant="primary" size="lg" icon={Save} loading={saving} onClick={handleSaveRubrik}>
-                Simpan Seluruh Perubahan Rubrik RPL
-              </Button>
-            </div>
+          <div className="flex justify-end">
+            <Button variant="primary" size="lg" icon={Save} loading={saving} onClick={handleSaveRubrik}>
+              Simpan Seluruh Perubahan Rubrik RPL
+            </Button>
           </div>
-        )
+        </div>
       )}
 
       {tab === 'pengaturan' && (
         <form onSubmit={handleSaveRplSettings} className="space-y-4 max-w-3xl">
           <StatusBanner tone="info" title="Prasyarat Penyelesaian Lapor Diri untuk Akses RPL">
-            Jika aturan ini diaktifkan, peserta yang belum mengirim formulir <strong>Lapor Diri</strong> tidak dapat membuka atau mengisi menu <strong>RPL</strong> dan akan melihat redaksi pengumuman di bawah ini.
+            Jika aturan ini diaktifkan, peserta yang belum mengirim formulir <strong>Lapor Diri</strong> tidak dapat
+            membuka atau mengisi menu <strong>RPL</strong> dan akan melihat redaksi pengumuman di bawah ini.
           </StatusBanner>
 
           <Card title="Aturan Akses Modul RPL Peserta" icon={Lock} accent="cyan">
@@ -712,7 +1149,8 @@ export default function AdminRplPage({ viewMode = 'monitoring' }) {
                   {rplSettings.rplLockTitle || 'Akses RPL Belum Terbuka — Selesaikan Lapor Diri Terlebih Dahulu'}
                 </p>
                 <p className="text-xs text-slate-700 leading-relaxed">
-                  {rplSettings.rplLockMessage || 'Anda wajib melengkapi dan mengirim formulir Lapor Diri terlebih dahulu sebelum dapat mengakses dan mengisi portofolio RPL.'}
+                  {rplSettings.rplLockMessage ||
+                    'Anda wajib melengkapi dan mengirim formulir Lapor Diri terlebih dahulu sebelum dapat mengakses dan mengisi portofolio RPL.'}
                 </p>
               </div>
 
@@ -729,23 +1167,43 @@ export default function AdminRplPage({ viewMode = 'monitoring' }) {
       <Modal
         open={Boolean(resetTarget)}
         onClose={() => setResetTarget(null)}
-        title="Reset Kuota Revisi RPL"
-        subtitle={resetTarget ? `${resetTarget.nama} (${resetTarget.noAkun})` : ''}
+        title="Pengaturan & Revisi Kuota Edit RPL (Maksimal 3x)"
+        subtitle={
+          resetTarget
+            ? `${resetTarget._namaDisplay || resetTarget.nama} (${resetTarget.noAkun}) • Pemakaian saat ini: ${
+                resetTarget.rpl?.revisiStatus || 0
+              }/${RPL_MAX_REVISI}`
+            : ''
+        }
         size="sm"
         footer={
           <>
-            <Button variant="outline" onClick={() => setResetTarget(null)}>Batal</Button>
-            <Button variant="orange" loading={saving} onClick={handleReset}>Reset ke 0</Button>
+            <Button variant="outline" onClick={() => setResetTarget(null)}>
+              Batal
+            </Button>
+            <Button variant="orange" icon={RotateCcw} loading={saving} onClick={handleReset}>
+              Simpan Kuota Revisi
+            </Button>
           </>
         }
       >
-        <FormField label="Catatan Audit Reset">
-          <Input
-            value={resetCatatan}
-            onChange={(e) => setResetCatatan(e.target.value)}
-            placeholder="Alasan reset kuota revisi RPL..."
-          />
-        </FormField>
+        <div className="space-y-3">
+          <FormField label="Pilih Status Revisi Baru (Batas Maksimal 3x Edit)">
+            <Select value={targetRevisiVal} onChange={(e) => setTargetRevisiVal(e.target.value)}>
+              <option value="0">0/3 Terpakai — Sisa 3x Edit (Reset Penuh)</option>
+              <option value="1">1/3 Terpakai — Sisa 2x Edit</option>
+              <option value="2">2/3 Terpakai — Sisa 1x Edit</option>
+              <option value="3">3/3 Terpakai — Kunci Permanen (Sisa 0x)</option>
+            </Select>
+          </FormField>
+          <FormField label="Catatan Audit Revisi Kuota">
+            <Input
+              value={resetCatatan}
+              onChange={(e) => setResetCatatan(e.target.value)}
+              placeholder="Alasan penyesuaian kuota revisi RPL..."
+            />
+          </FormField>
+        </div>
       </Modal>
 
       <DrivePreviewModal

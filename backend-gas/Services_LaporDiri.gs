@@ -460,6 +460,7 @@ function handleImportLaporDiriBatch_(session, payload) {
     const newPRows = [];
     let inserted = 0;
     let updated = 0;
+    let skipped = 0;
     let pUpdatedCount = 0;
     let pNextNo = pMatrix.length + 1;
     const now = new Date();
@@ -469,6 +470,10 @@ function handleImportLaporDiriBatch_(session, payload) {
       const noAkun = cleanNoPeserta_(item.noAkun || '');
       const norm = normalizeNoPeserta_(noAkun);
       if (!norm) continue;
+      if (pMap[norm] !== undefined && String(pMatrix[pMap[norm]][20] || 'Aktif').trim().toLowerCase() === 'non-aktif') {
+        skipped++;
+        continue;
+      }
 
       const existingPos = lMap[norm];
       const prevRow = existingPos !== undefined ? lMatrix[existingPos] : null;
@@ -670,7 +675,7 @@ function handleImportLaporDiriBatch_(session, payload) {
       bumpDataVersion_();
     }
 
-    return { ok: true, data: { inserted: inserted, updated: updated } };
+    return { ok: true, data: { inserted: inserted, updated: updated, skipped: skipped } };
   } finally {
     lock.releaseLock();
   }

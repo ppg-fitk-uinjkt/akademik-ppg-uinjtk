@@ -3,6 +3,7 @@ import {
   BookMarked,
   CheckCircle2,
   Clock,
+  Download,
   Edit2,
   ExternalLink,
   FileSpreadsheet,
@@ -15,6 +16,7 @@ import {
 import { callApi } from '../../services/apiClient';
 import { useMonitoringData } from '../../services/monitoringStore';
 import { useToast } from '../../context/ToastContext';
+import { downloadInduksiExportXlsx } from '../../utils/excelTemplateUtils';
 import Card from '../../components/ui/Card';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
@@ -173,6 +175,19 @@ export default function KelasInduksiAdminPage({ forcedTab }) {
               </button>
             ))}
           </div>
+          {tab !== 'live' && (
+            <Button
+              variant="primary"
+              size="sm"
+              icon={Download}
+              onClick={async () => {
+                const total = await downloadInduksiExportXlsx(rows, peserta);
+                showToast('success', `Export Kelas Induksi (.xlsx) diunduh (${total} peserta aktif).`);
+              }}
+            >
+              Export Induksi (.xlsx)
+            </Button>
+          )}
           {tab === 'plotting' && (
             <Button variant="emerald" size="sm" icon={FileSpreadsheet} onClick={() => setPlottingOpen(true)}>
               Export / Import Induksi
