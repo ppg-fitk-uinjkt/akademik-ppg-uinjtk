@@ -290,6 +290,8 @@ function doPost(e) {
         return jsonOut_(handleImportPlottingBatch_(session, payload));
       case 'admin.importRplBatch':
         return jsonOut_(handleImportRplBatch_(session, payload));
+      case 'admin.importRplPenilaiBatch':
+        return jsonOut_(handleImportRplPenilaiBatch_(session, payload));
       case 'admin.importPraUkinBatch':
         return jsonOut_(handleImportPraUkinBatch_(session, payload));
       case 'admin.plotVerifikator':

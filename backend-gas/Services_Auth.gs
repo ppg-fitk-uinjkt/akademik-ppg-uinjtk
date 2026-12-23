@@ -128,7 +128,11 @@ function handleLoginStaff_(payload) {
       const storedPass = String(r[2]).trim();
       const matched = storedPass === hashedInput || storedPass === password;
       if (!matched) break;
-      if (String(r[6] || 'Aktif').toLowerCase() === 'non-aktif') {
+      const acctStatus = String(r[6] || 'Aktif').trim().toLowerCase();
+      if (acctStatus === 'belum aktivasi') {
+        return { ok: false, message: 'Akun Penilai Anda belum diaktivasi oleh Admin di menu Akun & Petugas.' };
+      }
+      if (acctStatus !== 'aktif') {
         return { ok: false, message: 'Akun staf Anda sedang dinonaktifkan.' };
       }
       const permsRaw = r[9] ? tryParseJsonSafe_(r[9]) : null;

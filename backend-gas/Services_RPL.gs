@@ -415,3 +415,167 @@ function handleImportRplBatch_(session, payload) {
     lock.releaseLock();
   }
 }
+
+/**
+ * Impor Plotting Penilai RPL (Nomor Akun + Nama Penilai):
+ * - Memetakan nama penilai ke Users_Staff yang sudah ada (atau otomatis mendaftarkan
+ *   baris staf berstatus 'Belum Aktivasi' jika namanya belum ada di Akun & Petugas).
+ * - Memplot Verifikator_RPL pada Data_Peserta khusus peserta Aktif.
+ */
+function handleImportRplPenilaiBatch_(session, payload) {
+  if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+  const rows = Array.isArray(payload && payload.rows) ? payload.rows : [];
+  if (!rows.length) return { ok: false, message: 'Tidak ada baris plotting penilai RPL.' };
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const ss = getMasterSpreadsheet_();
+    const sSheet = ensureSheet_(ss, SHEETS.STAFF, [
+      'Staff_ID', 'Username', 'Password_Hash', 'Nama', 'Role',
+      'Kelas_Binaan', 'Status_Akun', 'Created_At', 'Scope_Bidang', 'Permissions_JSON'
+    ]);
+    const S_COLS = 10;
+    const sLast = sSheet.getLastRow();
+    const sMatrix = sLast >= 2
+      ? sSheet.getRange(2, 1, sLast - 1, Math.max(sSheet.getLastColumn(), S_COLS)).getValues().map(function(r) { return padMatrixRow_(r, S_COLS); })
+      : [];
+
+    const staffByLookup = {};
+    const usedIds = {};
+    const usedUsernames = {};
+    for (let i = 0; i < sMatrix.length; i++) {
+      const id = String(sMatrix[i][0] || '').trim();
+      const uname = String(sMatrix[i][1] || '').trim();
+      const nama = String(sMatrix[i][3] || '').trim().replace(/\s+/g, ' ');
+      if (id) {
+        usedIds[id] = true;
+        staffByLookup[id.toLowerCase()] = i;
+      }
+      if (uname) {
+        usedUsernames[uname.toLowerCase()] = true;
+        staffByLookup[uname.toLowerCase()] = i;
+      }
+      if (nama) {
+        staffByLookup[nama.toLowerCase()] = i;
+      }
+    }
+
+    const newStaffRows = [];
+    let sModified = false;
+    let nextRplSeq = 101;
+    const now = new Date();
+
+    const ensureStaffForName = function(rawName) {
+      const cleanName = String(rawName || '').trim().replace(/\s+/g, ' ');
+      if (!cleanName) return '';
+      const key = cleanName.toLowerCase();
+      if (staffByLookup[key] !== undefined) {
+        const pos = staffByLookup[key];
+        const target = pos < sMatrix.length ? sMatrix[pos] : newStaffRows[pos - sMatrix.length];
+        if (String(target[4] || '').toLowerCase() !== 'admin') {
+          const curPerms = target[9] ? (tryParseJsonSafe_(target[9]) || []) : [];
+          if (Array.isArray(curPerms) && curPerms.indexOf('penilaian_rpl') === -1) {
+            curPerms.push('penilaian_rpl');
+            target[9] = JSON.stringify(curPerms);
+            if (pos < sMatrix.length) sModified = true;
+          }
+        }
+        return String(target[0]);
+      }
+
+      while (usedIds['RPL-' + nextRplSeq]) nextRplSeq++;
+      const newId = 'RPL-' + nextRplSeq++;
+      usedIds[newId] = true;
+
+      const baseSlug = cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 14) || 'penilai';
+      let draftUser = 'draft_' + baseSlug;
+      let suf = 1;
+      while (usedUsernames[draftUser]) {
+        draftUser = 'draft_' + baseSlug + (suf++);
+      }
+      usedUsernames[draftUser] = true;
+
+      const newIdx = sMatrix.length + newStaffRows.length;
+      const newRow = [
+        newId,
+        draftUser,
+        hashPassword_(Utilities.getUuid()),
+        safeSheetText_(cleanName),
+        'verifikator',
+        'ALL',
+        'Belum Aktivasi',
+        now,
+        'ALL',
+        JSON.stringify(['penilaian_rpl']),
+      ];
+      newStaffRows.push(newRow);
+      staffByLookup[key] = newIdx;
+      staffByLookup[newId.toLowerCase()] = newIdx;
+      staffByLookup[draftUser] = newIdx;
+      return newId;
+    };
+
+    const pSheet = ss.getSheetByName(SHEETS.PESERTA);
+    const P_COLS = 32;
+    const pLast = pSheet ? pSheet.getLastRow() : 0;
+    const pMatrix = pSheet && pLast >= 2
+      ? pSheet.getRange(2, 1, pLast - 1, Math.max(pSheet.getLastColumn(), P_COLS)).getValues().map(function(r) { return padMatrixRow_(r, P_COLS); })
+      : [];
+    const pMap = {};
+    for (let i = 0; i < pMatrix.length; i++) {
+      const k = normalizeNoPeserta_(pMatrix[i][1]);
+      if (k) pMap[k] = i;
+    }
+
+    let updated = 0;
+    let skipped = 0;
+    for (let i = 0; i < rows.length; i++) {
+      const item = rows[i];
+      const norm = normalizeNoPeserta_(item.noAkun || '');
+      const namaPenilai = String(item.namaPenilai || '').trim().replace(/\s+/g, ' ');
+      if (!norm || !namaPenilai) {
+        skipped++;
+        continue;
+      }
+      const staffId = ensureStaffForName(namaPenilai);
+      const pPos = pMap[norm];
+      if (pPos === undefined) {
+        skipped++;
+        continue;
+      }
+      const pt = pMatrix[pPos];
+      if (String(pt[20] || 'Aktif').toLowerCase() === 'non-aktif') {
+        skipped++;
+        continue;
+      }
+      pt[31] = safeSheetText_(staffId);
+      updated++;
+    }
+
+    if (sModified && sMatrix.length > 0) {
+      sSheet.getRange(2, 1, sMatrix.length, S_COLS).setValues(sMatrix);
+    }
+    if (newStaffRows.length > 0) {
+      sSheet.getRange(2 + sMatrix.length, 1, newStaffRows.length, S_COLS).setValues(newStaffRows);
+    }
+    if (updated > 0 && pMatrix.length > 0 && pSheet) {
+      pSheet.getRange(2, 1, pMatrix.length, P_COLS).setValues(pMatrix);
+    }
+
+    if (!payload.isChunk || payload.isFinalChunk) {
+      appendAuditLog_({
+        actorRole: session.role, actorId: session.userId, actorName: session.nama,
+        targetSheet: SHEETS.PESERTA, actionType: 'PLOTTING_RPL_BATCH',
+        summary: 'Import Plotting Penilai RPL: ' + updated + ' peserta diplotting, ' + newStaffRows.length + ' akun penilai baru menunggu aktivasi',
+        afterData: { inserted: newStaffRows.length, updated: updated, skipped: skipped },
+      });
+    } else {
+      bumpDataVersion_();
+    }
+
+    return { ok: true, data: { inserted: newStaffRows.length, updated: updated, skipped: skipped } };
+  } finally {
+    lock.releaseLock();
+  }
+}

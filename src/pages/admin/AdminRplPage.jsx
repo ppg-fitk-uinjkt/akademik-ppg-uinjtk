@@ -74,6 +74,7 @@ export default function AdminRplPage({ viewMode = 'monitoring' }) {
   const [resetCatatan, setResetCatatan] = useState('');
   const [saving, setSaving] = useState(false);
   const [ioModalOpen, setIoModalOpen] = useState(false);
+  const [ioModalMode, setIoModalMode] = useState('rpl_io');
 
   const loadRubrik = useCallback(async () => {
     const rubRes = await callApi('rpl.getRubrik');
@@ -94,7 +95,6 @@ export default function AdminRplPage({ viewMode = 'monitoring' }) {
     () =>
       staff.filter(
         (s) =>
-          s.statusAkun === 'Aktif' &&
           s.role !== 'admin' &&
           Array.isArray(s.permissions) &&
           s.permissions.includes('penilaian_rpl')
@@ -277,9 +277,30 @@ export default function AdminRplPage({ viewMode = 'monitoring' }) {
 
         <div className="flex flex-wrap items-center gap-2 self-start">
           {tab !== 'pengaturan' && (
-            <Button variant="emerald" size="sm" icon={FileSpreadsheet} onClick={() => setIoModalOpen(true)}>
-              Export / Import RPL
-            </Button>
+            <>
+              <Button
+                variant="emerald"
+                size="sm"
+                icon={FileSpreadsheet}
+                onClick={() => {
+                  setIoModalMode('rpl_io');
+                  setIoModalOpen(true);
+                }}
+              >
+                Export / Import Data RPL
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                icon={Users}
+                onClick={() => {
+                  setIoModalMode('rpl_penilai_io');
+                  setIoModalOpen(true);
+                }}
+              >
+                Plot Penilai RPL (.xlsx)
+              </Button>
+            </>
           )}
           <div className="inline-flex flex-wrap p-1 bg-slate-200/70 rounded-xl gap-1">
           <button
@@ -517,7 +538,7 @@ export default function AdminRplPage({ viewMode = 'monitoring' }) {
                             <option value="">-- Belum Diplot --</option>
                             {rplAssessors.map((st) => (
                               <option key={st.staffId} value={st.staffId}>
-                                {st.nama}
+                                {st.nama}{st.statusAkun !== 'Aktif' ? ` (${st.statusAkun})` : ''}
                               </option>
                             ))}
                           </select>
@@ -735,9 +756,9 @@ export default function AdminRplPage({ viewMode = 'monitoring' }) {
       />
 
       <MasterAndPlottingModal
-        key={`rpl-io-${ioModalOpen}`}
+        key={`rpl-io-${ioModalOpen}-${ioModalMode}`}
         open={ioModalOpen}
-        initialMode="rpl_io"
+        initialMode={ioModalMode}
         peserta={peserta}
         staff={staff}
         onClose={() => setIoModalOpen(false)}

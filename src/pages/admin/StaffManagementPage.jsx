@@ -10,6 +10,7 @@ import Button from '../../components/ui/Button';
 import DataTable from '../../components/ui/DataTable';
 import Modal from '../../components/ui/Modal';
 import PageTransition from '../../components/ui/PageTransition';
+import StatusBanner from '../../components/ui/StatusBanner';
 import { FormField, Input, Select } from '../../components/ui/Input';
 
 const PERMISSION_OPTIONS = [
@@ -114,35 +115,48 @@ export default function StaffManagementPage() {
     {
       key: 'statusAkun',
       label: 'Status',
-      render: (r) => <Badge tone={r.statusAkun === 'Aktif' ? 'success' : 'danger'}>{r.statusAkun}</Badge>,
+      render: (r) =>
+        r.statusAkun === 'Aktif' ? (
+          <Badge tone="success">Aktif</Badge>
+        ) : r.statusAkun === 'Belum Aktivasi' ? (
+          <Badge tone="warning">Belum Aktivasi</Badge>
+        ) : (
+          <Badge tone="danger">{r.statusAkun || 'Non-Aktif'}</Badge>
+        ),
     },
     {
       key: 'aksi',
       label: 'Aksi',
-      render: (r) => (
-        <Button
-          variant="outline"
-          size="sm"
-          icon={Edit2}
-          onClick={() => {
-            setShowPassword(false);
-            setModal({
-              open: true,
-              isEdit: true,
-              form: {
-                ...r,
-                password: '',
-                scopeBidang: r.scopeBidang || 'ALL',
-                permissions: Array.isArray(r.permissions) && r.permissions.length
-                  ? r.permissions
-                  : (DEFAULT_PERMS_BY_ROLE[r.role] || []),
-              },
-            });
-          }}
-        >
-          Edit
-        </Button>
-      ),
+      render: (r) => {
+        const isPendingAccount = r.statusAkun === 'Belum Aktivasi';
+        return (
+          <Button
+            variant={isPendingAccount ? 'primary' : 'outline'}
+            size="sm"
+            icon={Edit2}
+            onClick={() => {
+              setShowPassword(false);
+              const isDraftUsername = String(r.username || '').startsWith('draft_');
+              setModal({
+                open: true,
+                isEdit: true,
+                form: {
+                  ...r,
+                  username: isDraftUsername ? '' : r.username,
+                  password: '',
+                  statusAkun: isPendingAccount ? 'Aktif' : r.statusAkun,
+                  scopeBidang: r.scopeBidang || 'ALL',
+                  permissions: Array.isArray(r.permissions) && r.permissions.length
+                    ? r.permissions
+                    : (DEFAULT_PERMS_BY_ROLE[r.role] || []),
+                },
+              });
+            }}
+          >
+            {isPendingAccount ? 'Buat Akun' : 'Edit'}
+          </Button>
+        );
+      },
     },
   ];
 
@@ -204,6 +218,15 @@ export default function StaffManagementPage() {
           </Button>
         </div>
       </div>
+
+      {staff.some((s) => s.statusAkun === 'Belum Aktivasi') && (
+        <StatusBanner tone="warning" title="Penilai RPL dari Plotting Menunggu Pembuatan Akun">
+          Terdapat{' '}
+          <strong>{staff.filter((s) => s.statusAkun === 'Belum Aktivasi').length}</strong>{' '}
+          nama penilai hasil impor plotting RPL yang sudah terdaftar di sistem namun belum memiliki Username/Password aktif. Klik tombol{' '}
+          <strong>Buat Akun</strong> pada baris berstatus <em>Belum Aktivasi</em> di bawah ini.
+        </StatusBanner>
+      )}
 
       {(() => {
         const myAdmin = staff.find((s) => s.staffId === user?.staffId) || staff.find((s) => s.role === 'admin');
@@ -316,6 +339,7 @@ export default function StaffManagementPage() {
               onChange={(e) => setModal((p) => ({ ...p, form: { ...p.form, statusAkun: e.target.value } }))}
             >
               <option value="Aktif">Aktif</option>
+              <option value="Belum Aktivasi">Belum Aktivasi (Draft)</option>
               <option value="Non-Aktif">Non-Aktif</option>
             </Select>
           </FormField>

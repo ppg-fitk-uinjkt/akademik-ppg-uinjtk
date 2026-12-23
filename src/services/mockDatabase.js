@@ -487,7 +487,10 @@ export async function mockCall(action, payload = {}, token = '') {
     const password = String(payload.password || '').trim();
     const s = db.staff.find((x) => x.username === username && x.password === password);
     if (!s) return { ok: false, message: 'Username atau password staf salah!' };
-    if (s.statusAkun === 'Non-Aktif') return { ok: false, message: 'Akun staf sedang dinonaktifkan.' };
+    if (s.statusAkun === 'Belum Aktivasi') {
+      return { ok: false, message: 'Akun Anda belum diaktivasi oleh Admin di menu Akun & Petugas.' };
+    }
+    if (s.statusAkun !== 'Aktif') return { ok: false, message: 'Akun staf sedang dinonaktifkan.' };
     const defaultPerms = s.role === 'verifikator'
       ? ['verifikasi_lapor_diri']
       : s.role === 'wali_kelas'
@@ -1970,6 +1973,105 @@ export async function mockCall(action, payload = {}, token = '') {
     });
     writeDb(db);
     return { ok: true, data: { updated } };
+  }
+
+  if (action === 'admin.importRplPenilaiBatch') {
+    if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+    const rows = Array.isArray(payload.rows) ? payload.rows : [];
+    if (!rows.length) return { ok: false, message: 'Tidak ada data plotting penilai RPL.' };
+
+    const staffByLookup = new Map();
+    const usedIds = new Set();
+    const usedUsers = new Set();
+    db.staff.forEach((s) => {
+      if (s.staffId) {
+        usedIds.add(s.staffId);
+        staffByLookup.set(String(s.staffId).trim().toLowerCase(), s);
+      }
+      if (s.username) {
+        usedUsers.add(String(s.username).trim().toLowerCase());
+        staffByLookup.set(String(s.username).trim().toLowerCase(), s);
+      }
+      if (s.nama) {
+        staffByLookup.set(String(s.nama).trim().toLowerCase().replace(/\s+/g, ' '), s);
+      }
+    });
+
+    let insertedStaff = 0;
+    let updated = 0;
+    let skipped = 0;
+    let seq = 101;
+
+    const ensureStaffForName = (rawName) => {
+      const cleanName = String(rawName || '').trim().replace(/\s+/g, ' ');
+      if (!cleanName) return '';
+      const existing = staffByLookup.get(cleanName.toLowerCase());
+      if (existing) {
+        if (existing.role !== 'admin') {
+          const perms = Array.isArray(existing.permissions) ? existing.permissions : [];
+          if (!perms.includes('penilaian_rpl')) existing.permissions = [...perms, 'penilaian_rpl'];
+        }
+        return existing.staffId;
+      }
+      while (usedIds.has(`RPL-${seq}`)) seq++;
+      const newId = `RPL-${seq++}`;
+      usedIds.add(newId);
+      const slug = cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 14) || 'penilai';
+      let draftUser = `draft_${slug}`;
+      let suf = 1;
+      while (usedUsers.has(draftUser)) draftUser = `draft_${slug}${suf++}`;
+      usedUsers.add(draftUser);
+
+      const newStaff = {
+        staffId: newId,
+        username: draftUser,
+        password: Math.random().toString(36).slice(2) + Date.now().toString(36),
+        nama: cleanName,
+        role: 'verifikator',
+        kelasBinaan: 'ALL',
+        scopeBidang: 'ALL',
+        permissions: ['penilaian_rpl'],
+        statusAkun: 'Belum Aktivasi',
+      };
+      db.staff.push(newStaff);
+      staffByLookup.set(cleanName.toLowerCase(), newStaff);
+      staffByLookup.set(newId.toLowerCase(), newStaff);
+      staffByLookup.set(draftUser, newStaff);
+      insertedStaff++;
+      return newId;
+    };
+
+    const pesertaMap = new Map();
+    db.peserta.forEach((p) => {
+      const ak = String(p.noAkun || '').trim().replace(/^0+(?=\d)/, '');
+      if (ak) pesertaMap.set(ak, p);
+    });
+
+    rows.forEach((item) => {
+      const noAkun = String(item.noAkun || '').trim().replace(/^0+(?=\d)/, '');
+      const namaPenilai = String(item.namaPenilai || '').trim().replace(/\s+/g, ' ');
+      if (!noAkun || !namaPenilai) {
+        skipped++;
+        return;
+      }
+      const staffId = ensureStaffForName(namaPenilai);
+      const p = pesertaMap.get(noAkun);
+      if (!p || p.statusAktif === 'Non-Aktif') {
+        skipped++;
+        return;
+      }
+      p.verifikatorRpl = staffId;
+      updated++;
+    });
+
+    appendLog(db, {
+      actorRole: session.role, actorId: session.userId, actorName: session.nama,
+      targetSheet: 'Data_Peserta', actionType: 'PLOTTING_RPL_BATCH',
+      summary: `Import Plotting Penilai RPL: ${updated} peserta diplotting, ${insertedStaff} akun penilai baru menunggu aktivasi`,
+      afterData: { inserted: insertedStaff, updated, skipped },
+    });
+    writeDb(db);
+    return { ok: true, data: { inserted: insertedStaff, updated, skipped } };
   }
 
   if (action === 'admin.importPraUkinBatch') {

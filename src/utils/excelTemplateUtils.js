@@ -78,6 +78,15 @@ export const LINIERITAS_PLOTTING_COLUMNS = [
 
 export const RPL_TEMPLATE_COLUMNS = [
   'Nomor Akun',
+  'Link Pedagogik',
+  'Link Perangkat',
+  'Link Profesional',
+  'Link Administrasi',
+  'Link Inovasi',
+];
+
+export const RPL_EXPORT_COLUMNS = [
+  'Nomor Akun',
   'Nama Lengkap',
   'Kelas',
   'Link Pedagogik',
@@ -85,7 +94,19 @@ export const RPL_TEMPLATE_COLUMNS = [
   'Link Profesional',
   'Link Administrasi',
   'Link Inovasi',
-  'Penilai RPL (ID/Username/Nama)',
+  'Nama Penilai RPL',
+];
+
+export const RPL_PENILAI_TEMPLATE_COLUMNS = [
+  'Nomor Akun',
+  'Nama Penilai',
+];
+
+export const RPL_PENILAI_EXPORT_COLUMNS = [
+  'Nomor Akun',
+  'Nama Lengkap',
+  'Kelas',
+  'Nama Penilai',
 ];
 
 export const PRA_UKIN_TEMPLATE_COLUMNS = [
@@ -443,19 +464,16 @@ export async function downloadLinieritasPlottingExportXlsx(pesertaList = [], ver
   return downloadLinieritasPlottingTemplateXlsx(pesertaList, verifikasiRecords, false);
 }
 
-export async function downloadRplTemplateCsv(pesertaList = [], templateOnly = true) {
+export async function downloadRplTemplateCsv(pesertaList = [], templateOnly = true, staffList = []) {
   if (templateOnly) {
     const sampleRows = [
       [
         '91000090199001',
-        'CONTOH PESERTA, S.Pd.I',
-        'PAI-A',
         'https://drive.google.com/drive/folders/contoh-pedagogik',
         'https://drive.google.com/drive/folders/contoh-perangkat',
         'https://drive.google.com/drive/folders/contoh-profesional',
         'https://drive.google.com/drive/folders/contoh-administrasi',
         'https://drive.google.com/drive/folders/contoh-inovasi',
-        'WL-01',
       ],
     ];
     await triggerXlsxDownload(
@@ -466,9 +484,14 @@ export async function downloadRplTemplateCsv(pesertaList = [], templateOnly = tr
     );
     return sampleRows.length;
   }
+  const staffMap = new Map();
+  (staffList || []).forEach((s) => {
+    if (s.staffId) staffMap.set(String(s.staffId), s.nama || s.staffId);
+  });
   const activeOnly = (pesertaList || []).filter((p) => p.statusAktif !== 'Non-Aktif');
   const rows = activeOnly.map((p) => {
     const rpl = p.rpl || {};
+    const penilaiNama = p.verifikatorRpl ? (staffMap.get(String(p.verifikatorRpl)) || p.verifikatorRpl) : '';
     return [
       p.noAkun || '',
       p.nama || '',
@@ -478,21 +501,59 @@ export async function downloadRplTemplateCsv(pesertaList = [], templateOnly = tr
       rpl.profesional || '',
       rpl.administrasi || '',
       rpl.inovasi || '',
-      p.verifikatorRpl || '',
+      penilaiNama,
     ];
   });
   const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
   await triggerXlsxDownload(
     `Export_Data_RPL_Lengkap_${stamp}.xlsx`,
     'Data_RPL',
-    RPL_TEMPLATE_COLUMNS,
+    RPL_EXPORT_COLUMNS,
     rows
   );
   return rows.length;
 }
 
-export async function downloadRplExportXlsx(pesertaList = []) {
-  return downloadRplTemplateCsv(pesertaList, false);
+export async function downloadRplExportXlsx(pesertaList = [], staffList = []) {
+  return downloadRplTemplateCsv(pesertaList, false, staffList);
+}
+
+export async function downloadRplPenilaiTemplateXlsx(pesertaList = [], staffList = [], templateOnly = true) {
+  if (templateOnly) {
+    const sampleRows = [
+      ['91000090199001', 'Dr. H. Ahmad Fauzi, M.Ag.'],
+    ];
+    await triggerXlsxDownload(
+      'Template_Import_Penilai_RPL.xlsx',
+      'Plotting_Penilai_RPL',
+      RPL_PENILAI_TEMPLATE_COLUMNS,
+      sampleRows
+    );
+    return sampleRows.length;
+  }
+  const staffMap = new Map();
+  (staffList || []).forEach((s) => {
+    if (s.staffId) staffMap.set(String(s.staffId), s.nama || s.staffId);
+  });
+  const activeOnly = (pesertaList || []).filter((p) => p.statusAktif !== 'Non-Aktif');
+  const rows = activeOnly.map((p) => [
+    p.noAkun || '',
+    p.nama || '',
+    p.kelas === 'Belum Diplot' ? '' : (p.kelas || ''),
+    p.verifikatorRpl ? (staffMap.get(String(p.verifikatorRpl)) || p.verifikatorRpl) : '',
+  ]);
+  const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  await triggerXlsxDownload(
+    `Export_Plotting_Penilai_RPL_${stamp}.xlsx`,
+    'Plotting_Penilai_RPL',
+    RPL_PENILAI_EXPORT_COLUMNS,
+    rows
+  );
+  return rows.length;
+}
+
+export async function downloadRplPenilaiExportXlsx(pesertaList = [], staffList = []) {
+  return downloadRplPenilaiTemplateXlsx(pesertaList, staffList, false);
 }
 
 export async function downloadPraUkinTemplateCsv(pesertaList = [], templateOnly = true) {
@@ -1033,24 +1094,68 @@ export function mapRowsToLinieritasPlotting(parsedRows, staffList = [], pesertaL
     .filter((x) => x.noAkun && (x.hasilVerifikasi || x.verifikatorLinieritas));
 }
 
-export function mapRowsToRplImport(parsedRows, staffList = []) {
+export function mapRowsToRplImport(parsedRows, staffList = [], pesertaList = []) {
+  const mapByAkun = new Map();
+  (pesertaList || []).forEach((p) => {
+    const ak = String(p.noAkun || '').trim();
+    if (ak) mapByAkun.set(ak, p);
+  });
   return parsedRows
-    .map((r) => ({
-      __links: extractRowLinks(r),
-      noAkun: r['nomor akun'] || r['no akun'] || r['no_akun'] || '',
-      nama: r['nama lengkap'] || r['nama'] || '',
-      kelas: r['kelas'] || '',
-      pedagogik: r['link pedagogik'] || r['pedagogik'] || '',
-      perangkat: r['link perangkat'] || r['perangkat'] || '',
-      profesional: r['link profesional'] || r['profesional'] || '',
-      administrasi: r['link administrasi'] || r['administrasi'] || '',
-      inovasi: r['link inovasi'] || r['inovasi'] || '',
-      verifikatorRpl: resolveStaffId(
-        r['penilai rpl (id/username/nama)'] ?? r['penilai rpl'] ?? r['verifikator rpl'],
-        staffList
-      ),
-    }))
+    .map((r) => {
+      const noAkun = cleanAkunImport(r['nomor akun'] || r['no akun'] || r['no_akun'] || '');
+      const matched = mapByAkun.get(noAkun);
+      return {
+        __links: extractRowLinks(r),
+        noAkun,
+        nama: r['nama lengkap'] || r['nama'] || matched?.nama || '',
+        pedagogik: r['link pedagogik'] || r['pedagogik'] || '',
+        perangkat: r['link perangkat'] || r['perangkat'] || '',
+        profesional: r['link profesional'] || r['profesional'] || '',
+        administrasi: r['link administrasi'] || r['administrasi'] || '',
+        inovasi: r['link inovasi'] || r['inovasi'] || '',
+      };
+    })
     .filter((x) => x.noAkun);
+}
+
+export function mapRowsToRplPenilaiImport(parsedRows, staffList = [], pesertaList = []) {
+  const mapByAkun = new Map();
+  (pesertaList || []).forEach((p) => {
+    const ak = String(p.noAkun || '').trim();
+    if (ak) mapByAkun.set(ak, p);
+  });
+  const staffByLookup = new Map();
+  (staffList || []).forEach((s) => {
+    if (s.staffId) staffByLookup.set(String(s.staffId).trim().toLowerCase(), s);
+    if (s.username) staffByLookup.set(String(s.username).trim().toLowerCase(), s);
+    if (s.nama) staffByLookup.set(String(s.nama).trim().toLowerCase().replace(/\s+/g, ' '), s);
+  });
+
+  return parsedRows
+    .map((r) => {
+      const noAkun = cleanAkunImport(r['nomor akun'] || r['no akun'] || r['no_akun'] || '');
+      const namaPenilai = String(
+        r['nama penilai'] ??
+          r['nama penilai rpl'] ??
+          r['penilai rpl'] ??
+          r['penilai'] ??
+          r['penilai rpl (id/username/nama)'] ??
+          ''
+      )
+        .trim()
+        .replace(/\s+/g, ' ');
+      const matchedPeserta = mapByAkun.get(noAkun);
+      const matchedStaff = staffByLookup.get(namaPenilai.toLowerCase()) || null;
+      return {
+        __links: extractRowLinks(r),
+        noAkun,
+        nama: r['nama lengkap'] || matchedPeserta?.nama || '',
+        namaPenilai,
+        matchedStaffId: matchedStaff?.staffId || '',
+        isNewStaff: Boolean(namaPenilai && !matchedStaff),
+      };
+    })
+    .filter((x) => x.noAkun && x.namaPenilai);
 }
 
 export function mapRowsToPraUkinImport(parsedRows, staffList = []) {

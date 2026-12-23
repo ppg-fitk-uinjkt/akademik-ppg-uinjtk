@@ -22,6 +22,8 @@ import {
   downloadPraUkinExportXlsx,
   downloadPraUkinTemplateCsv,
   downloadRplExportXlsx,
+  downloadRplPenilaiExportXlsx,
+  downloadRplPenilaiTemplateXlsx,
   downloadRplTemplateCsv,
   downloadSerdikExportXlsx,
   downloadSerdikTemplateXlsx,
@@ -36,6 +38,7 @@ import {
   mapRowsToPlottingWalas,
   mapRowsToPraUkinImport,
   mapRowsToRplImport,
+  mapRowsToRplPenilaiImport,
   mapRowsToSerdikImport,
   mapRowsToStatusPesertaImport,
   parseDelimitedText,
@@ -56,6 +59,7 @@ const MODES = [
   { id: 'induksi_io', label: '4. Induksi' },
   { id: 'linieritas_io', label: '5. Linieritas' },
   { id: 'rpl_io', label: '6. RPL' },
+  { id: 'rpl_penilai_io', label: '6b. Penilai RPL' },
   { id: 'ukin_io', label: '7. Pra UKIN' },
   { id: 'serdik_io', label: '8. Serdik' },
   { id: 'distribusi_io', label: '9. Distribusi' },
@@ -173,7 +177,8 @@ export default function MasterAndPlottingModal({
     if (mode === 'lapor_diri_io') return enrich(mapRowsToLaporDiriImport(sourceRows));
     if (mode === 'induksi_io') return enrich(mapRowsToInduksiImport(sourceRows));
     if (mode === 'linieritas_io') return enrich(mapRowsToLinieritasPlotting(sourceRows, staff, peserta));
-    if (mode === 'rpl_io') return enrich(mapRowsToRplImport(sourceRows, staff));
+    if (mode === 'rpl_io') return enrich(mapRowsToRplImport(sourceRows, staff, peserta));
+    if (mode === 'rpl_penilai_io') return enrich(mapRowsToRplPenilaiImport(sourceRows, staff, peserta));
     if (mode === 'ukin_io') return enrich(mapRowsToPraUkinImport(sourceRows, staff));
     if (mode === 'serdik_io') return enrich(mapRowsToSerdikImport(sourceRows));
     if (mode === 'distribusi_io') return enrich(mapRowsToDistribusiImport(sourceRows));
@@ -312,6 +317,8 @@ export default function MasterAndPlottingModal({
           ? 'induksi.importBatch'
           : mode === 'rpl_io'
           ? 'admin.importRplBatch'
+          : mode === 'rpl_penilai_io'
+          ? 'admin.importRplPenilaiBatch'
           : mode === 'ukin_io'
           ? 'admin.importPraUkinBatch'
           : mode === 'serdik_io'
@@ -431,6 +438,8 @@ export default function MasterAndPlottingModal({
         'success',
         mode === 'master'
           ? `Import Master selesai: ${totalInserted.toLocaleString('id-ID')} peserta baru masuk${totalSkipped ? `, ${totalSkipped.toLocaleString('id-ID')} Nomor Akun ganda/sudah ada dilewati` : ''}.`
+          : mode === 'rpl_penilai_io'
+          ? `Plotting Penilai RPL selesai: ${totalUpdated.toLocaleString('id-ID')} peserta diplotting${totalInserted ? `, ${totalInserted.toLocaleString('id-ID')} nama penilai baru ditambahkan ke Akun & Petugas untuk aktivasi` : ''}.`
           : `Berhasil mengimpor ${totalRows.toLocaleString('id-ID')} baris (${totalInserted.toLocaleString('id-ID')} baru, ${totalUpdated.toLocaleString('id-ID')} diperbarui).`
       );
       setParsedRows([]);
@@ -527,8 +536,12 @@ export default function MasterAndPlottingModal({
             Format contoh template cukup 2 kolom: <code>Nomor Akun</code> dan <code>Hasil Verifikasi</code> (<code>Sesuai</code> / <code>Tidak Sesuai</code>). Ekspor lengkap menyertakan identitas, prodi, dan verifikator.
           </StatusBanner>
         ) : mode === 'rpl_io' ? (
-          <StatusBanner tone="info" title="Export & Import RPL + Plotting Penilai RPL (.XLSX)">
-            Kolom: <code>Nomor Akun, Nama Lengkap, Kelas, 5 Link RPL, Penilai RPL</code>. Setiap tautan folder Drive dapat diuji lewat pop-up sebelum simpan.
+          <StatusBanner tone="info" title="Template Import Data RPL 6 Kolom (.XLSX)">
+            Format template import cukup 6 kolom: <code>Nomor Akun</code>, <code>Link Pedagogik</code>, <code>Link Perangkat</code>, <code>Link Profesional</code>, <code>Link Administrasi</code>, dan <code>Link Inovasi</code>.
+          </StatusBanner>
+        ) : mode === 'rpl_penilai_io' ? (
+          <StatusBanner tone="success" title="Template Plotting Penilai RPL (Sinkron ke Akun & Petugas)">
+            Template 2 kolom: <code>Nomor Akun</code> &amp; <code>Nama Penilai</code>. Nama Penilai baru otomatis didaftarkan ke menu <strong>Akun &amp; Petugas</strong> agar Admin tinggal melengkapi Username/Password dan mengaktifkannya.
           </StatusBanner>
         ) : mode === 'ukin_io' ? (
           <StatusBanner tone="info" title="Export & Import Pra UKIN + Plotting Penilai UKIN (.XLSX)">
@@ -737,7 +750,7 @@ export default function MasterAndPlottingModal({
                   icon={Download}
                   onClick={async () => {
                     await downloadRplTemplateCsv();
-                    showToast('success', 'Template Import RPL (1 Baris Contoh) diunduh.');
+                    showToast('success', 'Template Import Data RPL 6 Kolom (1 Baris Contoh) diunduh.');
                   }}
                 >
                   Unduh Template Import (1 Contoh)
@@ -747,11 +760,36 @@ export default function MasterAndPlottingModal({
                   size="sm"
                   icon={Download}
                   onClick={async () => {
-                    const total = await downloadRplExportXlsx(peserta);
-                    showToast('success', `Ekspor Data RPL Lengkap (.xlsx) selesai (${total} peserta).`);
+                    const total = await downloadRplExportXlsx(peserta, staff);
+                    showToast('success', `Ekspor Data RPL Lengkap (.xlsx) selesai (${total} peserta aktif).`);
                   }}
                 >
                   Ekspor RPL Lengkap (.xlsx)
+                </Button>
+              </>
+            ) : mode === 'rpl_penilai_io' ? (
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  icon={Download}
+                  onClick={async () => {
+                    await downloadRplPenilaiTemplateXlsx();
+                    showToast('success', 'Template Plotting Penilai RPL 2 Kolom (1 Baris Contoh) diunduh.');
+                  }}
+                >
+                  Unduh Template Import (1 Contoh)
+                </Button>
+                <Button
+                  variant="emerald"
+                  size="sm"
+                  icon={Download}
+                  onClick={async () => {
+                    const total = await downloadRplPenilaiExportXlsx(peserta, staff);
+                    showToast('success', `Ekspor Plotting Penilai RPL (.xlsx) selesai (${total} peserta aktif).`);
+                  }}
+                >
+                  Ekspor Plotting Penilai (.xlsx)
                 </Button>
               </>
             ) : mode === 'ukin_io' ? (
@@ -1034,9 +1072,12 @@ export default function MasterAndPlottingModal({
                       </>
                     )}
                     {mode === 'rpl_io' && (
+                      <th className="px-3 py-2">5 Link RPL</th>
+                    )}
+                    {mode === 'rpl_penilai_io' && (
                       <>
-                        <th className="px-3 py-2">5 Link RPL</th>
-                        <th className="px-3 py-2">Penilai RPL</th>
+                        <th className="px-3 py-2">Nama Penilai RPL</th>
+                        <th className="px-3 py-2">Status di Akun &amp; Petugas</th>
                       </>
                     )}
                     {mode === 'ukin_io' && (
@@ -1139,13 +1180,22 @@ export default function MasterAndPlottingModal({
                         </>
                       )}
                       {mode === 'rpl_io' && (
+                        <td className="px-3 py-1.5">
+                          <Badge tone="info">
+                            {[row.pedagogik, row.perangkat, row.profesional, row.administrasi, row.inovasi].filter(Boolean).length} / 5 Folder
+                          </Badge>
+                        </td>
+                      )}
+                      {mode === 'rpl_penilai_io' && (
                         <>
+                          <td className="px-3 py-1.5 font-semibold text-slate-900">{row.namaPenilai || '-'}</td>
                           <td className="px-3 py-1.5">
-                            <Badge tone="info">
-                              {[row.pedagogik, row.perangkat, row.profesional, row.administrasi, row.inovasi].filter(Boolean).length} / 5 Folder
-                            </Badge>
+                            {row.isNewStaff ? (
+                              <Badge tone="warning">Baru · Masuk ke Akun &amp; Petugas</Badge>
+                            ) : (
+                              <Badge tone="success">Akun Ada ({row.matchedStaffId})</Badge>
+                            )}
                           </td>
-                          <td className="px-3 py-1.5 font-mono">{row.verifikatorRpl || '-'}</td>
                         </>
                       )}
                       {mode === 'ukin_io' && (
