@@ -147,31 +147,31 @@ export default function AdminPraUkinPage({ viewMode = 'live' }) {
             Export Pra UKIN (.xlsx)
           </Button>
           {role === 'admin' && (
-            <Button variant="emerald" size="sm" icon={FileSpreadsheet} onClick={() => setIoModalOpen(true)}>
-              Export / Import Pra UKIN
-            </Button>
+            <>
+              <Button variant="emerald" size="sm" icon={FileSpreadsheet} onClick={() => setIoModalOpen(true)}>
+                Export / Import Pra UKIN
+              </Button>
+              <div className="inline-flex p-1 bg-slate-200/70 rounded-xl gap-1">
+                {[
+                  { id: 'monitoring', label: 'Monitoring' },
+                  { id: 'plotting', label: 'Data & Plotting' },
+                  { id: 'live', label: 'Live Verifikasi Pra UKIN' },
+                ].map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setTab(item.id)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                      tab === item.id ? 'bg-white ppg-text-primary shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </>
           )}
         </div>
-            <div className="inline-flex p-1 bg-slate-200/70 rounded-xl gap-1">
-              {[
-                { id: 'monitoring', label: 'Monitoring' },
-                { id: 'plotting', label: 'Data & Plotting' },
-                { id: 'live', label: 'Live Verifikasi Pra UKIN' },
-              ].map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setTab(item.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
-                    tab === item.id ? 'bg-white ppg-text-primary shadow-sm' : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
       </div>
 
       {loading && peserta.length === 0 && (
