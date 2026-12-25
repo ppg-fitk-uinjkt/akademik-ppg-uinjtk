@@ -933,3 +933,26 @@ function handleGetDriveLogs_(session) {
   }
   return { ok: true, data: out };
 }
+
+/**
+ * Jalankan fungsi ini SEKALI dari Editor Apps Script (pilih `authorizeSklPermissions` -> Run)
+ * agar Google menampilkan popup izin ("Review permissions" -> Allow) untuk:
+ *   - DocumentApp (baca & mail merge Template Google Docs SKL)
+ *   - DriveApp (buat folder terstruktur & simpan PDF/Word)
+ *   - UrlFetchApp (generate QR/Barcode & ekspor salinan Word .docx)
+ * Setelah berhasil diizinkan, lakukan Deploy -> Manage deployments -> Edit -> New version.
+ */
+function authorizeSklPermissions() {
+  if (false) {
+    DocumentApp.openById('');
+    UrlFetchApp.fetch('https://api.qrserver.com/v1/create-qr-code/?size=10x10&data=test');
+    DriveApp.getRootFolder();
+    ScriptApp.getOAuthToken();
+  }
+  const info = {
+    drive: DriveApp.getRootFolder().getName(),
+    time: new Date().toISOString(),
+  };
+  Logger.log('Otorisasi berhasil dicek: ' + JSON.stringify(info));
+  return info;
+}
