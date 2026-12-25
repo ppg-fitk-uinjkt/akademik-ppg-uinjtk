@@ -23,6 +23,10 @@ import {
   BookMarked,
   Truck,
   Layers,
+  FileText,
+  QrCode,
+  FolderTree,
+  FileBadge2,
 } from 'lucide-react';
 
 const ICON_MAP = {
@@ -50,6 +54,10 @@ const ICON_MAP = {
   BookMarked,
   Truck,
   Layers,
+  FileText,
+  QrCode,
+  FolderTree,
+  FileBadge2,
 };
 
 export function resolveIcon(name) {

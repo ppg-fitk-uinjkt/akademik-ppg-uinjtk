@@ -92,7 +92,9 @@ function handleLoginPeserta_(payload) {
   const rawProfile = mapPesertaRowToProfile_(row, ss.getSpreadsheetTimeZone());
   syncPesertaLoginLinearityGuard_(ss, sheet, rowIdx, rawProfile);
   const lapor = getExistingLaporDataByAkun_(rawProfile.noAkun);
-  const profile = lapor ? applyLaporDiriToProfile_(rawProfile, lapor) : rawProfile;
+  const verifId = getVerifikasiIdentitasByAkun_(ss, rawProfile.noAkun);
+  const afterLapor = lapor ? applyLaporDiriToProfile_(rawProfile, lapor) : rawProfile;
+  const profile = applyIdentityOverrideToProfile_(afterLapor, verifId);
   const token = createSessionToken_({
     role: 'user',
     userId: profile.noAkun,
@@ -189,7 +191,11 @@ function handleGetMe_(session) {
     const rawProfile = mapPesertaRowToProfile_(row, ss.getSpreadsheetTimeZone());
     syncPesertaLoginLinearityGuard_(ss, sheet, rowIdx, rawProfile);
     const lapor = getExistingLaporDataByAkun_(rawProfile.noAkun);
-    const profile = lapor ? applyLaporDiriToProfile_(rawProfile, lapor) : rawProfile;
+    const verifId = getVerifikasiIdentitasByAkun_(ss, rawProfile.noAkun);
+    const profile = applyIdentityOverrideToProfile_(
+      lapor ? applyLaporDiriToProfile_(rawProfile, lapor) : rawProfile,
+      verifId
+    );
     return {
       ok: true,
       data: {
@@ -269,7 +275,13 @@ function handleBypassInspect_(session, payload) {
   if (rowIdx === -1) return { ok: false, message: 'Peserta tidak ditemukan.' };
 
   const row = sheet.getRange(rowIdx, 1, 1, Math.max(sheet.getLastColumn(), 25)).getValues()[0];
-  const profile = mapPesertaRowToProfile_(row, ss.getSpreadsheetTimeZone());
+  const rawProfile = mapPesertaRowToProfile_(row, ss.getSpreadsheetTimeZone());
+  const laporBypass = getExistingLaporDataByAkun_(rawProfile.noAkun);
+  const verifIdBypass = getVerifikasiIdentitasByAkun_(ss, rawProfile.noAkun);
+  const profile = applyIdentityOverrideToProfile_(
+    laporBypass ? applyLaporDiriToProfile_(rawProfile, laporBypass) : rawProfile,
+    verifIdBypass
+  );
 
   if (session.role === 'wali_kelas' && session.kelasBinaan !== 'ALL' && profile.kelas !== session.kelasBinaan) {
     return { ok: false, message: 'Peserta tidak berada di kelas binaan Anda.' };

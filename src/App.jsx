@@ -13,6 +13,8 @@ import PraUkinPage from './pages/modules/pra-ukin/PraUkinPage';
 import HasilVerifikasiPage from './pages/modules/verifikasi/HasilVerifikasiPage';
 import PembagianKelasPage from './pages/modules/kelas/PembagianKelasPage';
 import KelasInduksiPage from './pages/modules/kelas-induksi/KelasInduksiPage';
+import VerifikasiIdentitasPage from './pages/modules/verifikasi-identitas/VerifikasiIdentitasPage';
+import GenerateSklPage from './pages/modules/skl/GenerateSklPage';
 import SertifikatPendidikPage from './pages/modules/serdik/SertifikatPendidikPage';
 import DistribusiSerdikPage from './pages/modules/distribusi/DistribusiSerdikPage';
 import AdminLiveParticipantFrame from './components/shared/AdminLiveParticipantFrame';
@@ -26,6 +28,8 @@ import AdminPraUkinPage from './pages/admin/AdminPraUkinPage';
 import VerifikasiLaporDiriAdminPage from './pages/admin/VerifikasiLaporDiriAdminPage';
 import PembagianKelasAdminPage from './pages/admin/PembagianKelasAdminPage';
 import KelasInduksiAdminPage from './pages/admin/KelasInduksiAdminPage';
+import AdminVerifikasiIdentitasPage from './pages/admin/AdminVerifikasiIdentitasPage';
+import AdminSklPage from './pages/admin/AdminSklPage';
 import AdminSerdikPage from './pages/admin/AdminSerdikPage';
 import AdminDistribusiSerdikPage from './pages/admin/AdminDistribusiSerdikPage';
 import ModuleConfigPage from './pages/admin/ModuleConfigPage';
@@ -113,6 +117,8 @@ function PortalRouter() {
       if (route === '/verifikasi-lapor-diri') return <HasilVerifikasiPage onNavigate={setRoute} />;
       if (route === '/pembagian-kelas') return <PembagianKelasPage onNavigate={setRoute} />;
       if (route === '/kelas-induksi') return <KelasInduksiPage onBack={goHome} />;
+      if (route === '/verifikasi-identitas') return <VerifikasiIdentitasPage onBack={goHome} />;
+      if (route === '/generate-skl') return <GenerateSklPage onBack={goHome} />;
       if (route === '/sertifikat-pendidik') return <SertifikatPendidikPage onBack={goHome} />;
       if (route === '/distribusi-serdik') return <DistribusiSerdikPage onBack={goHome} />;
       if (route.startsWith('/embed/')) {
@@ -226,6 +232,24 @@ function PortalRouter() {
       }
       if (route === '/admin/kelas-induksi/pengaturan') {
         return <KelasInduksiAdminPage forcedTab="pengaturan" />;
+      }
+      if (route === '/admin/verifikasi-identitas/monitoring' || route === '/admin/verifikasi-identitas') {
+        return <AdminVerifikasiIdentitasPage forcedTab="monitoring" />;
+      }
+      if (route === '/admin/verifikasi-identitas/live') {
+        return <AdminVerifikasiIdentitasPage forcedTab="live" />;
+      }
+      if (route === '/admin/verifikasi-identitas/pengaturan') {
+        return <AdminVerifikasiIdentitasPage forcedTab="pengaturan" />;
+      }
+      if (route === '/admin/generate-skl/monitoring' || route === '/admin/generate-skl') {
+        return <AdminSklPage forcedTab="monitoring" />;
+      }
+      if (route === '/admin/generate-skl/live') {
+        return <AdminSklPage forcedTab="live" />;
+      }
+      if (route === '/admin/generate-skl/pengaturan') {
+        return <AdminSklPage forcedTab="pengaturan" />;
       }
       if (route === '/admin/sertifikat-pendidik/data' || route === '/admin/sertifikat-pendidik') {
         return <AdminSerdikPage forcedTab="data" />;

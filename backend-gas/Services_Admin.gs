@@ -15,8 +15,10 @@ function getDefaultCoreModuls_() {
     ['pra-ukin', 'Pra UKIN', 'Video', 'Buka', 'Muncul', 'internal', '/pra-ukin', 'Pra UKIN belum dibuka.', 4, now, '', 'peserta'],
     ['pembagian-kelas', 'Pembagian Kelas & Walas', 'UsersRound', 'Buka', 'Muncul', 'internal', '/pembagian-kelas', 'Pengumuman pembagian kelas sedang ditutup sementara.', 5, now, '', 'peserta'],
     ['kelas-induksi', 'Kelas Induksi', 'BookMarked', 'Buka', 'Muncul', 'internal', '/kelas-induksi', 'Informasi Kelas Induksi belum dibuka.', 6, now, '', 'peserta'],
-    ['sertifikat-pendidik', 'Sertifikat Pendidik', 'Award', 'Buka', 'Muncul', 'internal', '/sertifikat-pendidik', 'Layanan Sertifikat Pendidik belum dibuka.', 7, now, '', 'peserta'],
-    ['distribusi-serdik', 'Distribusi Serdik', 'PackageCheck', 'Buka', 'Muncul', 'internal', '/distribusi-serdik', 'Konfirmasi distribusi Sertifikat Pendidik sedang ditutup.', 8, now, '', 'peserta'],
+    ['verifikasi-identitas', 'Verifikasi Identitas Serdik', 'UserCheck', 'Buka', 'Muncul', 'internal', '/verifikasi-identitas', 'Layanan Verifikasi Identitas Sertifikat Pendidik belum dibuka.', 7, now, '', 'peserta'],
+    ['generate-skl', 'Generate SKL', 'FileText', 'Buka', 'Muncul', 'internal', '/generate-skl', 'Layanan Generate SKL belum dibuka.', 8, now, '', 'peserta'],
+    ['sertifikat-pendidik', 'Sertifikat Pendidik', 'Award', 'Buka', 'Muncul', 'internal', '/sertifikat-pendidik', 'Layanan Sertifikat Pendidik belum dibuka.', 9, now, '', 'peserta'],
+    ['distribusi-serdik', 'Distribusi Serdik', 'PackageCheck', 'Buka', 'Muncul', 'internal', '/distribusi-serdik', 'Konfirmasi distribusi Sertifikat Pendidik sedang ditutup.', 10, now, '', 'peserta'],
     ['staff-verif-linieritas', 'Verifikasi Linieritas', 'BadgeCheck', 'Buka', 'Muncul', 'internal', '/verifikator', 'Laman Verifikator Linieritas sedang ditutup.', 20, now, '', 'verifikator'],
     ['staff-walas-grup', 'Konfirmasi Mahasiswa', 'UsersRound', 'Buka', 'Muncul', 'internal', '/wali-kelas/grup', 'Laman Wali Kelas sedang ditutup.', 21, now, '', 'dosen'],
     ['staff-verif-ukin', 'Verifikasi Pra UKIN', 'Video', 'Buka', 'Muncul', 'internal', '/verifikator/pra-ukin', 'Laman Verifikator Pra UKIN sedang ditutup.', 22, now, '', 'penilai'],
@@ -183,6 +185,7 @@ function getPesertaSummaryList_(ss, session, withLaporContact) {
   if (!pSheet || pSheet.getLastRow() < 2) return [];
   const cols = Math.max(pSheet.getLastColumn(), 44);
   const pRows = pSheet.getRange(2, 1, pSheet.getLastRow() - 1, cols).getValues();
+  const verifIdMap = getVerifikasiIdentitasMap_(ss);
 
   const contactMap = {};
   const lSheet = ss.getSheetByName(SHEETS.LAPOR_DIRI);
@@ -225,21 +228,24 @@ function getPesertaSummaryList_(ss, session, withLaporContact) {
       const matchKelas = session.kelasBinaan === 'ALL' || (session.kelasBinaan && kelas === session.kelasBinaan);
       if (!matchPlot && !matchKelas) continue;
     }
-    const ld = contactMap[normalizeNoPeserta_(akun)] || {};
+    const normAk = normalizeNoPeserta_(akun);
+    const ld = contactMap[normAk] || {};
+    const vId = verifIdMap[normAk] || null;
     const item = {
       noAkun: akun,
       nim: String(r[2] || '-'),
-      nama: ld.namaLengkap || String(r[3] || ''),
+      nama: (vId && vId.sudahVerifikasi && vId.namaFinal) ? vId.namaFinal : (ld.namaLengkap || String(r[3] || '')),
       mapel: String(r[7] || ''),
       telp: ld.whatsapp || cleanNoPeserta_(r[11]),
       kontakDarurat: ld.kontakDarurat || '',
       hubDarurat: ld.hubDarurat || '',
       kelas: kelas,
       statusAktif: String(r[20] || 'Aktif'),
-      provinsi: String(r[32] || ''),
-      kabupaten: String(r[33] || ''),
+      provinsi: (vId && vId.sudahVerifikasi && vId.provinsi) ? vId.provinsi : String(r[32] || ''),
+      kabupaten: (vId && vId.sudahVerifikasi && vId.kabupaten) ? vId.kabupaten : String(r[33] || ''),
       provinsiTugas: ld.sat_prov_nama || String(r[41] || r[32] || ''),
       kabupatenTugas: ld.sat_kab_nama || String(r[42] || r[33] || ''),
+      identitasVerified: Boolean(vId && vId.sudahVerifikasi),
     };
     if (withLaporContact) {
       item.laporDiri = ld;
@@ -438,6 +444,7 @@ function handleGetMonitoring_(session, payload) {
     });
   }
 
+  const verifIdMapMon = getVerifikasiIdentitasMap_(ss);
   const list = [];
   const seenAkun = {};
   if (pSheet && pSheet.getLastRow() >= 2) {
@@ -455,7 +462,8 @@ function handleGetMonitoring_(session, payload) {
       }
       const norm = normalizeNoPeserta_(profile.noAkun);
       const laporObj = laporIndex[norm] || { filled: false, revisiStatus: 0 };
-      const mergedProfile = laporObj.filled ? applyLaporDiriToProfile_(profile, laporObj) : profile;
+      const afterLapor = laporObj.filled ? applyLaporDiriToProfile_(profile, laporObj) : profile;
+      const mergedProfile = applyIdentityOverrideToProfile_(afterLapor, verifIdMapMon[norm] || null);
       seenAkun[norm] = true;
       list.push(Object.assign({}, mergedProfile, {
         laporDiri: laporObj,
@@ -488,7 +496,8 @@ function handleUploadStatusBuktiFile_(session, payload) {
   if (!buktiFile || !buktiFile.data) {
     return { ok: false, message: 'File bukti tidak valid atau kosong.' };
   }
-  const folder = getOrCreateSubfolder_('Bukti_Status_Peserta');
+  const folderInfo = getOrCreateFolderPath_(['05_Status_Peserta', 'Bukti_Aktif_NonAktif']);
+  const folder = folderInfo.folder;
   const ext = String(buktiFile.fileName || 'pdf').split('.').pop().toLowerCase();
   const stamp = Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyyyMMddHHmmss');
   const prefix = cleanNoPeserta_(payload.noAkun || 'KOLEKTIF') || 'KOLEKTIF';
@@ -500,6 +509,16 @@ function handleUploadStatusBuktiFile_(session, payload) {
   );
   const created = folder.createFile(blob);
   created.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  logDriveFile_({
+    fileId: created.getId(),
+    kategori: 'Status Peserta - Bukti Aktif/Non-Aktif',
+    folderPath: folderInfo.path,
+    namaFile: fileName,
+    tipeFile: ext.toUpperCase(),
+    noAkun: prefix,
+    urlFile: created.getUrl(),
+    dibuatOleh: session.nama,
+  });
   return { ok: true, data: { url: created.getUrl(), fileName: fileName } };
 }
 
@@ -538,7 +557,8 @@ function handleUpdatePesertaStatus_(session, payload) {
 
   let buktiUrl = buktiLink;
   if (hasFile) {
-    const folder = getOrCreateSubfolder_('Bukti_Status_Peserta');
+    const folderInfo = getOrCreateFolderPath_(['05_Status_Peserta', 'Bukti_Aktif_NonAktif']);
+    const folder = folderInfo.folder;
     const ext = String(buktiFile.fileName || 'pdf').split('.').pop().toLowerCase();
     const stamp = Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyyyMMddHHmmss');
     const fileName = noAkun + '_STATUS_' + newStatus + '_' + stamp + '.' + ext;
@@ -546,6 +566,18 @@ function handleUpdatePesertaStatus_(session, payload) {
     const created = folder.createFile(blob);
     created.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
     buktiUrl = created.getUrl();
+    logDriveFile_({
+      fileId: created.getId(),
+      kategori: 'Status Peserta - Bukti Aktif/Non-Aktif',
+      folderPath: folderInfo.path,
+      namaFile: fileName,
+      tipeFile: ext.toUpperCase(),
+      noAkun: noAkun,
+      namaPeserta: prevProfile.nama,
+      kelas: prevProfile.kelas,
+      urlFile: buktiUrl,
+      dibuatOleh: session.nama,
+    });
   }
 
   sheet.getRange(rowIdx, 21, 1, 5).setValues([[
@@ -1050,13 +1082,23 @@ function saveSettingImageIfOversized_(key, val) {
   if (!m) return val;
   const mime = m[1];
   const ext = mime.indexOf('png') !== -1 ? 'png' : mime.indexOf('webp') !== -1 ? 'webp' : 'jpg';
-  const folder = getOrCreateSubfolder_('Portal_Assets');
+  const folderInfo = getOrCreateFolderPath_(['06_Portal_Assets', 'Pengaturan_Gambar']);
+  const folder = folderInfo.folder;
   const fileName = 'setting_' + String(key || 'asset').replace(/[^a-zA-Z0-9_-]/g, '') + '.' + ext;
   const old = folder.getFilesByName(fileName);
   while (old.hasNext()) old.next().setTrashed(true);
   const blob = Utilities.newBlob(Utilities.base64Decode(m[2]), mime, fileName);
   const created = folder.createFile(blob);
   created.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  logDriveFile_({
+    fileId: created.getId(),
+    kategori: 'Portal Assets',
+    folderPath: folderInfo.path,
+    namaFile: fileName,
+    tipeFile: ext.toUpperCase(),
+    urlFile: 'https://lh3.googleusercontent.com/d/' + created.getId(),
+    dibuatOleh: 'admin',
+  });
   return 'https://lh3.googleusercontent.com/d/' + created.getId();
 }
 
@@ -1186,6 +1228,9 @@ function handleExportBackup_(session) {
     praUkinRaw: readSheet(SHEETS.PRA_UKIN),
     verifikasiRaw: readSheet(SHEETS.VERIFIKASI_LAPOR_DIRI),
     induksiRaw: readSheet(SHEETS.KELAS_INDUKSI),
+    verifikasiIdentitasRaw: readSheet(SHEETS.VERIFIKASI_IDENTITAS),
+    sklRaw: readSheet(SHEETS.SKL),
+    logFileDriveRaw: readSheet(SHEETS.LOG_FILE_DRIVE),
     serdikRaw: readSheet(SHEETS.SERTIFIKAT_PENDIDIK),
     distribusiRaw: readSheet(SHEETS.DISTRIBUSI_SERDIK),
     logUpdateRaw: readSheet(SHEETS.LOG_UPDATE),
@@ -1239,6 +1284,9 @@ function handleRestoreDatabase_(session, payload) {
     [SHEETS.PRA_UKIN, snap.sheetsSnapshot.praUkinRaw],
     [SHEETS.VERIFIKASI_LAPOR_DIRI, snap.sheetsSnapshot.verifikasiRaw],
     [SHEETS.KELAS_INDUKSI, snap.sheetsSnapshot.induksiRaw],
+    [SHEETS.VERIFIKASI_IDENTITAS, snap.sheetsSnapshot.verifikasiIdentitasRaw],
+    [SHEETS.SKL, snap.sheetsSnapshot.sklRaw],
+    [SHEETS.LOG_FILE_DRIVE, snap.sheetsSnapshot.logFileDriveRaw],
     [SHEETS.SERTIFIKAT_PENDIDIK, snap.sheetsSnapshot.serdikRaw],
     [SHEETS.DISTRIBUSI_SERDIK, snap.sheetsSnapshot.distribusiRaw],
     [SHEETS.MODUL_CONFIG, snap.sheetsSnapshot.modulRaw],
@@ -1289,6 +1337,8 @@ function handleResetDatabase_(session, payload) {
     clearRowsOnly(SHEETS.NILAI_RPL);
     clearRowsOnly(SHEETS.PRA_UKIN);
     clearRowsOnly(SHEETS.KELAS_INDUKSI);
+    clearRowsOnly(SHEETS.VERIFIKASI_IDENTITAS);
+    clearRowsOnly(SHEETS.SKL);
     clearRowsOnly(SHEETS.SERTIFIKAT_PENDIDIK);
     clearRowsOnly(SHEETS.DISTRIBUSI_SERDIK);
   } else {
@@ -1417,6 +1467,24 @@ function getCanonicalDatabaseSchemas_() {
       headers: getKelasInduksiHeaders_(),
       aliases: { nopeserta: 'noakun', nomorakun: 'noakun' },
       textIdHeaders: ['No_Akun', 'NIM', 'WA_Dosen'],
+    },
+    {
+      name: SHEETS.VERIFIKASI_IDENTITAS,
+      headers: getVerifikasiIdentitasHeaders_(),
+      aliases: { nopeserta: 'noakun', nomorakun: 'noakun' },
+      textIdHeaders: ['No_Akun', 'NIM', 'NIK_Awal', 'NIK_Perbaikan', 'NIK_Final'],
+    },
+    {
+      name: SHEETS.SKL,
+      headers: getSklHeaders_(),
+      aliases: { nopeserta: 'noakun', nomorakun: 'noakun' },
+      textIdHeaders: ['No_Akun', 'NIM', 'PISN', 'No_Register', 'No_Seri'],
+    },
+    {
+      name: SHEETS.LOG_FILE_DRIVE,
+      headers: getLogFileDriveHeaders_(),
+      aliases: {},
+      textIdHeaders: ['File_ID', 'No_Akun'],
     },
     {
       name: SHEETS.SERTIFIKAT_PENDIDIK,

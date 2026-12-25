@@ -25,6 +25,9 @@ const SHEETS = {
   WILAYAH: 'Master_Wilayah',
   PERIODS: 'Periods_Master',
   KELAS_INDUKSI: 'Data_Kelas_Induksi',
+  VERIFIKASI_IDENTITAS: 'Data_Verifikasi_Identitas',
+  SKL: 'Data_SKL',
+  LOG_FILE_DRIVE: 'Log_File_Drive',
   SERTIFIKAT_PENDIDIK: 'Data_Serdik',
   DISTRIBUSI_SERDIK: 'Status_Distribusi_Serdik',
 };
@@ -81,6 +84,8 @@ function getLiveSpreadsheetFingerprint_(ss) {
     [SHEETS.PRA_UKIN, 1, 4],
     [SHEETS.VERIFIKASI_LAPOR_DIRI, 1, 2],
     [SHEETS.KELAS_INDUKSI, 1, 4],
+    [SHEETS.VERIFIKASI_IDENTITAS, 1, 8],
+    [SHEETS.SKL, 1, 16],
     [SHEETS.SERTIFIKAT_PENDIDIK, 1, 4],
     [SHEETS.DISTRIBUSI_SERDIK, 1, 5],
   ];
@@ -153,11 +158,30 @@ function getRootDriveFolder_() {
   return id ? DriveApp.getFolderById(id) : DriveApp.getRootFolder();
 }
 
+function sanitizeDriveSegment_(seg) {
+  return String(seg || 'Umum')
+    .replace(/[\\/:*?"<>|]+/g, ' ')
+    .replace(/\s+/g, '_')
+    .trim()
+    .slice(0, 80) || 'Umum';
+}
+
+function getOrCreateFolderPath_(segments) {
+  let current = getRootDriveFolder_();
+  const cleanParts = [];
+  const list = Array.isArray(segments) ? segments : String(segments || '').split('/');
+  for (let i = 0; i < list.length; i++) {
+    const part = String(list[i] || '').trim();
+    if (!part) continue;
+    cleanParts.push(part);
+    const it = current.getFoldersByName(part);
+    current = it.hasNext() ? it.next() : current.createFolder(part);
+  }
+  return { folder: current, path: '/' + cleanParts.join('/') };
+}
+
 function getOrCreateSubfolder_(name) {
-  const root = getRootDriveFolder_();
-  const it = root.getFoldersByName(name);
-  if (it.hasNext()) return it.next();
-  return root.createFolder(name);
+  return getOrCreateFolderPath_(String(name || '').split('/')).folder;
 }
 
 function doGet() {
@@ -292,6 +316,40 @@ function doPost(e) {
         return jsonOut_(handleUpdateInduksiGroupLink_(session, payload));
       case 'induksi.importBatch':
         return jsonOut_(handleImportInduksiBatch_(session, payload));
+
+      // Verifikasi Identitas Serdik
+      case 'verifIdentitas.getMhs':
+        return jsonOut_(handleGetVerifIdentitasMhs_(session, payload));
+      case 'verifIdentitas.submit':
+        return jsonOut_(handleSubmitVerifIdentitas_(session, payload));
+      case 'verifIdentitas.listAdmin':
+        return jsonOut_(handleListVerifIdentitasAdmin_(session, payload));
+      case 'verifIdentitas.reset':
+        return jsonOut_(handleResetVerifIdentitas_(session, payload));
+
+      // Generate SKL
+      case 'skl.getConfig':
+        return jsonOut_(handleGetSklConfig_(session));
+      case 'skl.saveConfig':
+        return jsonOut_(handleSaveSklConfig_(session, payload));
+      case 'skl.uploadTemplate':
+        return jsonOut_(handleUploadSklTemplate_(session, payload));
+      case 'skl.scanTemplate':
+        return jsonOut_(handleScanSklTemplate_(session, payload));
+      case 'skl.getMhs':
+        return jsonOut_(handleGetSklMhs_(session, payload));
+      case 'skl.generate':
+        return jsonOut_(handleGenerateSkl_(session, payload));
+      case 'skl.recordDownload':
+        return jsonOut_(handleRecordSklDownload_(session, payload));
+      case 'skl.listAdmin':
+        return jsonOut_(handleListSklAdmin_(session));
+      case 'skl.saveMeta':
+        return jsonOut_(handleSaveSklMeta_(session, payload));
+      case 'skl.importMetaBatch':
+        return jsonOut_(handleImportSklMetaBatch_(session, payload));
+      case 'skl.getDriveLogs':
+        return jsonOut_(handleGetDriveLogs_(session));
 
       // Sertifikat Pendidik
       case 'serdik.getMhs':
@@ -487,6 +545,9 @@ function resetAllSheetsKeepAdmin() {
     SHEETS.NILAI_RPL,
     SHEETS.PRA_UKIN,
     SHEETS.KELAS_INDUKSI,
+    SHEETS.VERIFIKASI_IDENTITAS,
+    SHEETS.SKL,
+    SHEETS.LOG_FILE_DRIVE,
     SHEETS.SERTIFIKAT_PENDIDIK,
     SHEETS.DISTRIBUSI_SERDIK,
     SHEETS.LOG_UPDATE,

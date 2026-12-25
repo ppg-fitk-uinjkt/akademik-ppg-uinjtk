@@ -2099,3 +2099,220 @@ export function mapRowsToNimImport(rows, pesertaList = []) {
     })
     .filter((x) => x.noAkun && x.nim);
 }
+
+export async function downloadVerifikasiIdentitasExportXlsx(rows = []) {
+  const headers = [
+    'No',
+    'Nomor Akun',
+    'NIM',
+    'Bidang Studi',
+    'Kelas',
+    'Status Verifikasi',
+    'Ada Perbaikan',
+    'Rangkuman Validasi',
+    'NIK Awal',
+    'Status NIK',
+    'NIK Perbaikan',
+    'NIK Final',
+    'Nama Awal',
+    'Status Nama',
+    'Nama Perbaikan',
+    'Nama Final',
+    'Tempat Lahir Awal',
+    'Status Tempat Lahir',
+    'Tempat Lahir Perbaikan',
+    'Tempat Lahir Final',
+    'Tanggal Lahir Awal',
+    'Status Tanggal Lahir',
+    'Tanggal Lahir Perbaikan',
+    'Tanggal Lahir Final',
+    'Provinsi Domisili',
+    'Kabupaten/Kota Domisili',
+    'Kecamatan Domisili',
+    'Kelurahan/Desa Domisili',
+    'Link Scan Ijazah Perbaikan',
+    'Waktu Verifikasi',
+  ];
+  const dataRows = (rows || []).map((r, idx) => [
+    String(idx + 1),
+    r.noAkun || '',
+    r.nim || '',
+    r.bidangStudi || '',
+    r.kelas || '',
+    r.sudahVerifikasi ? 'Sudah Verifikasi' : 'Belum Verifikasi',
+    r.adaPerbaikan ? 'Ya' : 'Tidak',
+    r.sudahVerifikasi ? (r.rangkumanValidasi || (r.adaPerbaikan ? 'Tidak Sesuai' : 'Sesuai')) : '',
+    r.nikAwal || '',
+    r.nikStatus || '',
+    r.nikPerbaikan || '',
+    r.nikFinal || '',
+    r.namaAwal || '',
+    r.namaStatus || '',
+    r.namaPerbaikan || '',
+    r.namaFinal || '',
+    r.tempatLahirAwal || '',
+    r.tempatLahirStatus || '',
+    r.tempatLahirPerbaikan || '',
+    r.tempatLahirFinal || '',
+    r.tanggalLahirAwal || '',
+    r.tanggalLahirStatus || '',
+    r.tanggalLahirPerbaikan || '',
+    r.tanggalLahirFinal || '',
+    r.provinsi || '',
+    r.kabupaten || '',
+    r.kecamatan || '',
+    r.kelurahan || '',
+    r.linkIjazahPerbaikan || '',
+    r.verifiedAt || '',
+  ]);
+  const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  await triggerXlsxDownload(
+    `Export_Verifikasi_Identitas_Serdik_${stamp}.xlsx`,
+    'Verifikasi_Identitas',
+    headers,
+    dataRows
+  );
+  return dataRows.length;
+}
+
+export async function downloadSklMonitoringExportXlsx(rows = []) {
+  const headers = [
+    'No',
+    'Nomor Akun',
+    'NIM',
+    'Nama Final',
+    'Bidang Studi',
+    'Kelas',
+    'PISN',
+    'Nomor Register',
+    'Nomor Seri',
+    'Jenis PPG',
+    'Status Generate',
+    'Status Unduh',
+    'Jumlah Unduh',
+    'Sumber Data',
+    'Kode Validasi',
+    'Folder Drive',
+    'Link PDF SKL',
+    'Link Word SKL',
+    'Waktu Generate',
+    'Terakhir Diunduh',
+  ];
+  const dataRows = (rows || []).map((r, idx) => [
+    String(idx + 1),
+    r.noAkun || '',
+    r.nim || '',
+    r.nama || '',
+    r.bidangStudi || '',
+    r.kelas || '',
+    r.pisn || '',
+    r.noRegister || '',
+    r.noSeri || '',
+    r.jenisPpg || 'Dalam Jabatan',
+    r.sudahGenerate ? 'Sudah Generate' : 'Belum',
+    r.sudahDownload ? 'Sudah Unduh' : 'Belum Unduh',
+    String(r.downloadCount || 0),
+    r.sumberData || '',
+    r.kodeValidasi || '',
+    r.folderPath || '',
+    r.linkPdf || '',
+    r.linkWord || '',
+    r.generatedAt || '',
+    r.lastDownloadedAt || '',
+  ]);
+  const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  await triggerXlsxDownload(
+    `Export_Monitoring_SKL_${stamp}.xlsx`,
+    'Monitoring_SKL',
+    headers,
+    dataRows
+  );
+  return dataRows.length;
+}
+
+export async function downloadSklMetaTemplateXlsx(rows = []) {
+  const headers = [
+    'Nomor Peserta',
+    'NIM',
+    'Nama',
+    'PISN',
+    'NO. REGISTER',
+    'Nomor Seri',
+    'JENIS PPG',
+  ];
+  const dataRows = (rows || []).map((r) => [
+    r.noAkun || '',
+    r.nim || '',
+    r.nama || '',
+    r.pisn || '',
+    r.noRegister || '',
+    r.noSeri || '',
+    r.jenisPpg || 'Dalam Jabatan',
+  ]);
+  const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  await triggerXlsxDownload(
+    `Template_Metadata_SKL_${stamp}.xlsx`,
+    'Metadata_SKL',
+    headers,
+    dataRows.length ? dataRows : [['20618103186001', '4250017723', 'CONTOH NAMA', '201001869022026200327', '2010012602120045', '2002513', 'Dalam Jabatan']]
+  );
+  return dataRows.length;
+}
+
+export async function parseSklMetaImportFile(file) {
+  const XLSX = await loadXlsx();
+  const buf = await file.arrayBuffer();
+  const wb = XLSX.read(buf, { type: 'array' });
+  const sheetName = wb.SheetNames.includes('GABUNGAN') ? 'GABUNGAN' : wb.SheetNames[0];
+  const ws = wb.Sheets[sheetName];
+  const matrix = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+  if (!matrix.length) return [];
+
+  // Deteksi baris header otomatis (kompatibel baik row 1 maupun row 3 seperti Excel GABUNGAN lama)
+  let headerRowIdx = 0;
+  for (let i = 0; i < Math.min(matrix.length, 6); i++) {
+    const joined = (matrix[i] || []).map((c) => String(c || '').toLowerCase()).join(' ');
+    if (joined.includes('nomor peserta') || joined.includes('nomor akun') || joined.includes('no akun') || joined.includes('no_akun')) {
+      headerRowIdx = i;
+      break;
+    }
+  }
+  const headers = (matrix[headerRowIdx] || []).map((h) =>
+    String(h || '').trim().toLowerCase().replace(/\s+/g, ' ')
+  );
+  const colIdx = (aliases) => {
+    for (const a of aliases) {
+      const idx = headers.findIndex((h) => h === a || h.includes(a));
+      if (idx !== -1) return idx;
+    }
+    return -1;
+  };
+  const iAkun = colIdx(['nomor peserta', 'nomor akun', 'no akun', 'no_akun', 'no peserta']);
+  const iNim = colIdx(['nim']);
+  const iNama = colIdx(['nama final', 'nama lengkap', 'nama']);
+  const iPisn = colIdx(['pisn']);
+  const iReg = colIdx(['no. register', 'no register', 'nomor register', 'no_register']);
+  const iSeri = colIdx(['nomor seri', 'no seri', 'no_seri']);
+  const iJenis = colIdx(['jenis ppg', 'jenis_ppg']);
+
+  if (iAkun === -1) {
+    throw new Error('Kolom "Nomor Peserta" / "Nomor Akun" tidak ditemukan pada file Excel.');
+  }
+
+  const out = [];
+  for (let r = headerRowIdx + 1; r < matrix.length; r++) {
+    const row = matrix[r] || [];
+    const noAkun = cleanAkunImport(row[iAkun]);
+    if (!noAkun) continue;
+    out.push({
+      noAkun,
+      nim: iNim !== -1 ? cleanAkunImport(row[iNim]) : '',
+      nama: iNama !== -1 ? String(row[iNama] || '').trim() : '',
+      pisn: iPisn !== -1 ? String(row[iPisn] || '').trim() : '',
+      noRegister: iReg !== -1 ? String(row[iReg] || '').trim() : '',
+      noSeri: iSeri !== -1 ? String(row[iSeri] || '').trim() : '',
+      jenisPpg: iJenis !== -1 ? String(row[iJenis] || '').trim() : '',
+    });
+  }
+  return out;
+}

@@ -202,7 +202,8 @@ function handleUploadLaporFile_(session, payload) {
     return { ok: false, message: 'Format berkas ' + label + ' tidak sesuai.' };
   }
 
-  const folder = getOrCreateSubfolder_('Lapor_Diri_Berkas');
+  const folderInfo = getOrCreateFolderPath_(['01_Lapor_Diri', 'Berkas_Peserta', label]);
+  const folder = folderInfo.folder;
   const fileName = noAkun + ' - ' + label + '.' + ext;
   const oldFiles = folder.getFilesByName(fileName);
   while (oldFiles.hasNext()) {
@@ -213,6 +214,16 @@ function handleUploadLaporFile_(session, payload) {
   const blob = Utilities.newBlob(Utilities.base64Decode(payload.data), payload.mimeType || 'application/octet-stream', fileName);
   const created = folder.createFile(blob);
   created.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  logDriveFile_({
+    fileId: created.getId(),
+    kategori: 'Lapor Diri - ' + label,
+    folderPath: folderInfo.path,
+    namaFile: fileName,
+    tipeFile: ext.toUpperCase(),
+    noAkun: noAkun,
+    urlFile: created.getUrl(),
+    dibuatOleh: session.nama,
+  });
   return { ok: true, data: { url: created.getUrl(), fileName: fileName } };
 }
 

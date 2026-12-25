@@ -32,6 +32,8 @@ import {
   Award,
   PackageCheck,
   Loader2,
+  UserCheck,
+  FileText,
 } from 'lucide-react';
 import { subscribeApiLoading } from '../../services/apiClient';
 import { useAuth } from '../../context/AuthContext';
@@ -100,6 +102,8 @@ export default function AppShell({ activeRoute, isNavigating = false, onNavigate
     'pra-ukin': true,
     kelas: true,
     induksi: true,
+    'verif-identitas': true,
+    'generate-skl': true,
     serdik: true,
     distribusi: true,
   });
@@ -245,6 +249,30 @@ export default function AppShell({ activeRoute, isNavigating = false, onNavigate
               { key: '/admin/kelas-induksi/plotting', label: 'Data & Plotting Kelas Induksi', icon: FileSpreadsheet },
               { key: '/admin/kelas-induksi/live', label: 'Live Kelas Induksi Peserta', icon: Eye },
               { key: '/admin/kelas-induksi/pengaturan', label: 'Pengaturan Kelas Induksi', icon: Settings },
+            ],
+          },
+          {
+            type: 'group',
+            id: 'verif-identitas',
+            key: '/admin/verifikasi-identitas',
+            label: 'Verifikasi Identitas Serdik',
+            icon: UserCheck,
+            children: [
+              { key: '/admin/verifikasi-identitas/monitoring', label: 'Monitoring Verifikasi Identitas', icon: BarChart3 },
+              { key: '/admin/verifikasi-identitas/live', label: 'Live Form Verifikasi', icon: Eye },
+              { key: '/admin/verifikasi-identitas/pengaturan', label: 'Pengaturan Verifikasi Identitas', icon: Settings },
+            ],
+          },
+          {
+            type: 'group',
+            id: 'generate-skl',
+            key: '/admin/generate-skl',
+            label: 'Generate SKL',
+            icon: FileText,
+            children: [
+              { key: '/admin/generate-skl/monitoring', label: 'Monitoring SKL', icon: BarChart3 },
+              { key: '/admin/generate-skl/live', label: 'Live Form SKL', icon: Eye },
+              { key: '/admin/generate-skl/pengaturan', label: 'Pengaturan SKL', icon: Settings },
             ],
           },
           {

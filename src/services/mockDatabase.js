@@ -117,6 +117,30 @@ const INITIAL_DB = {
       urutan: 6,
     },
     {
+      moduleKey: 'verifikasi-identitas',
+      namaMenu: 'Verifikasi Identitas Serdik',
+      iconName: 'UserCheck',
+      statusLayanan: 'Buka',
+      visibilitas: 'Muncul',
+      tipe: 'internal',
+      targetUrl: '/verifikasi-identitas',
+      pesanTutup: 'Layanan Verifikasi Identitas Sertifikat Pendidik belum dibuka.',
+      urutan: 7,
+      targetRole: 'peserta',
+    },
+    {
+      moduleKey: 'generate-skl',
+      namaMenu: 'Generate SKL',
+      iconName: 'FileText',
+      statusLayanan: 'Buka',
+      visibilitas: 'Muncul',
+      tipe: 'internal',
+      targetUrl: '/generate-skl',
+      pesanTutup: 'Layanan Generate SKL belum dibuka.',
+      urutan: 8,
+      targetRole: 'peserta',
+    },
+    {
       moduleKey: 'sertifikat-pendidik',
       namaMenu: 'Sertifikat Pendidik',
       iconName: 'Award',
@@ -125,7 +149,7 @@ const INITIAL_DB = {
       tipe: 'internal',
       targetUrl: '/sertifikat-pendidik',
       pesanTutup: 'Layanan Sertifikat Pendidik saat ini sedang ditutup.',
-      urutan: 7,
+      urutan: 9,
     },
     {
       moduleKey: 'distribusi-serdik',
@@ -136,7 +160,7 @@ const INITIAL_DB = {
       tipe: 'internal',
       targetUrl: '/distribusi-serdik',
       pesanTutup: 'Konfirmasi distribusi Sertifikat Pendidik saat ini sedang ditutup.',
-      urutan: 8,
+      urutan: 10,
       targetRole: 'peserta',
     },
     {
@@ -400,8 +424,9 @@ function matchesScopeBidang(session, studyField) {
 
 function mergeLaporDiriProfile(db, p) {
   if (!p || !p.noAkun) return p;
-  const l = db.laporDiri?.[p.noAkun] || db.laporDiriExtraMeta?.[p.noAkun];
-  if (!l) return p;
+  const l = db.laporDiri?.[p.noAkun] || db.laporDiriExtraMeta?.[p.noAkun] || {};
+  const vId = db.verifIdentitas?.[p.noAkun];
+  if (!Object.keys(l).length && !vId?.sudahVerifikasi) return p;
   const out = { ...p };
   if (l.namaLengkap) out.nama = l.namaLengkap;
   if (l.namaIjazahS1) out.namaIjazah = l.namaIjazahS1;
@@ -422,6 +447,23 @@ function mergeLaporDiriProfile(db, p) {
   if (l.sat_kab_nama) out.kabupatenTugas = l.sat_kab_nama;
   if (l.JenjangMengajar) out.jenjang = l.JenjangMengajar;
   if (l.statusGuru) out.statusGuru = l.statusGuru;
+  if (vId?.sudahVerifikasi) {
+    if (vId.namaFinal) {
+      out.nama = vId.namaFinal;
+      out.namaIjazah = vId.namaFinal;
+    }
+    if (vId.nikFinal) out.nikFinal = vId.nikFinal;
+    if (vId.tempatLahirFinal) out.tempatLahir = vId.tempatLahirFinal;
+    if (vId.tanggalLahirFinal) out.tanggalLahir = vId.tanggalLahirFinal;
+    if (vId.tempatLahirFinal || vId.tanggalLahirFinal) {
+      out.ttl = `${vId.tempatLahirFinal || out.tempatLahir || ''}${(vId.tempatLahirFinal || out.tempatLahir) && vId.tanggalLahirFinal ? ', ' : ''}${vId.tanggalLahirFinal || '-'}`;
+    }
+    if (vId.provinsi) out.provinsi = vId.provinsi;
+    if (vId.kabupaten) out.kabupaten = vId.kabupaten;
+    if (vId.kecamatan) out.kecamatan = vId.kecamatan;
+    if (vId.kelurahan) out.kelurahan = vId.kelurahan;
+    out.identitasVerified = true;
+  }
   return out;
 }
 
@@ -492,6 +534,17 @@ export function resetMockDatabase() {
 export async function mockCall(action, payload = {}, token = '') {
   await new Promise((r) => setTimeout(r, 180)); // Simulasi network latency realistis
   const db = readDb();
+
+  // Pastikan modul baru otomatis muncul untuk browser yang menyimpan mock DB lama
+  let modAdded = false;
+  const existingKeys = new Set((db.moduls || []).map((m) => m.moduleKey));
+  INITIAL_DB.moduls.forEach((defMod) => {
+    if (!existingKeys.has(defMod.moduleKey)) {
+      db.moduls.push(structuredClone(defMod));
+      modAdded = true;
+    }
+  });
+  if (modAdded) writeDb(db);
 
   if (action === 'public.bootstrap') {
     const dashMod = db.moduls.find((m) => m.moduleKey === 'dashboard');
@@ -3203,6 +3256,442 @@ export async function mockCall(action, payload = {}, token = '') {
     });
     writeDb(db);
     return { ok: true, data: { inserted: 0, updated, skipped } };
+  }
+
+  // ==================== VERIFIKASI IDENTITAS SERDIK (MOCK) ====================
+  if (!db.verifIdentitas) db.verifIdentitas = {};
+  if (!db.skl) db.skl = {};
+  if (!db.sklConfig) {
+    db.sklConfig = {
+      templateUrl: 'https://docs.google.com/document/d/1exampleTemplateSKL/edit',
+      templateDocId: '1exampleTemplateSKL',
+      templateName: 'Template_SKL_PPG_UIN_Jakarta.gdoc',
+      placeholders: ['{{NAMA LENGKAP}}', '{{TEMPAT LAHIR}}', '{{TANGGAL LAHIR}}', '{{NIM}}', '{{BIDANG STUDI}}', '{{PISN}}', '{{BARCODE_VALIDASI}}'],
+      fieldMapping: {
+        '{{NAMA LENGKAP}}': 'namaFinal',
+        '{{TEMPAT LAHIR}}': 'tempatLahirFinal',
+        '{{TANGGAL LAHIR}}': 'tanggalLahirFinal',
+        '{{NIM}}': 'nim',
+        '{{BIDANG STUDI}}': 'bidangStudi',
+        '{{PISN}}': 'pisn',
+        '{{BARCODE_VALIDASI}}': 'qrValidasi',
+      },
+      staticValues: {},
+      saveWordCopy: true,
+      qrBaseUrl: '',
+      nomorSuratPrefix: 'B-PPG/FITK/SKL/2026',
+      tanggalTerbit: '',
+      fileNameFormat: 'SKL_{noAkun}_{nama}',
+      folderInfo: {
+        template: '03_Generate_SKL/Template_SKL',
+        pdf: '03_Generate_SKL/PDF_Hasil_SKL/{Kelas}',
+        word: '03_Generate_SKL/Word_Hasil_SKL/{Kelas}',
+      },
+      availableFields: [
+        { key: 'namaFinal', label: 'Nama Lengkap (Final)', group: 'Identitas Utama' },
+        { key: 'nikFinal', label: 'NIK (Final)', group: 'Identitas Utama' },
+        { key: 'tempatLahirFinal', label: 'Tempat Lahir (Final)', group: 'Identitas Utama' },
+        { key: 'tanggalLahirFinal', label: 'Tanggal Lahir (Format Indonesia)', group: 'Identitas Utama' },
+        { key: 'ttlFinal', label: 'Tempat, Tanggal Lahir (Gabung)', group: 'Identitas Utama' },
+        { key: 'noAkun', label: 'Nomor Akun / No Peserta', group: 'Akademik & Sertifikat' },
+        { key: 'nim', label: 'NIM PPG', group: 'Akademik & Sertifikat' },
+        { key: 'bidangStudi', label: 'Bidang Studi / Prodi', group: 'Akademik & Sertifikat' },
+        { key: 'kelas', label: 'Kelas', group: 'Akademik & Sertifikat' },
+        { key: 'pisn', label: 'PISN', group: 'Akademik & Sertifikat' },
+        { key: 'noRegister', label: 'Nomor Register', group: 'Akademik & Sertifikat' },
+        { key: 'noSeri', label: 'Nomor Seri Sertifikat', group: 'Akademik & Sertifikat' },
+        { key: 'jenisPpg', label: 'Jenis PPG (mis. Dalam Jabatan)', group: 'Akademik & Sertifikat' },
+        { key: 'provinsi', label: 'Provinsi Domisili (Final)', group: 'Domisili & Kontak' },
+        { key: 'kabupaten', label: 'Kabupaten/Kota Domisili (Final)', group: 'Domisili & Kontak' },
+        { key: 'kecamatan', label: 'Kecamatan Domisili (Final)', group: 'Domisili & Kontak' },
+        { key: 'kelurahan', label: 'Kelurahan/Desa Domisili (Final)', group: 'Domisili & Kontak' },
+        { key: 'qrValidasi', label: 'Barcode / QR Code Validasi Sah (Gambar)', group: 'Validasi & Surat' },
+        { key: 'kodeValidasi', label: 'Kode Validasi SKL (Teks)', group: 'Validasi & Surat' },
+        { key: 'tanggalTerbitSkl', label: 'Tanggal Terbit SKL', group: 'Validasi & Surat' },
+        { key: 'nomorSuratSkl', label: 'Nomor Surat SKL', group: 'Validasi & Surat' },
+        { key: 'staticText', label: 'Teks Tetap / Manual', group: 'Validasi & Surat' },
+      ],
+    };
+  }
+  if (!db.driveLogs) db.driveLogs = [];
+
+  const getMockSourceIdentity = (noAkun) => {
+    const p = db.peserta.find((x) => x.noAkun === noAkun);
+    if (!p) return null;
+    const ld = (db.laporDiri && db.laporDiri[noAkun]) || null;
+    const sd = (db.serdik && db.serdik[noAkun]) || {};
+    return {
+      noAkun: p.noAkun,
+      nim: sd.nim || (p.nim && p.nim !== '-' ? p.nim : ''),
+      bidangStudi: p.mapel || '',
+      kelas: p.kelas || 'Belum Diplot',
+      statusAktif: p.statusAktif || 'Aktif',
+      nik: p.nik || '',
+      nama: String((ld && (ld.namaIjazahS1 || ld.namaLengkap)) || p.namaIjazah || p.nama || '').toUpperCase(),
+      tempatLahir: String((ld && ld.tempatlahir) || p.tempatLahir || '').toUpperCase(),
+      tanggalLahir: (ld && ld.tanggallahir) || p.tanggalLahir || '1990-01-01',
+      provinsi: String((ld && ld.dom_prov_nama) || p.provinsi || '').toUpperCase(),
+      kabupaten: String((ld && ld.dom_kab_nama) || p.kabupaten || '').toUpperCase(),
+      kecamatan: String((ld && ld.dom_kec_nama) || p.kecamatan || '').toUpperCase(),
+      kelurahan: String((ld && ld.dom_kel_nama) || p.kelurahan || '').toUpperCase(),
+      sumberAwal: ld ? 'Hasil Lapor Diri' : 'Master Peserta',
+      hasLaporDiri: Boolean(ld),
+      ijazahS1LaporDiri: (ld && ld.ijazahS1) || '',
+    };
+  };
+
+  if (action === 'verifIdentitas.getMhs') {
+    const targetAkun = session.role === 'user' ? session.userId : payload.noAkun;
+    const source = getMockSourceIdentity(targetAkun);
+    if (!source) return { ok: false, message: 'Data peserta tidak ditemukan.' };
+    const record = db.verifIdentitas[targetAkun] || null;
+    return { ok: true, data: { source, record, sudahVerifikasi: Boolean(record && record.sudahVerifikasi) } };
+  }
+
+  if (action === 'verifIdentitas.submit') {
+    const targetAkun = session.role === 'user' ? session.userId : payload.noAkun;
+    const source = getMockSourceIdentity(targetAkun);
+    if (!source) return { ok: false, message: 'Data peserta tidak ditemukan.' };
+    if (db.verifIdentitas[targetAkun]?.sudahVerifikasi) {
+      return { ok: false, message: 'Identitas Anda sudah diverifikasi dan terkunci permanen.' };
+    }
+    const nikStatus = payload.nikStatus === 'Tidak Sesuai' ? 'Tidak Sesuai' : 'Sesuai';
+    const namaStatus = payload.namaStatus === 'Tidak Sesuai' ? 'Tidak Sesuai' : 'Sesuai';
+    const tempatLahirStatus = payload.tempatLahirStatus === 'Tidak Sesuai' ? 'Tidak Sesuai' : 'Sesuai';
+    const tanggalLahirStatus = payload.tanggalLahirStatus === 'Tidak Sesuai' ? 'Tidak Sesuai' : 'Sesuai';
+    const adaPerbaikan = [nikStatus, namaStatus, tempatLahirStatus, tanggalLahirStatus].includes('Tidak Sesuai');
+    const nikFinal = nikStatus === 'Tidak Sesuai' ? String(payload.nikPerbaikan || '') : source.nik;
+    const namaFinal = (namaStatus === 'Tidak Sesuai' ? String(payload.namaPerbaikan || '') : source.nama).toUpperCase();
+    const tempatLahirFinal = (tempatLahirStatus === 'Tidak Sesuai' ? String(payload.tempatLahirPerbaikan || '') : source.tempatLahir).toUpperCase();
+    const tanggalLahirFinal = tanggalLahirStatus === 'Tidak Sesuai' ? String(payload.tanggalLahirPerbaikan || '') : source.tanggalLahir;
+    const linkIjazahPerbaikan = adaPerbaikan
+      ? (payload.fileIjazah ? `https://drive.google.com/file/d/mock-ijazah-${targetAkun}/view` : payload.linkIjazahPerbaikan || '')
+      : '';
+    const rec = {
+      noAkun: targetAkun,
+      nim: source.nim,
+      bidangStudi: source.bidangStudi,
+      kelas: source.kelas,
+      nikAwal: source.nik, nikStatus, nikPerbaikan: nikStatus === 'Tidak Sesuai' ? nikFinal : '', nikFinal,
+      namaAwal: source.nama, namaStatus, namaPerbaikan: namaStatus === 'Tidak Sesuai' ? namaFinal : '', namaFinal,
+      tempatLahirAwal: source.tempatLahir, tempatLahirStatus, tempatLahirPerbaikan: tempatLahirStatus === 'Tidak Sesuai' ? tempatLahirFinal : '', tempatLahirFinal,
+      tanggalLahirAwal: source.tanggalLahir, tanggalLahirStatus, tanggalLahirPerbaikan: tanggalLahirStatus === 'Tidak Sesuai' ? tanggalLahirFinal : '', tanggalLahirFinal,
+      provinsi: String(payload.provinsi || source.provinsi).toUpperCase(),
+      kabupaten: String(payload.kabupaten || source.kabupaten).toUpperCase(),
+      kecamatan: String(payload.kecamatan || source.kecamatan).toUpperCase(),
+      kelurahan: String(payload.kelurahan || source.kelurahan).toUpperCase(),
+      adaPerbaikan,
+      rangkumanValidasi: adaPerbaikan ? 'Tidak Sesuai' : 'Sesuai',
+      linkIjazahPerbaikan,
+      folderPath: adaPerbaikan ? `/02_Verifikasi_Identitas_Serdik/Scan_Ijazah_Perbaikan/${source.kelas}` : '',
+      verifiedAt: new Date().toISOString(),
+      verifiedBy: session.nama,
+      sudahVerifikasi: true,
+    };
+    db.verifIdentitas[targetAkun] = rec;
+    const pObj = db.peserta.find((x) => x.noAkun === targetAkun);
+    if (pObj) {
+      pObj.nama = namaFinal;
+      pObj.namaIjazah = namaFinal;
+      pObj.tempatLahir = tempatLahirFinal;
+      pObj.tanggalLahir = tanggalLahirFinal;
+      pObj.provinsi = rec.provinsi;
+      pObj.kabupaten = rec.kabupaten;
+      pObj.kecamatan = rec.kecamatan;
+      pObj.kelurahan = rec.kelurahan;
+    }
+    if (adaPerbaikan) {
+      db.driveLogs.unshift({
+        fileId: `mock-ijazah-${targetAkun}`,
+        timestamp: new Date().toISOString(),
+        kategori: 'Verifikasi Identitas - Scan Ijazah',
+        folderPath: rec.folderPath,
+        namaFile: `${targetAkun}_IJAZAH_PERBAIKAN.pdf`,
+        tipeFile: 'PDF',
+        noAkun: targetAkun,
+        namaPeserta: namaFinal,
+        kelas: source.kelas,
+        urlFile: linkIjazahPerbaikan,
+        dibuatOleh: session.nama,
+      });
+    }
+    appendLog(db, {
+      actorRole: session.role, actorId: session.userId, actorName: session.nama,
+      targetNoAkun: targetAkun, targetNama: namaFinal, targetSheet: 'Data_Verifikasi_Identitas',
+      actionType: 'VERIFIKASI_IDENTITAS',
+      summary: `Verifikasi Identitas Serdik terkunci (${adaPerbaikan ? 'Ada Perbaikan' : 'Semua Sesuai'})`,
+    });
+    writeDb(db);
+    return { ok: true, message: 'Verifikasi Identitas berhasil disimpan & dikunci.', data: { source: getMockSourceIdentity(targetAkun), record: rec, sudahVerifikasi: true } };
+  }
+
+  if (action === 'verifIdentitas.listAdmin') {
+    const rows = db.peserta.map((p) => {
+      const s = getMockSourceIdentity(p.noAkun);
+      const v = db.verifIdentitas[p.noAkun] || null;
+      return {
+        noAkun: p.noAkun,
+        nim: s?.nim || '',
+        bidangStudi: p.mapel || '',
+        kelas: p.kelas || 'Belum Diplot',
+        statusAktif: p.statusAktif || 'Aktif',
+        hasLaporDiri: Boolean(s?.hasLaporDiri),
+        sudahVerifikasi: Boolean(v?.sudahVerifikasi),
+        adaPerbaikan: Boolean(v?.adaPerbaikan),
+        rangkumanValidasi: v ? (v.rangkumanValidasi || (v.adaPerbaikan ? 'Tidak Sesuai' : 'Sesuai')) : '',
+        nikAwal: v ? v.nikAwal : s?.nik || '',
+        nikStatus: v?.nikStatus || '',
+        nikPerbaikan: v?.nikPerbaikan || '',
+        nikFinal: v ? v.nikFinal : s?.nik || '',
+        namaAwal: v ? v.namaAwal : s?.nama || '',
+        namaStatus: v?.namaStatus || '',
+        namaPerbaikan: v?.namaPerbaikan || '',
+        namaFinal: v ? v.namaFinal : s?.nama || '',
+        tempatLahirAwal: v ? v.tempatLahirAwal : s?.tempatLahir || '',
+        tempatLahirStatus: v?.tempatLahirStatus || '',
+        tempatLahirPerbaikan: v?.tempatLahirPerbaikan || '',
+        tempatLahirFinal: v ? v.tempatLahirFinal : s?.tempatLahir || '',
+        tanggalLahirAwal: v ? v.tanggalLahirAwal : s?.tanggalLahir || '',
+        tanggalLahirStatus: v?.tanggalLahirStatus || '',
+        tanggalLahirPerbaikan: v?.tanggalLahirPerbaikan || '',
+        tanggalLahirFinal: v ? v.tanggalLahirFinal : s?.tanggalLahir || '',
+        provinsi: v ? v.provinsi : s?.provinsi || '',
+        kabupaten: v ? v.kabupaten : s?.kabupaten || '',
+        kecamatan: v ? v.kecamatan : s?.kecamatan || '',
+        kelurahan: v ? v.kelurahan : s?.kelurahan || '',
+        linkIjazahPerbaikan: v?.linkIjazahPerbaikan || '',
+        verifiedAt: v?.verifiedAt || '',
+        verifiedBy: v?.verifiedBy || '',
+      };
+    });
+    return { ok: true, data: { rows } };
+  }
+
+  if (action === 'verifIdentitas.reset') {
+    if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+    delete db.verifIdentitas[payload.noAkun];
+    writeDb(db);
+    return { ok: true, message: 'Kunci Verifikasi Identitas berhasil dibuka.' };
+  }
+
+  // ==================== GENERATE SKL (MOCK) ====================
+  if (action === 'skl.getConfig') {
+    return { ok: true, data: db.sklConfig };
+  }
+
+  if (action === 'skl.saveConfig') {
+    if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+    db.sklConfig = { ...db.sklConfig, ...payload };
+    writeDb(db);
+    return { ok: true, data: db.sklConfig };
+  }
+
+  if (action === 'skl.uploadTemplate') {
+    if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+    const docId = `mock-gdoc-${Date.now()}`;
+    const url = `https://docs.google.com/document/d/${docId}/edit`;
+    db.driveLogs.unshift({
+      fileId: docId,
+      timestamp: new Date().toISOString(),
+      kategori: 'Generate SKL - Template Word',
+      folderPath: '/03_Generate_SKL/Template_SKL',
+      namaFile: payload.fileName || 'Template_SKL.docx',
+      tipeFile: 'DOCX',
+      noAkun: '',
+      namaPeserta: '',
+      kelas: '',
+      urlFile: url,
+      dibuatOleh: session.nama,
+    });
+    writeDb(db);
+    return {
+      ok: true,
+      data: {
+        converted: true,
+        templateDocId: docId,
+        templateUrl: url,
+        templateName: payload.fileName || 'Template_SKL.docx',
+        folderPath: '/03_Generate_SKL/Template_SKL',
+        placeholders: db.sklConfig.placeholders,
+        suggestedMapping: db.sklConfig.fieldMapping,
+        message: 'Template berhasil diunggah ke /03_Generate_SKL/Template_SKL (Simulasi Lokal).',
+      },
+    };
+  }
+
+  if (action === 'skl.scanTemplate') {
+    if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+    const docId = String(payload.templateUrl || db.sklConfig.templateDocId || '1exampleTemplateSKL');
+    db.sklConfig.templateUrl = payload.templateUrl || db.sklConfig.templateUrl;
+    db.sklConfig.templateDocId = docId;
+    writeDb(db);
+    return {
+      ok: true,
+      data: {
+        templateDocId: docId,
+        templateUrl: db.sklConfig.templateUrl,
+        templateName: db.sklConfig.templateName,
+        placeholders: db.sklConfig.placeholders,
+        fieldMapping: db.sklConfig.fieldMapping,
+        availableFields: db.sklConfig.availableFields,
+      },
+    };
+  }
+
+  const buildMockSklStudent = (noAkun) => {
+    const p = db.peserta.find((x) => x.noAkun === noAkun);
+    if (!p) return null;
+    const ld = (db.laporDiri && db.laporDiri[noAkun]) || null;
+    const v = db.verifIdentitas[noAkun] || null;
+    const sd = (db.serdik && db.serdik[noAkun]) || {};
+    const existingSkl = db.skl[noAkun] || null;
+    const useVerif = Boolean(v?.sudahVerifikasi);
+    const sumberData = useVerif ? 'Verifikasi Identitas' : ld ? 'Lapor Diri' : 'Master Peserta';
+    const kodeValidasi = existingSkl?.kodeValidasi || `SKL-${noAkun.slice(-6)}`;
+    return {
+      noAkun: p.noAkun,
+      nim: sd.nim || p.nim || '-',
+      nikFinal: (useVerif && v.nikFinal) || p.nik || '-',
+      namaFinal: (useVerif && v.namaFinal) || (ld && (ld.namaIjazahS1 || ld.namaLengkap)) || p.nama || '-',
+      tempatLahirFinal: (useVerif && v.tempatLahirFinal) || (ld && ld.tempatlahir) || p.tempatLahir || '-',
+      tanggalLahirFinal: (useVerif && v.tanggalLahirFinal) || (ld && ld.tanggallahir) || p.tanggalLahir || '-',
+      bidangStudi: p.mapel || '-',
+      kelas: p.kelas || 'Belum Diplot',
+      pisn: existingSkl?.pisn || '-',
+      noRegister: existingSkl?.noRegister || '-',
+      noSeri: existingSkl?.noSeri || '-',
+      sumberData,
+      kodeValidasi,
+      existingSkl,
+    };
+  };
+
+  if (action === 'skl.getMhs') {
+    const targetAkun = session.role === 'user' ? session.userId : payload.noAkun;
+    const student = buildMockSklStudent(targetAkun);
+    if (!student) return { ok: false, message: 'Peserta tidak ditemukan.' };
+    return { ok: true, data: { student, skl: student.existingSkl, templateReady: Boolean(db.sklConfig.templateDocId), saveWordCopy: db.sklConfig.saveWordCopy } };
+  }
+
+  if (action === 'skl.generate') {
+    const targetAkun = session.role === 'user' ? session.userId : payload.noAkun;
+    const student = buildMockSklStudent(targetAkun);
+    if (!student) return { ok: false, message: 'Peserta tidak ditemukan.' };
+    const folderPath = `/03_Generate_SKL/PDF_Hasil_SKL/${student.kelas}`;
+    const pdfUrl = `https://drive.google.com/file/d/mock-skl-${targetAkun}/view`;
+    const wordUrl = db.sklConfig.saveWordCopy ? `https://drive.google.com/file/d/mock-skl-word-${targetAkun}/view` : '';
+    const sklRec = {
+      noAkun: student.noAkun,
+      nim: student.nim,
+      namaFinal: student.namaFinal,
+      bidangStudi: student.bidangStudi,
+      kelas: student.kelas,
+      pisn: student.pisn === '-' ? '' : student.pisn,
+      noRegister: student.noRegister === '-' ? '' : student.noRegister,
+      noSeri: student.noSeri === '-' ? '' : student.noSeri,
+      sumberData: student.sumberData,
+      kodeValidasi: student.kodeValidasi,
+      linkPdf: pdfUrl,
+      linkWord: wordUrl,
+      folderPath,
+      downloadCount: db.skl[targetAkun]?.downloadCount || 0,
+      generatedAt: new Date().toISOString(),
+      lastDownloadedAt: db.skl[targetAkun]?.lastDownloadedAt || '',
+    };
+    db.skl[targetAkun] = sklRec;
+    db.driveLogs.unshift({
+      fileId: `mock-skl-${targetAkun}`,
+      timestamp: new Date().toISOString(),
+      kategori: 'Generate SKL - PDF',
+      folderPath,
+      namaFile: `SKL_${targetAkun}_${student.namaFinal}.pdf`,
+      tipeFile: 'PDF',
+      noAkun: targetAkun,
+      namaPeserta: student.namaFinal,
+      kelas: student.kelas,
+      urlFile: pdfUrl,
+      dibuatOleh: session.nama,
+    });
+    writeDb(db);
+    return { ok: true, message: `SKL berhasil di-generate (${student.sumberData}).`, data: { student: buildMockSklStudent(targetAkun), skl: sklRec } };
+  }
+
+  if (action === 'skl.recordDownload') {
+    const targetAkun = session.role === 'user' ? session.userId : payload.noAkun;
+    if (!db.skl[targetAkun]) return { ok: false, message: 'SKL belum di-generate.' };
+    db.skl[targetAkun].downloadCount = Number(db.skl[targetAkun].downloadCount || 0) + 1;
+    db.skl[targetAkun].lastDownloadedAt = new Date().toISOString();
+    writeDb(db);
+    return { ok: true, data: { downloadCount: db.skl[targetAkun].downloadCount, lastDownloadedAt: db.skl[targetAkun].lastDownloadedAt } };
+  }
+
+  if (action === 'skl.listAdmin') {
+    const rows = db.peserta.map((p) => {
+      const v = db.verifIdentitas[p.noAkun] || null;
+      const s = db.skl[p.noAkun] || null;
+      const sd = (db.serdik && db.serdik[p.noAkun]) || {};
+      return {
+        noAkun: p.noAkun,
+        nim: s?.nim || sd.nim || p.nim || '',
+        nama: (v?.sudahVerifikasi && v.namaFinal) || p.nama,
+        bidangStudi: p.mapel || '',
+        kelas: p.kelas || 'Belum Diplot',
+        statusAktif: p.statusAktif || 'Aktif',
+        identitasVerified: Boolean(v?.sudahVerifikasi),
+        pisn: s?.pisn || '',
+        noRegister: s?.noRegister || '',
+        noSeri: s?.noSeri || '',
+        jenisPpg: s?.jenisPpg || 'Dalam Jabatan',
+        sudahGenerate: Boolean(s?.linkPdf),
+        sudahDownload: Boolean(s && Number(s.downloadCount || 0) > 0),
+        downloadCount: s ? Number(s.downloadCount || 0) : 0,
+        sumberData: s?.sumberData || '',
+        kodeValidasi: s?.kodeValidasi || '',
+        linkPdf: s?.linkPdf || '',
+        linkWord: s?.linkWord || '',
+        folderPath: s?.folderPath || '',
+        generatedAt: s?.generatedAt || '',
+        lastDownloadedAt: s?.lastDownloadedAt || '',
+      };
+    });
+    return { ok: true, data: { config: db.sklConfig, rows } };
+  }
+
+  if (action === 'skl.saveMeta') {
+    if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+    if (!db.skl[payload.noAkun]) {
+      db.skl[payload.noAkun] = { noAkun: payload.noAkun, downloadCount: 0 };
+    }
+    db.skl[payload.noAkun].pisn = payload.pisn || '';
+    db.skl[payload.noAkun].noRegister = payload.noRegister || '';
+    db.skl[payload.noAkun].noSeri = payload.noSeri || '';
+    db.skl[payload.noAkun].jenisPpg = payload.jenisPpg || 'Dalam Jabatan';
+    writeDb(db);
+    return { ok: true };
+  }
+
+  if (action === 'skl.importMetaBatch') {
+    if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+    const rows = Array.isArray(payload.rows) ? payload.rows : [];
+    let inserted = 0; let updated = 0; let skipped = 0;
+    rows.forEach((item) => {
+      const ak = String(item.noAkun || '').trim();
+      if (!ak) { skipped++; return; }
+      const existed = Boolean(db.skl[ak]);
+      if (!existed) db.skl[ak] = { noAkun: ak, downloadCount: 0 };
+      if (item.pisn) db.skl[ak].pisn = item.pisn;
+      if (item.noRegister) db.skl[ak].noRegister = item.noRegister;
+      if (item.noSeri) db.skl[ak].noSeri = item.noSeri;
+      if (item.jenisPpg) db.skl[ak].jenisPpg = item.jenisPpg;
+      if (existed) updated++; else inserted++;
+    });
+    writeDb(db);
+    return { ok: true, data: { inserted, updated, skipped } };
+  }
+
+  if (action === 'skl.getDriveLogs') {
+    if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+    return { ok: true, data: db.driveLogs || [] };
   }
 
   return { ok: false, message: `Action mock tidak dikenal: ${action}` };

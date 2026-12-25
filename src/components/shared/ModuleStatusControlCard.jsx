@@ -8,7 +8,7 @@ import Badge from '../ui/Badge';
 import Button from '../ui/Button';
 import { FormField, Input, Select, Textarea } from '../ui/Input';
 
-const FORM_CAPABLE_KEYS = ['lapor-diri', 'rpl', 'pra-ukin'];
+const FORM_CAPABLE_KEYS = ['lapor-diri', 'rpl', 'pra-ukin', 'verifikasi-identitas'];
 
 /**
  * Kontrol tunggal Aktivasi (Buka / Tutup Form / Tutup Akses), Visibilitas Sidebar,

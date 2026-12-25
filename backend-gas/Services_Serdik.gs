@@ -210,12 +210,16 @@ function handleGetSerdikMhs_(session, payload) {
   const map = getSerdikMap_(ss);
   const rec = map[normalizeNoPeserta_(noAkun)] || {};
   const lapor = getExistingLaporDataByAkun_(noAkun);
+  const verifId = getVerifikasiIdentitasByAkun_(ss, noAkun);
+  const resolvedNama = (verifId && verifId.sudahVerifikasi && verifId.namaFinal)
+    ? verifId.namaFinal
+    : ((lapor && lapor.namaLengkap) ? lapor.namaLengkap : peserta.nama);
   return {
     ok: true,
     data: {
       noAkun: peserta.noAkun,
       nim: rec.nim || peserta.nim || '',
-      nama: (lapor && lapor.namaLengkap) ? lapor.namaLengkap : peserta.nama,
+      nama: resolvedNama,
       bidang: peserta.mapel || '',
       kelas: peserta.kelas || '',
       linkSertifikat: rec.linkSertifikat || '',
@@ -484,6 +488,7 @@ function handleGetDistribusiMhs_(session, payload) {
   const serdikRec = serdikMap[normalizeNoPeserta_(noAkun)] || {};
   const existing = distMap[normalizeNoPeserta_(noAkun)] || null;
   const lapor = getExistingLaporDataByAkun_(noAkun);
+  const verifId = getVerifikasiIdentitasByAkun_(ss, noAkun);
   const config = getDistribusiConfigFromSettings_();
 
   return {
@@ -493,7 +498,9 @@ function handleGetDistribusiMhs_(session, payload) {
       student: {
         noAkun: peserta.noAkun,
         nim: (existing && existing.nim) || serdikRec.nim || peserta.nim || '',
-        nama: (lapor && lapor.namaLengkap) ? lapor.namaLengkap : peserta.nama,
+        nama: (verifId && verifId.sudahVerifikasi && verifId.namaFinal)
+          ? verifId.namaFinal
+          : ((lapor && lapor.namaLengkap) ? lapor.namaLengkap : peserta.nama),
         bidangStudi: peserta.mapel || '-',
         kelas: peserta.kelas || '-',
       },
@@ -685,7 +692,8 @@ function handleConfirmDistribusiReceipt_(session, payload) {
 
     let finalProofUrl = buktiLink;
     if (hasFile) {
-      const folder = getOrCreateSubfolder_('Konfirmasi_Serdik_Bukti');
+      const folderInfo = getOrCreateFolderPath_(['04_Distribusi_Serdik', 'Bukti_Penerimaan_Paket']);
+      const folder = folderInfo.folder;
       const stamp = Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyyyMMdd_HHmmss');
       const safeName = cleanNoPeserta_(noAkun) + '_' + stamp + '_' + String(proof.fileName || 'bukti.jpg').replace(/[^0-9A-Za-z._-]/g, '_');
       const blob = Utilities.newBlob(
@@ -696,6 +704,17 @@ function handleConfirmDistribusiReceipt_(session, payload) {
       const created = folder.createFile(blob);
       created.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
       finalProofUrl = created.getUrl();
+      logDriveFile_({
+        fileId: created.getId(),
+        kategori: 'Distribusi Serdik - Bukti Terima',
+        folderPath: folderInfo.path,
+        namaFile: safeName,
+        tipeFile: String(safeName.split('.').pop() || 'JPG').toUpperCase(),
+        noAkun: existing.noAkun,
+        namaPeserta: existing.nama,
+        urlFile: finalProofUrl,
+        dibuatOleh: session.nama,
+      });
     }
 
     const issueVal = confirmationStatus === SERDIK_CONFIRM_STATUS_ISSUE ? confirmationIssue : '';
