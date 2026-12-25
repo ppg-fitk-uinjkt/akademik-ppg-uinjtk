@@ -361,10 +361,10 @@ export default function AdminSklPage({ forcedTab }) {
                 icon={Download}
                 onClick={async () => {
                   const total = await downloadSklMetaTemplateXlsx(scopedRows);
-                  showToast('success', `Template Metadata SKL (.xlsx) diunduh (${total} baris).`);
+                  showToast('success', `Template SKL (Nomor Akun, NIM, PISN) diunduh (${total} baris).`);
                 }}
               >
-                Template Meta
+                Template SKL (Akun, NIM, PISN)
               </Button>
               <Button
                 variant="primary"
@@ -373,7 +373,7 @@ export default function AdminSklPage({ forcedTab }) {
                 loading={importingMeta}
                 onClick={() => metaFileInputRef.current?.click()}
               >
-                Import Excel (GABUNGAN / PISN)
+                Import Akun, NIM &amp; PISN (.xlsx)
               </Button>
               <Button
                 variant="emerald"
@@ -620,6 +620,10 @@ export default function AdminSklPage({ forcedTab }) {
             />
           )}
 
+          <StatusBanner tone="info" title="Data Terpisah di Rumah Masing-Masing (Tidak Saling Menimpa)">
+            Import <strong>Nomor Akun, NIM, dan PISN</strong> tersimpan khusus di sheet <strong>Data_SKL</strong> dan otomatis menarik identitas dengan prioritas: <strong>Verifikasi Identitas Serdik → Lapor Diri → Master Peserta</strong>. Sheet <strong>Data_Lapor_Diri</strong> dan <strong>Data_Peserta</strong> tetap asli dan tidak pernah ditimpa.
+          </StatusBanner>
+
           <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
             <Card bodyClassName="p-4 flex items-center justify-between">
               <div>
@@ -775,15 +779,17 @@ export default function AdminSklPage({ forcedTab }) {
                           <p className="text-slate-500">{r.noRegister || '-'}</p>
                         </td>
                         <td className="px-4 py-3">
-                          {r.sumberData ? (
-                            <Badge tone={r.sumberData === 'Verifikasi Identitas' ? 'success' : 'info'}>
-                              {r.sumberData}
-                            </Badge>
-                          ) : (
-                            <span className="text-slate-400">
-                              {r.identitasVerified ? 'Siap (Verif ID)' : 'Siap (Lapor Diri)'}
-                            </span>
-                          )}
+                          <Badge
+                            tone={
+                              (r.sumberData || r.resolvedSumberData) === 'Verifikasi Identitas'
+                                ? 'success'
+                                : (r.sumberData || r.resolvedSumberData) === 'Lapor Diri'
+                                ? 'info'
+                                : 'neutral'
+                            }
+                          >
+                            {r.sumberData || r.resolvedSumberData || 'Master Peserta'}
+                          </Badge>
                         </td>
                         <td className="px-4 py-3">
                           {r.sudahDownload ? (
@@ -839,6 +845,7 @@ export default function AdminSklPage({ forcedTab }) {
                                   open: true,
                                   form: {
                                     noAkun: r.noAkun,
+                                    nim: r.nim || '',
                                     nama: r.nama,
                                     pisn: r.pisn || '',
                                     noRegister: r.noRegister || '',
@@ -884,6 +891,13 @@ export default function AdminSklPage({ forcedTab }) {
         <div className="space-y-3">
           <FormField label="Nomor Akun">
             <Input disabled value={metaModal.form.noAkun || ''} />
+          </FormField>
+          <FormField label="NIM">
+            <Input
+              value={metaModal.form.nim || ''}
+              placeholder="Contoh: 4250017723"
+              onChange={(e) => setMetaModal((p) => ({ ...p, form: { ...p.form, nim: e.target.value } }))}
+            />
           </FormField>
           <FormField label="PISN">
             <Input

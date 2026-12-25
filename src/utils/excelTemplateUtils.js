@@ -2180,7 +2180,9 @@ export async function downloadSklMonitoringExportXlsx(rows = []) {
     'No',
     'Nomor Akun',
     'NIM',
-    'Nama Final',
+    'Nama Final (Tarik Otomatis)',
+    'NIK Final',
+    'TTL Final',
     'Bidang Studi',
     'Kelas',
     'PISN',
@@ -2203,6 +2205,8 @@ export async function downloadSklMonitoringExportXlsx(rows = []) {
     r.noAkun || '',
     r.nim || '',
     r.nama || '',
+    r.nikFinal || '',
+    `${r.tempatLahirFinal || ''}${r.tempatLahirFinal && r.tanggalLahirFinal ? ', ' : ''}${r.tanggalLahirFinal || ''}`,
     r.bidangStudi || '',
     r.kelas || '',
     r.pisn || '',
@@ -2232,18 +2236,16 @@ export async function downloadSklMonitoringExportXlsx(rows = []) {
 
 export async function downloadSklMetaTemplateXlsx(rows = []) {
   const headers = [
-    'Nomor Peserta',
+    'Nomor Akun',
     'NIM',
-    'Nama',
     'PISN',
-    'NO. REGISTER',
-    'Nomor Seri',
-    'JENIS PPG',
+    'NO. REGISTER (Opsional)',
+    'Nomor Seri (Opsional)',
+    'JENIS PPG (Opsional)',
   ];
   const dataRows = (rows || []).map((r) => [
     r.noAkun || '',
     r.nim || '',
-    r.nama || '',
     r.pisn || '',
     r.noRegister || '',
     r.noSeri || '',
@@ -2251,10 +2253,10 @@ export async function downloadSklMetaTemplateXlsx(rows = []) {
   ]);
   const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
   await triggerXlsxDownload(
-    `Template_Metadata_SKL_${stamp}.xlsx`,
-    'Metadata_SKL',
+    `Template_SKL_Akun_NIM_PISN_${stamp}.xlsx`,
+    'Template_SKL',
     headers,
-    dataRows.length ? dataRows : [['20618103186001', '4250017723', 'CONTOH NAMA', '201001869022026200327', '2010012602120045', '2002513', 'Dalam Jabatan']]
+    dataRows.length ? dataRows : [['20618103186001', '4250017723', '201001869022026200327', '', '', 'Dalam Jabatan']]
   );
   return dataRows.length;
 }

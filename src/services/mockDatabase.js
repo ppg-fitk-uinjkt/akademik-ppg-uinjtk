@@ -3389,17 +3389,7 @@ export async function mockCall(action, payload = {}, token = '') {
       sudahVerifikasi: true,
     };
     db.verifIdentitas[targetAkun] = rec;
-    const pObj = db.peserta.find((x) => x.noAkun === targetAkun);
-    if (pObj) {
-      pObj.nama = namaFinal;
-      pObj.namaIjazah = namaFinal;
-      pObj.tempatLahir = tempatLahirFinal;
-      pObj.tanggalLahir = tanggalLahirFinal;
-      pObj.provinsi = rec.provinsi;
-      pObj.kabupaten = rec.kabupaten;
-      pObj.kecamatan = rec.kecamatan;
-      pObj.kelurahan = rec.kelurahan;
-    }
+    // Data_Peserta & Data_Lapor_Diri TIDAK ditimpa agar masing-masing tetap memiliki rumah terpisah.
     if (adaPerbaikan) {
       db.driveLogs.unshift({
         fileId: `mock-ijazah-${targetAkun}`,
@@ -3550,7 +3540,7 @@ export async function mockCall(action, payload = {}, token = '') {
     const kodeValidasi = existingSkl?.kodeValidasi || `SKL-${noAkun.slice(-6)}`;
     return {
       noAkun: p.noAkun,
-      nim: sd.nim || p.nim || '-',
+      nim: existingSkl?.nim || sd.nim || p.nim || '-',
       nikFinal: (useVerif && v.nikFinal) || p.nik || '-',
       namaFinal: (useVerif && v.namaFinal) || (ld && (ld.namaIjazahS1 || ld.namaLengkap)) || p.nama || '-',
       tempatLahirFinal: (useVerif && v.tempatLahirFinal) || (ld && ld.tempatlahir) || p.tempatLahir || '-',
@@ -3627,17 +3617,25 @@ export async function mockCall(action, payload = {}, token = '') {
 
   if (action === 'skl.listAdmin') {
     const rows = db.peserta.map((p) => {
+      const ld = (db.laporDiri && db.laporDiri[p.noAkun]) || null;
       const v = db.verifIdentitas[p.noAkun] || null;
       const s = db.skl[p.noAkun] || null;
       const sd = (db.serdik && db.serdik[p.noAkun]) || {};
+      const useVerif = Boolean(v?.sudahVerifikasi);
+      const resolvedSumber = useVerif ? 'Verifikasi Identitas' : ld ? 'Lapor Diri' : 'Master Peserta';
       return {
         noAkun: p.noAkun,
         nim: s?.nim || sd.nim || p.nim || '',
-        nama: (v?.sudahVerifikasi && v.namaFinal) || p.nama,
+        nama: (useVerif && v.namaFinal) || (ld && (ld.namaIjazahS1 || ld.namaLengkap)) || p.nama,
+        nikFinal: (useVerif && v.nikFinal) || p.nik || '',
+        tempatLahirFinal: (useVerif && v.tempatLahirFinal) || (ld && ld.tempatlahir) || p.tempatLahir || '',
+        tanggalLahirFinal: (useVerif && v.tanggalLahirFinal) || (ld && ld.tanggallahir) || p.tanggalLahir || '',
         bidangStudi: p.mapel || '',
         kelas: p.kelas || 'Belum Diplot',
         statusAktif: p.statusAktif || 'Aktif',
-        identitasVerified: Boolean(v?.sudahVerifikasi),
+        identitasVerified: useVerif,
+        hasLaporDiri: Boolean(ld),
+        resolvedSumberData: resolvedSumber,
         pisn: s?.pisn || '',
         noRegister: s?.noRegister || '',
         noSeri: s?.noSeri || '',
@@ -3645,7 +3643,7 @@ export async function mockCall(action, payload = {}, token = '') {
         sudahGenerate: Boolean(s?.linkPdf),
         sudahDownload: Boolean(s && Number(s.downloadCount || 0) > 0),
         downloadCount: s ? Number(s.downloadCount || 0) : 0,
-        sumberData: s?.sumberData || '',
+        sumberData: s?.sumberData || resolvedSumber,
         kodeValidasi: s?.kodeValidasi || '',
         linkPdf: s?.linkPdf || '',
         linkWord: s?.linkWord || '',
@@ -3679,6 +3677,13 @@ export async function mockCall(action, payload = {}, token = '') {
       if (!ak) { skipped++; return; }
       const existed = Boolean(db.skl[ak]);
       if (!existed) db.skl[ak] = { noAkun: ak, downloadCount: 0 };
+      const ld = (db.laporDiri && db.laporDiri[ak]) || null;
+      const v = db.verifIdentitas?.[ak] || null;
+      const useVerif = Boolean(v?.sudahVerifikasi);
+      const pObj = db.peserta.find((x) => x.noAkun === ak);
+      if (item.nim) db.skl[ak].nim = item.nim;
+      db.skl[ak].namaFinal = (useVerif && v.namaFinal) || (ld && (ld.namaIjazahS1 || ld.namaLengkap)) || pObj?.nama || item.nama || '';
+      db.skl[ak].sumberData = useVerif ? 'Verifikasi Identitas' : ld ? 'Lapor Diri' : 'Master Peserta';
       if (item.pisn) db.skl[ak].pisn = item.pisn;
       if (item.noRegister) db.skl[ak].noRegister = item.noRegister;
       if (item.noSeri) db.skl[ak].noSeri = item.noSeri;

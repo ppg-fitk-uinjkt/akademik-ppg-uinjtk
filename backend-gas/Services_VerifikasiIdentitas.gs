@@ -393,24 +393,9 @@ function handleSubmitVerifIdentitas_(session, payload) {
       sheet.appendRow(rowValues);
     }
 
-    // Sinkronkan identitas final ke Data_Peserta agar langsung menjadi data utama
-    // (Kolom NIK [14] sengaja tetap dipertahankan atau tidak merusak login jika diubah)
-    const pSheet = ensurePesertaSheetColumns_(ss);
-    const pRowIdx = findUniqueNoPesertaRow_(pSheet, source.noAkun);
-    if (pRowIdx !== -1) {
-      if (namaFinal) {
-        pSheet.getRange(pRowIdx, 4).setValue(safeSheetText_(namaFinal));
-        pSheet.getRange(pRowIdx, 9).setValue(safeSheetText_(namaFinal));
-      }
-      if (tmptFinal) pSheet.getRange(pRowIdx, 18).setValue(safeSheetText_(tmptFinal));
-      if (tglFinal) pSheet.getRange(pRowIdx, 19).setValue("'" + tglFinal);
-      pSheet.getRange(pRowIdx, 33, 1, 4).setValues([[
-        safeSheetText_(prov),
-        safeSheetText_(kab),
-        safeSheetText_(kec),
-        safeSheetText_(kel),
-      ]]);
-    }
+    // Catatan arsitektur: Data_Peserta & Data_Lapor_Diri TIDAK ditimpa agar masing-masing
+    // tetap memiliki rumah/sheet sendiri. Seluruh laman web & Generate SKL otomatis membaca
+    // Data_Verifikasi_Identitas terlebih dahulu (fallback Data_Lapor_Diri -> Data_Peserta).
 
     appendAuditLog_({
       actorRole: session.role,

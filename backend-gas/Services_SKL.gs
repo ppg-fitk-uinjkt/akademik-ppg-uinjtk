@@ -406,7 +406,7 @@ function buildResolvedSklData_(ss, noAkun) {
   const tglRaw = (useVerif && verif.tanggalLahirFinal) || (lapor && lapor.tanggallahir) || normalizeDateYmdSafe_(pRow[18], tz);
   const tanggalLahirFinal = formatDateIndoLong_(tglRaw);
   const ttlFinal = (tempatLahirFinal ? tempatLahirFinal + ', ' : '') + tanggalLahirFinal;
-  const nim = serdik.nim || (existingSkl && existingSkl.nim) || (pProfile.nim && pProfile.nim !== '-' ? pProfile.nim : '');
+  const nim = (existingSkl && existingSkl.nim) || serdik.nim || (pProfile.nim && pProfile.nim !== '-' ? pProfile.nim : '');
   const nowIndo = formatDateIndoLong_(new Date());
 
   const digest = Utilities.computeDigest(
@@ -723,24 +723,60 @@ function handleListSklAdmin_(session) {
     return { ok: false, message: 'Akses ditolak.' };
   }
   const ss = getMasterSpreadsheet_();
+  const tz = ss.getSpreadsheetTimeZone();
+  const pSheet = ss.getSheetByName(SHEETS.PESERTA);
   const pesertaList = getPesertaSummaryList_(ss, session, false);
   const verifMap = getVerifikasiIdentitasMap_(ss);
   const sklMap = getSklMap_(ss);
   const serdikMap = getSerdikMap_(ss);
 
+  const pExtraMap = {};
+  if (pSheet && pSheet.getLastRow() >= 2) {
+    pSheet.getRange(2, 1, pSheet.getLastRow() - 1, Math.max(pSheet.getLastColumn(), 20)).getValues().forEach(function(r) {
+      const k = normalizeNoPeserta_(r[1]);
+      if (k) pExtraMap[k] = {
+        nik: cleanNoPeserta_(r[13]),
+        tempatLahir: String(r[17] || '').trim().toUpperCase(),
+        tanggalLahir: normalizeDateYmdSafe_(r[18], tz),
+      };
+    });
+  }
+
+  const laporMap = {};
+  const lSheet = ss.getSheetByName(SHEETS.LAPOR_DIRI);
+  if (lSheet && lSheet.getLastRow() >= 2) {
+    lSheet.getRange(2, 1, lSheet.getLastRow() - 1, Math.min(Math.max(lSheet.getLastColumn(), 10), 10)).getValues().forEach(function(lr) {
+      const k = normalizeNoPeserta_(lr[1]);
+      if (k) laporMap[k] = {
+        nama: String(lr[3] || lr[2] || '').trim().toUpperCase(),
+        tempatLahir: String(lr[4] || '').trim().toUpperCase(),
+        tanggalLahir: normalizeDateYmdSafe_(lr[5], tz),
+      };
+    });
+  }
+
   const rows = pesertaList.map(function(p) {
     const norm = normalizeNoPeserta_(p.noAkun);
     const v = verifMap[norm] || null;
+    const ld = laporMap[norm] || null;
+    const px = pExtraMap[norm] || {};
     const s = sklMap[norm] || null;
     const sd = serdikMap[norm] || {};
+    const useVerif = Boolean(v && v.sudahVerifikasi);
+    const resolvedSumber = useVerif ? 'Verifikasi Identitas' : (ld ? 'Lapor Diri' : 'Master Peserta');
     return {
       noAkun: p.noAkun,
       nim: (s && s.nim) || sd.nim || (p.nim && p.nim !== '-' ? p.nim : ''),
-      nama: (v && v.sudahVerifikasi && v.namaFinal) ? v.namaFinal : p.nama,
+      nama: (useVerif && v.namaFinal) ? v.namaFinal : ((ld && ld.nama) || p.nama),
+      nikFinal: (useVerif && v.nikFinal) || px.nik || '',
+      tempatLahirFinal: (useVerif && v.tempatLahirFinal) || (ld && ld.tempatLahir) || px.tempatLahir || '',
+      tanggalLahirFinal: formatDateIndoLong_((useVerif && v.tanggalLahirFinal) || (ld && ld.tanggalLahir) || px.tanggalLahir || ''),
       bidangStudi: p.mapel || '',
       kelas: p.kelas || 'Belum Diplot',
       statusAktif: p.statusAktif || 'Aktif',
-      identitasVerified: Boolean(v && v.sudahVerifikasi),
+      identitasVerified: useVerif,
+      hasLaporDiri: Boolean(ld),
+      resolvedSumberData: resolvedSumber,
       pisn: s ? s.pisn : '',
       noRegister: s ? s.noRegister : '',
       noSeri: s ? s.noSeri : '',
@@ -748,7 +784,7 @@ function handleListSklAdmin_(session) {
       sudahGenerate: Boolean(s && s.linkPdf),
       sudahDownload: Boolean(s && Number(s.downloadCount || 0) > 0),
       downloadCount: s ? Number(s.downloadCount || 0) : 0,
-      sumberData: s ? s.sumberData : '',
+      sumberData: (s && s.sumberData) ? s.sumberData : resolvedSumber,
       kodeValidasi: s ? s.kodeValidasi : '',
       linkPdf: s ? s.linkPdf : '',
       linkWord: s ? s.linkWord : '',
@@ -775,25 +811,32 @@ function handleSaveSklMeta_(session, payload) {
   const sheet = ensureSklSheet_(ss);
   const existing = getSklMap_(ss)[normalizeNoPeserta_(noAkun)];
   const p = findPesertaByNoAkun_(ss, noAkun);
+  const resolved = buildResolvedSklData_(ss, noAkun);
+  const nimIn = cleanNoPeserta_(payload.nim || '');
   const pisn = String(payload.pisn || '').trim();
   const noRegister = String(payload.noRegister || '').trim();
   const noSeri = String(payload.noSeri || '').trim();
   const jenisPpg = String(payload.jenisPpg || 'Dalam Jabatan').trim() || 'Dalam Jabatan';
+  const resolvedNama = (resolved && resolved.namaFinal && resolved.namaFinal !== '-') ? resolved.namaFinal : (p ? p.nama : '');
+  const resolvedSumber = (resolved && resolved.sumberData) || 'Master Peserta';
   if (existing) {
-    sheet.getRange(existing.rowIdx, 6, 1, 3).setValues([[
-      safeSheetText_(pisn), safeSheetText_(noRegister), safeSheetText_(noSeri)
+    if (nimIn) sheet.getRange(existing.rowIdx, 2).setValue("'" + nimIn);
+    if (resolvedNama) sheet.getRange(existing.rowIdx, 3).setValue(safeSheetText_(resolvedNama));
+    sheet.getRange(existing.rowIdx, 6, 1, 4).setValues([[
+      safeSheetText_(pisn), safeSheetText_(noRegister), safeSheetText_(noSeri), safeSheetText_(resolvedSumber)
     ]]);
     sheet.getRange(existing.rowIdx, 20).setValue(safeSheetText_(jenisPpg));
   } else {
     const row = new Array(20).fill('');
     row[0] = "'" + noAkun;
-    row[1] = p && p.nim && p.nim !== '-' ? "'" + cleanNoPeserta_(p.nim) : '';
-    row[2] = safeSheetText_(p ? p.nama : '');
+    row[1] = (nimIn || (p && p.nim && p.nim !== '-')) ? "'" + (nimIn || cleanNoPeserta_(p.nim)) : '';
+    row[2] = safeSheetText_(resolvedNama);
     row[3] = safeSheetText_(p ? p.mapel : '');
     row[4] = safeSheetText_(p ? p.kelas : '');
     row[5] = safeSheetText_(pisn);
     row[6] = safeSheetText_(noRegister);
     row[7] = safeSheetText_(noSeri);
+    row[8] = safeSheetText_(resolvedSumber);
     row[15] = 0;
     row[18] = safeSheetText_(session.nama);
     row[19] = safeSheetText_(jenisPpg);
@@ -814,6 +857,15 @@ function handleImportSklMetaBatch_(session, payload) {
     const ss = getMasterSpreadsheet_();
     const sheet = ensureSklSheet_(ss);
     const pSheet = ss.getSheetByName(SHEETS.PESERTA);
+    const verifMap = getVerifikasiIdentitasMap_(ss);
+    const laporNamaMap = {};
+    const lSheet = ss.getSheetByName(SHEETS.LAPOR_DIRI);
+    if (lSheet && lSheet.getLastRow() >= 2) {
+      lSheet.getRange(2, 1, lSheet.getLastRow() - 1, 5).getValues().forEach(function(lr) {
+        const k = normalizeNoPeserta_(lr[1]);
+        if (k) laporNamaMap[k] = String(lr[3] || lr[2] || '').trim().toUpperCase();
+      });
+    }
     const pByNorm = {};
     if (pSheet && pSheet.getLastRow() >= 2) {
       pSheet.getRange(2, 1, pSheet.getLastRow() - 1, 21).getValues().forEach(function(r) {
@@ -849,6 +901,13 @@ function handleImportSklMetaBatch_(session, payload) {
       const norm = normalizeNoPeserta_(cleanAkun);
       if (!norm) { skipped++; return; }
       const pMeta = pByNorm[norm];
+      const vRec = verifMap[norm] || null;
+      const useVerif = Boolean(vRec && vRec.sudahVerifikasi);
+      const laporNama = laporNamaMap[norm] || '';
+      // Prioritas penarikan identitas: Verifikasi Identitas -> Lapor Diri -> Master Peserta
+      // Tanpa menimpa sheet Data_Lapor_Diri maupun Data_Peserta!
+      const resolvedSumber = useVerif ? 'Verifikasi Identitas' : (laporNama ? 'Lapor Diri' : 'Master Peserta');
+      const resolvedNama = (useVerif && vRec.namaFinal) || laporNama || (pMeta ? pMeta.nama : (item.nama || ''));
       const pisn = String(item.pisn || '').trim();
       const noRegister = String(item.noRegister || '').trim();
       const noSeri = String(item.noSeri || '').trim();
@@ -859,9 +918,13 @@ function handleImportSklMetaBatch_(session, payload) {
         const pos = indexByNorm[norm];
         const row = pos < existingRows.length ? existingRows[pos] : newRows[pos - existingRows.length];
         if (nimIn) row[1] = "'" + nimIn;
+        if (resolvedNama) row[2] = safeSheetText_(resolvedNama);
+        if (pMeta && pMeta.mapel) row[3] = safeSheetText_(pMeta.mapel);
+        if (pMeta && pMeta.kelas) row[4] = safeSheetText_(pMeta.kelas);
         if (pisn !== '') row[5] = safeSheetText_(pisn);
         if (noRegister !== '') row[6] = safeSheetText_(noRegister);
         if (noSeri !== '') row[7] = safeSheetText_(noSeri);
+        row[8] = safeSheetText_(resolvedSumber);
         if (jenisPpg !== '') row[19] = safeSheetText_(jenisPpg);
         row[18] = safeSheetText_(session.nama);
         if (pos < existingRows.length) updated++;
@@ -869,12 +932,13 @@ function handleImportSklMetaBatch_(session, payload) {
         const row = new Array(20).fill('');
         row[0] = "'" + cleanAkun;
         row[1] = (nimIn || (pMeta && pMeta.nim)) ? "'" + (nimIn || pMeta.nim) : '';
-        row[2] = safeSheetText_(pMeta ? pMeta.nama : (item.nama || ''));
+        row[2] = safeSheetText_(resolvedNama);
         row[3] = safeSheetText_(pMeta ? pMeta.mapel : '');
         row[4] = safeSheetText_(pMeta ? pMeta.kelas : '');
         row[5] = safeSheetText_(pisn);
         row[6] = safeSheetText_(noRegister);
         row[7] = safeSheetText_(noSeri);
+        row[8] = safeSheetText_(resolvedSumber);
         row[15] = 0;
         row[18] = safeSheetText_(session.nama);
         row[19] = safeSheetText_(jenisPpg || 'Dalam Jabatan');
