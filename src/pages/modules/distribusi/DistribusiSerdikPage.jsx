@@ -279,9 +279,6 @@ export default function DistribusiSerdikPage({ onBack }) {
             </div>
             <div>
               <h2 className="text-xl sm:text-2xl font-extrabold">Distribusi Sertifikat Pendidik</h2>
-              <p className="text-xs sm:text-sm text-white/80">
-                Konfirmasi metode pengambilan/pengiriman, lacak nomor resi, dan konfirmasi penerimaan paket Serdik.
-              </p>
             </div>
           </div>
           <Button

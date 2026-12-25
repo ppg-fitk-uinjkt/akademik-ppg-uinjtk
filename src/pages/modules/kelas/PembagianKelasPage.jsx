@@ -76,9 +76,6 @@ export default function PembagianKelasPage({ onNavigate }) {
             </div>
             <div>
               <h2 className="text-xl sm:text-2xl font-extrabold">Pembagian Kelas &amp; Dosen Wali</h2>
-              <p className="text-xs sm:text-sm text-emerald-100 mt-0.5">
-                Informasi kelompok kelas, nama Wali Kelas / Dosen Wali, serta tautan resmi Grup WhatsApp kelas.
-              </p>
             </div>
           </div>
           <div className="flex flex-wrap gap-1.5">

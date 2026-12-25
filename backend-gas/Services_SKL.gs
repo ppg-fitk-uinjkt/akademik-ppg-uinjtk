@@ -384,7 +384,7 @@ function getSklMap_(ss) {
  *   2. Hasil Lapor Diri
  *   3. Master Data_Peserta (+ Data_Serdik)
  */
-function buildResolvedSklData_(ss, noAkun) {
+function buildResolvedSklData_(ss, noAkun, publicOriginOverride) {
   const pSheet = ss.getSheetByName(SHEETS.PESERTA);
   const pRowIdx = findUniqueNoPesertaRow_(pSheet, noAkun);
   if (pRowIdx === -1) return null;
@@ -418,8 +418,9 @@ function buildResolvedSklData_(ss, noAkun) {
     return v.length === 1 ? '0' + v : v;
   }).join('');
   const kodeValidasi = (existingSkl && existingSkl.kodeValidasi) || ('SKL-' + hexCode);
-  const urlValidasi = cfg.qrBaseUrl
-    ? cfg.qrBaseUrl.replace(/\/$/, '') + '?verify=' + encodeURIComponent(kodeValidasi) + '&akun=' + encodeURIComponent(pProfile.noAkun)
+  const rawBase = String(cfg.qrBaseUrl || publicOriginOverride || '').trim().replace(/\/$/, '');
+  const urlValidasi = rawBase
+    ? rawBase + '/?verify=' + encodeURIComponent(kodeValidasi) + '&akun=' + encodeURIComponent(pProfile.noAkun)
     : ('VALIDASI SKL PPG FITK UIN JAKARTA | Kode: ' + kodeValidasi + ' | Akun: ' + pProfile.noAkun + ' | Nama: ' + namaFinal + ' | NIM: ' + (nim || '-'));
 
   const nomorSuratSkl = cfg.nomorSuratPrefix
@@ -532,7 +533,7 @@ function handleGenerateSkl_(session, payload) {
       return { ok: false, message: 'Template SKL belum dikonfigurasi oleh Admin pada menu Pengaturan SKL.' };
     }
 
-    const resolved = buildResolvedSklData_(ss, noAkun);
+    const resolved = buildResolvedSklData_(ss, noAkun, payload && payload.publicOrigin ? String(payload.publicOrigin) : '');
     if (!resolved) return { ok: false, message: 'Data peserta tidak ditemukan.' };
 
     const kelasSafe = sanitizeDriveSegment_(resolved.kelas || 'Umum');
@@ -1028,4 +1029,69 @@ function authorizeSklPermissions() {
   };
   Logger.log('Otorisasi LENGKAP berhasil: ' + JSON.stringify(info));
   return info;
+}
+
+function maskNikPublic_(nik) {
+  const s = String(nik || '').replace(/\D/g, '');
+  if (s.length < 10) return s ? '******' : '';
+  return s.slice(0, 6) + '******' + s.slice(-4);
+}
+
+/**
+ * Endpoint PUBLIK (tanpa login) untuk verifikasi barcode/QR Code SKL.
+ * Langsung mengembalikan data pengesahan resmi berdasarkan Kode_Validasi.
+ */
+function handlePublicVerifySkl_(payload) {
+  const code = String((payload && (payload.code || payload.kodeValidasi)) || '').trim().toUpperCase();
+  const akunFilter = cleanNoPeserta_((payload && payload.noAkun) || '');
+  if (!code) {
+    return { ok: false, message: 'Kode validasi SKL tidak disertakan.' };
+  }
+  const ss = getMasterSpreadsheet_();
+  const sheet = ss.getSheetByName(SHEETS.SKL);
+  if (!sheet || sheet.getLastRow() < 2) {
+    return { ok: false, message: 'Belum ada data SKL yang terdaftar di sistem.' };
+  }
+  const cols = Math.max(sheet.getLastColumn(), 20);
+  const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, cols).getValues();
+  let matched = null;
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    const rowCode = String(r[9] || '').trim().toUpperCase();
+    const rowAkun = cleanNoPeserta_(r[0]);
+    if (rowCode === code && (!akunFilter || normalizeNoPeserta_(rowAkun) === normalizeNoPeserta_(akunFilter))) {
+      matched = mapSklRow_(r, i + 2);
+      break;
+    }
+  }
+  if (!matched) {
+    return { ok: false, message: 'Dokumen SKL dengan kode validasi "' + code + '" tidak ditemukan atau tidak sah.' };
+  }
+  const resolved = buildResolvedSklData_(ss, matched.noAkun);
+  if (!resolved) {
+    return { ok: false, message: 'Data peserta untuk kode validasi ini tidak ditemukan.' };
+  }
+  return {
+    ok: true,
+    data: {
+      kodeValidasi: matched.kodeValidasi,
+      nomorSuratSkl: resolved.nomorSuratSkl,
+      tanggalTerbitSkl: resolved.tanggalTerbitSkl,
+      noAkun: resolved.noAkun,
+      nim: resolved.nim,
+      nikMasked: maskNikPublic_(resolved.nikFinal),
+      namaFinal: resolved.namaFinal,
+      tempatLahirFinal: resolved.tempatLahirFinal,
+      tanggalLahirFinal: resolved.tanggalLahirFinal,
+      ttlFinal: resolved.ttlFinal,
+      bidangStudi: resolved.bidangStudi,
+      kelas: resolved.kelas,
+      jenisPpg: resolved.jenisPpg || 'Dalam Jabatan',
+      pisn: matched.pisn || resolved.pisn || '-',
+      noRegister: matched.noRegister || resolved.noRegister || '-',
+      noSeri: matched.noSeri || resolved.noSeri || '-',
+      linkPdf: matched.linkPdf || '',
+      generatedAt: matched.generatedAt || '',
+    },
+  };
 }

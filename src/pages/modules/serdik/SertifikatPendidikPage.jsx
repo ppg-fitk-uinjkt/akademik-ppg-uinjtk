@@ -67,9 +67,6 @@ export default function SertifikatPendidikPage({ onBack }) {
             </div>
             <div>
               <h2 className="text-xl sm:text-2xl font-extrabold">Sertifikat Pendidik (Serdik)</h2>
-              <p className="text-xs sm:text-sm text-white/80">
-                Informasi Nomor Akun, NIM PPG, dan tautan salinan digital Sertifikat Pendidik Anda.
-              </p>
             </div>
           </div>
           <Button

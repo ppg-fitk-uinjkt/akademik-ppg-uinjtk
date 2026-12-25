@@ -320,11 +320,6 @@ export default function AdminSklPage({ forcedTab }) {
               ? 'Pengaturan Generate SKL & Mail Merge'
               : 'Monitoring Generate & Unduh SKL'}
           </h2>
-          <p className="text-xs sm:text-sm text-slate-500">
-            {tab === 'pengaturan'
-              ? 'Atur buka/tutup menu sidebar, unggah/tautkan Template SKL, dan petakan otomatis tanda {{...}} ke database Google Sheet.'
-              : 'Pantau seluruh mahasiswa atau per kelas terkait siapa saja yang sudah men-generate dan mengunduh SKL.'}
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -616,13 +611,9 @@ export default function AdminSklPage({ forcedTab }) {
           {loading && rows.length === 0 && (
             <LoadingBanner
               title="Mengambil data Monitoring Generate SKL..."
-              subtitle="Memeriksa status generate, jumlah unduhan, dan sumber data seluruh peserta."
+              subtitle="Memeriksa status generate, jumlah unduhan, dan status dokumen peserta."
             />
           )}
-
-          <StatusBanner tone="info" title="Data Terpisah di Rumah Masing-Masing (Tidak Saling Menimpa)">
-            Import <strong>Nomor Akun, NIM, dan PISN</strong> tersimpan khusus di sheet <strong>Data_SKL</strong> dan otomatis menarik identitas dengan prioritas: <strong>Verifikasi Identitas Serdik → Lapor Diri → Master Peserta</strong>. Sheet <strong>Data_Lapor_Diri</strong> dan <strong>Data_Peserta</strong> tetap asli dan tidak pernah ditimpa.
-          </StatusBanner>
 
           <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
             <Card bodyClassName="p-4 flex items-center justify-between">

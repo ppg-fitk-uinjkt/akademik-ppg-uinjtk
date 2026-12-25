@@ -350,9 +350,6 @@ export default function VerifikasiIdentitasPage({ onBack }) {
             </div>
             <div>
               <h2 className="text-xl sm:text-2xl font-extrabold">Verifikasi Identitas Sertifikat Pendidik</h2>
-              <p className="text-xs sm:text-sm text-white/85">
-                Pastikan seluruh data identitas sesuai dengan Ijazah S1 Anda. Data hasil verifikasi akan menjadi acuan utama pada seluruh laman portal dan dokumen SKL.
-              </p>
             </div>
           </div>
           <Button
@@ -511,10 +508,6 @@ export default function VerifikasiIdentitasPage({ onBack }) {
         </StatusBanner>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-5">
-          <StatusBanner tone="info" title={`Sumber Data Awal: ${source.sumberAwal}`}>
-            Pilih <strong>Sesuai</strong> jika data sudah tepat berdasarkan Ijazah S1 Anda. Pilih <strong>Tidak Sesuai</strong> apabila terdapat kesalahan penulisan, lalu masukkan data perbaikan dan unggah scan Ijazah S1.
-          </StatusBanner>
-
           <Card title="Identitas Akademik Peserta" accent="blue">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
               <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">

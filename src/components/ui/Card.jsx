@@ -21,11 +21,11 @@ export default function Card({
 }) {
   return (
     <div
-      className={`bg-white border border-slate-200/90 rounded-2xl shadow-sm overflow-hidden ${className}`}
+      className={`bg-white border border-slate-200/90 rounded-2xl shadow-sm overflow-visible ${className}`}
     >
       {(title || headerRight) && (
         <div
-          className={`px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-slate-100 ${
+          className={`px-4 sm:px-5 py-3.5 rounded-t-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-slate-100 ${
             ACCENTS[accent] || 'bg-slate-50/70 text-slate-800'
           }`}
         >
@@ -33,7 +33,6 @@ export default function Card({
             {Icon && <Icon className="w-5 h-5 shrink-0 mt-0.5 sm:mt-0" />}
             <div className="min-w-0">
               <h3 className="font-bold text-sm sm:text-base leading-snug break-words">{title}</h3>
-              {subtitle && <p className="text-xs opacity-85 leading-snug break-words mt-0.5">{subtitle}</p>}
             </div>
           </div>
           {headerRight && (

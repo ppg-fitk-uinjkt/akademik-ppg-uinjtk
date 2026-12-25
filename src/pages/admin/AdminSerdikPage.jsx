@@ -108,11 +108,6 @@ export default function AdminSerdikPage({ forcedTab }) {
               ? 'Pengaturan Sertifikat Pendidik'
               : 'Manajemen Sertifikat Pendidik'}
           </h2>
-          <p className="text-xs sm:text-sm text-slate-500">
-            {tab === 'pengaturan'
-              ? 'Kontrol buka/tutup modul Sertifikat Pendidik pada laman peserta yang tersinkronisasi dengan Kelola Menu.'
-              : 'Kelola NIM dan tautan Sertifikat Pendidik per Nomor Akun melalui input langsung atau Template Excel (.xlsx).'}
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">

@@ -65,7 +65,10 @@ export default function GenerateSklPage({ onBack }) {
     }
     setGenerating(true);
     try {
-      const res = await callApi('skl.generate', { noAkun: activePeserta.noAkun });
+      const res = await callApi('skl.generate', {
+        noAkun: activePeserta.noAkun,
+        publicOrigin: typeof window !== 'undefined' ? window.location.origin : '',
+      });
       if (!res?.ok) throw new Error(res?.message || 'Gagal melakukan Generate SKL.');
       setStudent(res.data?.student || student);
       setSkl(res.data?.skl || null);
@@ -129,9 +132,6 @@ export default function GenerateSklPage({ onBack }) {
             </div>
             <div>
               <h2 className="text-xl sm:text-2xl font-extrabold">Generate Surat Keterangan Lulus (SKL)</h2>
-              <p className="text-xs sm:text-sm text-white/85">
-                Cukup satu klik untuk menghasilkan SKL resmi ber-barcode dari data terbaru Anda (prioritas: Verifikasi Identitas Serdik, cadangan: Hasil Lapor Diri).
-              </p>
             </div>
           </div>
           <Button
@@ -163,28 +163,10 @@ export default function GenerateSklPage({ onBack }) {
             </StatusBanner>
           )}
 
-          {student.sumberData === 'Lapor Diri' && (
-            <StatusBanner tone="info" title="Sumber Data: Hasil Lapor Diri">
-              Anda belum melakukan Verifikasi Identitas Serdik, sehingga data SKL diambil dari <strong>Hasil Lapor Diri</strong>. Jika tersedia, disarankan menyelesaikan Verifikasi Identitas Serdik terlebih dahulu agar data terjamin sesuai Ijazah S1.
-            </StatusBanner>
-          )}
-
-          {student.sumberData === 'Verifikasi Identitas' && (
-            <StatusBanner tone="success" title="Sumber Data: Verifikasi Identitas Serdik">
-              Data di bawah ini adalah data final terbaru hasil <strong>Verifikasi Identitas Serdik</strong> yang akan dicetak otomatis ke dalam SKL Anda.
-            </StatusBanner>
-          )}
-
           <Card
             title="Pratinjau Data Utama SKL"
-            subtitle="Periksa kembali data sebelum melakukan Generate SKL"
             icon={ShieldCheck}
             accent="blue"
-            headerRight={
-              <Badge tone={student.sumberData === 'Verifikasi Identitas' ? 'success' : 'info'}>
-                Sumber: {student.sumberData}
-              </Badge>
-            }
           >
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 text-xs">
               <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 sm:col-span-2 lg:col-span-1">

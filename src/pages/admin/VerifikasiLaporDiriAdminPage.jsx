@@ -369,9 +369,6 @@ export default function VerifikasiLaporDiriAdminPage({ viewMode = 'verifikasi' }
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-extrabold text-slate-900">Verifikasi &amp; Pengesahan Linieritas</h2>
-          <p className="text-xs sm:text-sm text-slate-500">
-            Seluruh hasil Lapor Diri masuk ke laman ini untuk disahkan (baik yang otomatis linier, tidak linier, maupun perlu validasi) hingga tampil ke peserta.
-          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {role === 'verifikator' && (

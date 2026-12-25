@@ -5,6 +5,7 @@ import { ConfigProvider, useConfig } from './context/ConfigContext';
 import { ToastProvider } from './context/ToastContext';
 import AppShell from './components/layout/AppShell';
 import LoginPage from './pages/auth/LoginPage';
+import PublicVerifySklPage from './pages/public/PublicVerifySklPage';
 import ProfilePage from './pages/dashboard/ProfilePage';
 import EmbeddedModuleView from './pages/dashboard/EmbeddedModuleView';
 import LaporDiriPage from './pages/modules/lapor-diri/LaporDiriPage';
@@ -49,6 +50,11 @@ function PortalRouter() {
   const [route, setRoute] = useState('/dashboard');
   const [isRouting, startRouting] = useTransition();
 
+  // Halaman verifikasi publik Barcode/QR Code SKL (tanpa login!)
+  const publicVerifyParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+  const publicVerifyCode = publicVerifyParams ? (publicVerifyParams.get('verify') || publicVerifyParams.get('verifySkl') || '') : '';
+  const publicVerifyAkun = publicVerifyParams ? (publicVerifyParams.get('akun') || '') : '';
+
   const navigateRoute = (nextRoute) => {
     startRouting(() => {
       setRoute(nextRoute);
@@ -92,6 +98,10 @@ function PortalRouter() {
       else setRoute('/petugas/distribusi/isi');
     }
   }, [isAuthenticated, role, user, isBypassMode]);
+
+  if (publicVerifyCode) {
+    return <PublicVerifySklPage code={publicVerifyCode} noAkun={publicVerifyAkun} />;
+  }
 
   if (initializing) {
     return (

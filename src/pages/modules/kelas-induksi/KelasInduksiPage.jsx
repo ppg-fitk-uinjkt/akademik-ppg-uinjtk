@@ -91,9 +91,6 @@ export default function KelasInduksiPage({ onBack }) {
             </div>
             <div>
               <h2 className="text-xl sm:text-2xl font-extrabold">Kelas Induksi PPG</h2>
-              <p className="text-xs sm:text-sm text-white/80">
-                Informasi penempatan Kelas Induksi, Dosen/Pengampu, dan tautan Grup WhatsApp Induksi.
-              </p>
             </div>
           </div>
           <Button variant="outline" size="sm" icon={RefreshCw} onClick={fetchInduksi} className="bg-white text-slate-800 border-white">

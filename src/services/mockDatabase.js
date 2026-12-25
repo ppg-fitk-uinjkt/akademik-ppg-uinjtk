@@ -559,6 +559,46 @@ export async function mockCall(action, payload = {}, token = '') {
     };
   }
 
+  if (action === 'public.verifySkl') {
+    const code = String(payload.code || payload.kodeValidasi || '').trim().toUpperCase();
+    const akunFilter = String(payload.noAkun || '').trim();
+    if (!code) return { ok: false, message: 'Kode validasi SKL tidak disertakan.' };
+    const sklMap = db.skl || {};
+    const entry = Object.values(sklMap).find(
+      (rec) =>
+        String(rec.kodeValidasi || '').trim().toUpperCase() === code &&
+        (!akunFilter || String(rec.noAkun || '') === akunFilter)
+    );
+    if (!entry) return { ok: false, message: `Dokumen SKL dengan kode "${code}" tidak ditemukan.` };
+    const p = db.peserta.find((x) => x.noAkun === entry.noAkun) || {};
+    const ld = (db.laporDiri && db.laporDiri[entry.noAkun]) || null;
+    const v = (db.verifIdentitas && db.verifIdentitas[entry.noAkun]) || null;
+    const useVerif = Boolean(v?.sudahVerifikasi);
+    const nikRaw = String((useVerif && v.nikFinal) || p.nik || '').replace(/\D/g, '');
+    const tmpt = (useVerif && v.tempatLahirFinal) || (ld && ld.tempatlahir) || p.tempatLahir || '-';
+    const tgl = (useVerif && v.tanggalLahirFinal) || (ld && ld.tanggallahir) || p.tanggalLahir || '-';
+    return {
+      ok: true,
+      data: {
+        kodeValidasi: entry.kodeValidasi,
+        nomorSuratSkl: entry.nomorSuratSkl || entry.kodeValidasi,
+        tanggalTerbitSkl: new Date(entry.generatedAt || Date.now()).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }),
+        noAkun: entry.noAkun,
+        nim: entry.nim || p.nim || '-',
+        nikMasked: nikRaw.length >= 10 ? `${nikRaw.slice(0, 6)}******${nikRaw.slice(-4)}` : '',
+        namaFinal: (useVerif && v.namaFinal) || entry.namaFinal || p.nama || '-',
+        ttlFinal: `${tmpt}, ${tgl}`,
+        bidangStudi: entry.bidangStudi || p.mapel || '-',
+        kelas: entry.kelas || p.kelas || '-',
+        jenisPpg: entry.jenisPpg || 'Dalam Jabatan',
+        pisn: entry.pisn || '-',
+        noRegister: entry.noRegister || '-',
+        noSeri: entry.noSeri || '-',
+        linkPdf: entry.linkPdf || '',
+      },
+    };
+  }
+
   if (action === 'auth.loginPeserta') {
     const username = String(payload.username || '').trim();
     const password = String(payload.password || '').trim();

@@ -88,9 +88,6 @@ export default function HasilVerifikasiPage({ onNavigate }) {
             </div>
             <div>
               <h2 className="text-xl sm:text-2xl font-extrabold">Verifikasi Linieritas</h2>
-              <p className="text-xs sm:text-sm text-indigo-100 mt-0.5">
-                Informasi resmi pengesahan verifikasi linieritas Ijazah S1 terhadap Bidang Studi PPG oleh Tim Verifikasi LPTK.
-              </p>
             </div>
           </div>
           <Badge tone="neutral" className="bg-white/20 text-white border-0">

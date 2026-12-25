@@ -211,6 +211,9 @@ function doPost(e) {
     if (action === 'public.bootstrap') {
       return jsonOut_({ ok: true, data: handlePublicBootstrap_() });
     }
+    if (action === 'public.verifySkl') {
+      return jsonOut_(handlePublicVerifySkl_(payload));
+    }
     if (action === 'auth.loginPeserta') {
       return jsonOut_(handleLoginPeserta_(payload));
     }

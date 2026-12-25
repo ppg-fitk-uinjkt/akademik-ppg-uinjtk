@@ -238,9 +238,6 @@ export default function AdminDistribusiSerdikPage({ forcedTab }) {
               ? 'Isi Status Distribusi Serdik'
               : 'Monitoring Distribusi Sertifikat Pendidik'}
           </h2>
-          <p className="text-xs sm:text-sm text-slate-500">
-            Kelola jadwal buka/tutup, pengisian status diambil/dikirim (Pos Indonesia), serta pantauan kendala paket Serdik.
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">

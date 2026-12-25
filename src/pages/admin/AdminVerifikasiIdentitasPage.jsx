@@ -167,11 +167,6 @@ export default function AdminVerifikasiIdentitasPage({ forcedTab }) {
               ? 'Pengaturan Verifikasi Identitas Serdik'
               : 'Monitoring Verifikasi Identitas Serdik'}
           </h2>
-          <p className="text-xs sm:text-sm text-slate-500">
-            {tab === 'pengaturan'
-              ? 'Kelola tampilan sidebar, status buka/tutup formulir, dan lihat rangkuman capaian verifikasi identitas peserta.'
-              : 'Pantau peserta yang sudah memverifikasi identitas Sertifikat Pendidik berdasarkan keseluruhan atau per kelas.'}
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
