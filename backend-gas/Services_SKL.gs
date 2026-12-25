@@ -943,16 +943,25 @@ function handleGetDriveLogs_(session) {
  * Setelah berhasil diizinkan, lakukan Deploy -> Manage deployments -> Edit -> New version.
  */
 function authorizeSklPermissions() {
-  if (false) {
-    DocumentApp.openById('');
-    UrlFetchApp.fetch('https://api.qrserver.com/v1/create-qr-code/?size=10x10&data=test');
-    DriveApp.getRootFolder();
-    ScriptApp.getOAuthToken();
-  }
+  // 1. Uji nyata DocumentApp (wajib agar Google memicu izin https://www.googleapis.com/auth/documents)
+  const tempDoc = DocumentApp.create('TEMP_CEK_IZIN_SKL_PPG');
+  const tempDocId = tempDoc.getId();
+  DocumentApp.openById(tempDocId).getBody().getText();
+  DriveApp.getFileById(tempDocId).setTrashed(true);
+
+  // 2. Uji nyata UrlFetchApp (wajib agar Google memicu izin script.external_request untuk QR & ekspor Word)
+  const qrRes = UrlFetchApp.fetch('https://api.qrserver.com/v1/create-qr-code/?size=40x40&data=PPG-OK', {
+    muteHttpExceptions: true,
+  });
+
+  // 3. Uji Drive & Spreadsheet
   const info = {
     drive: DriveApp.getRootFolder().getName(),
+    spreadsheet: getMasterSpreadsheet_().getName(),
+    docsTest: 'OK (temp doc dibuat lalu dipindah ke Sampah)',
+    qrFetchHttpStatus: qrRes.getResponseCode(),
     time: new Date().toISOString(),
   };
-  Logger.log('Otorisasi berhasil dicek: ' + JSON.stringify(info));
+  Logger.log('Otorisasi LENGKAP berhasil: ' + JSON.stringify(info));
   return info;
 }
