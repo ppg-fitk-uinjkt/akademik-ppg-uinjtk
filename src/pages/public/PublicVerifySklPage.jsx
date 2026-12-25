@@ -44,12 +44,11 @@ export default function PublicVerifySklPage({ code = '', noAkun = '' }) {
         { label: 'Nama Lengkap', value: data.namaFinal },
         { label: 'Nomor Akun / Peserta', value: data.noAkun },
         { label: 'NIM PPG', value: data.nim },
-        ...(data.nikMasked ? [{ label: 'NIK', value: data.nikMasked }] : []),
+        { label: 'PISN', value: data.pisn && String(data.pisn).trim() ? data.pisn : '-' },
         { label: 'Tempat, Tanggal Lahir', value: data.ttlFinal },
         { label: 'Bidang Studi', value: data.bidangStudi },
         { label: 'Kelas', value: data.kelas },
         { label: 'Jenis PPG', value: data.jenisPpg || 'Dalam Jabatan' },
-        ...(data.pisn && data.pisn !== '-' ? [{ label: 'PISN', value: data.pisn }] : []),
         ...(data.noRegister && data.noRegister !== '-' ? [{ label: 'Nomor Register', value: data.noRegister }] : []),
         ...(data.noSeri && data.noSeri !== '-' ? [{ label: 'Nomor Seri', value: data.noSeri }] : []),
       ]

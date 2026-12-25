@@ -14,7 +14,8 @@ function getSklHeaders_() {
     'No_Akun', 'NIM', 'Nama_Final', 'Bidang_Studi', 'Kelas',
     'PISN', 'No_Register', 'No_Seri', 'Sumber_Data', 'Kode_Validasi',
     'Link_PDF', 'Link_Word', 'File_ID_PDF', 'File_ID_Word', 'Folder_Path',
-    'Download_Count', 'Generated_At', 'Last_Downloaded_At', 'Updated_By', 'Jenis_PPG'
+    'Download_Count', 'Generated_At', 'Last_Downloaded_At', 'Updated_By', 'Jenis_PPG',
+    'No_Urut_SKL', 'Nomor_Surat_SKL'
   ];
 }
 
@@ -361,14 +362,40 @@ function mapSklRow_(r, rowIdx) {
     lastDownloadedAt: r[17] instanceof Date ? r[17].toISOString() : String(r[17] || ''),
     updatedBy: String(r[18] || ''),
     jenisPpg: String(r[19] || 'Dalam Jabatan').trim() || 'Dalam Jabatan',
+    noUrutSkl: Number(r[20] || 0) || 0,
+    nomorSuratSkl: String(r[21] || '').trim(),
   };
+}
+
+function formatNomorSuratSkl_(prefixTemplate, seqNum) {
+  const padded = String(Math.max(1, Number(seqNum || 1))).padStart(4, '0');
+  const tpl = String(prefixTemplate || '').trim();
+  if (!tpl) return '';
+  if (/\{\{\s*nomor\s*surat\s*\}\}/i.test(tpl)) {
+    return tpl.replace(/\{\{\s*nomor\s*surat\s*\}\}/gi, padded);
+  }
+  return tpl + '/' + padded;
+}
+
+function getNextSklSequence_(ss) {
+  const sheet = ss.getSheetByName(SHEETS.SKL);
+  let maxSeq = 0;
+  if (sheet && sheet.getLastRow() >= 2) {
+    const cols = Math.max(sheet.getLastColumn(), 21);
+    const rows = sheet.getRange(2, 21, sheet.getLastRow() - 1, 1).getValues();
+    for (let i = 0; i < rows.length; i++) {
+      const n = Number(rows[i][0] || 0);
+      if (isFinite(n) && n > maxSeq) maxSeq = n;
+    }
+  }
+  return maxSeq + 1;
 }
 
 function getSklMap_(ss) {
   const sheet = ss.getSheetByName(SHEETS.SKL);
   const map = {};
   if (!sheet || sheet.getLastRow() < 2) return map;
-  const cols = Math.max(sheet.getLastColumn(), 20);
+  const cols = Math.max(sheet.getLastColumn(), 22);
   const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, cols).getValues();
   for (let i = 0; i < rows.length; i++) {
     const norm = normalizeNoPeserta_(rows[i][0]);
@@ -423,9 +450,12 @@ function buildResolvedSklData_(ss, noAkun, publicOriginOverride) {
     ? rawBase + '/?verify=' + encodeURIComponent(kodeValidasi) + '&akun=' + encodeURIComponent(pProfile.noAkun)
     : ('VALIDASI SKL PPG FITK UIN JAKARTA | Kode: ' + kodeValidasi + ' | Akun: ' + pProfile.noAkun + ' | Nama: ' + namaFinal + ' | NIM: ' + (nim || '-'));
 
-  const nomorSuratSkl = cfg.nomorSuratPrefix
-    ? cfg.nomorSuratPrefix + '/' + (existingSkl ? String(existingSkl.rowIdx - 1).padStart(4, '0') : pProfile.noAkun.slice(-4))
-    : kodeValidasi;
+  const seqNum = (existingSkl && existingSkl.noUrutSkl > 0)
+    ? existingSkl.noUrutSkl
+    : getNextSklSequence_(ss);
+  const nomorSuratSkl = (existingSkl && existingSkl.nomorSuratSkl && !/\{\{\s*nomor\s*surat\s*\}\}/i.test(existingSkl.nomorSuratSkl))
+    ? existingSkl.nomorSuratSkl
+    : (formatNomorSuratSkl_(cfg.nomorSuratPrefix, seqNum) || kodeValidasi);
 
   return {
     noAkun: pProfile.noAkun,
@@ -461,6 +491,7 @@ function buildResolvedSklData_(ss, noAkun, publicOriginOverride) {
     tanggalGenerate: nowIndo,
     tanggalTerbitSkl: cfg.tanggalTerbit ? formatDateIndoLong_(cfg.tanggalTerbit) : nowIndo,
     nomorSuratSkl: nomorSuratSkl,
+    noUrutSkl: seqNum,
     sumberData: sumberData,
     statusAktif: pProfile.statusAktif,
     existingSkl: existingSkl,
@@ -669,6 +700,8 @@ function handleGenerateSkl_(session, payload) {
       existing ? existing.lastDownloadedAt : '',
       safeSheetText_(session.nama),
       safeSheetText_(resolved.jenisPpg || 'Dalam Jabatan'),
+      resolved.noUrutSkl || getNextSklSequence_(ss),
+      safeSheetText_(resolved.nomorSuratSkl || ''),
     ];
 
     if (existing && existing.rowIdx) {
@@ -828,7 +861,7 @@ function handleSaveSklMeta_(session, payload) {
     ]]);
     sheet.getRange(existing.rowIdx, 20).setValue(safeSheetText_(jenisPpg));
   } else {
-    const row = new Array(20).fill('');
+    const row = new Array(22).fill('');
     row[0] = "'" + noAkun;
     row[1] = (nimIn || (p && p.nim && p.nim !== '-')) ? "'" + (nimIn || cleanNoPeserta_(p.nim)) : '';
     row[2] = safeSheetText_(resolvedNama);
@@ -882,8 +915,8 @@ function handleImportSklMetaBatch_(session, payload) {
     }
 
     const existingRows = sheet.getLastRow() >= 2
-      ? sheet.getRange(2, 1, sheet.getLastRow() - 1, 20).getValues().map(function(r) {
-          return padMatrixRow_(r, 20);
+      ? sheet.getRange(2, 1, sheet.getLastRow() - 1, 22).getValues().map(function(r) {
+          return padMatrixRow_(r, 22);
         })
       : [];
     const indexByNorm = {};
@@ -930,7 +963,7 @@ function handleImportSklMetaBatch_(session, payload) {
         row[18] = safeSheetText_(session.nama);
         if (pos < existingRows.length) updated++;
       } else {
-        const row = new Array(20).fill('');
+        const row = new Array(22).fill('');
         row[0] = "'" + cleanAkun;
         row[1] = (nimIn || (pMeta && pMeta.nim)) ? "'" + (nimIn || pMeta.nim) : '';
         row[2] = safeSheetText_(resolvedNama);
@@ -950,10 +983,10 @@ function handleImportSklMetaBatch_(session, payload) {
     });
 
     if (existingRows.length > 0 && updated > 0) {
-      sheet.getRange(2, 1, existingRows.length, 20).setValues(existingRows);
+      sheet.getRange(2, 1, existingRows.length, 22).setValues(existingRows);
     }
     if (newRows.length > 0) {
-      sheet.getRange(sheet.getLastRow() + 1, 1, newRows.length, 20).setValues(newRows);
+      sheet.getRange(sheet.getLastRow() + 1, 1, newRows.length, 22).setValues(newRows);
     }
 
     appendAuditLog_({
@@ -1052,7 +1085,7 @@ function handlePublicVerifySkl_(payload) {
   if (!sheet || sheet.getLastRow() < 2) {
     return { ok: false, message: 'Belum ada data SKL yang terdaftar di sistem.' };
   }
-  const cols = Math.max(sheet.getLastColumn(), 20);
+  const cols = Math.max(sheet.getLastColumn(), 22);
   const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, cols).getValues();
   let matched = null;
   for (let i = 0; i < rows.length; i++) {
@@ -1075,11 +1108,10 @@ function handlePublicVerifySkl_(payload) {
     ok: true,
     data: {
       kodeValidasi: matched.kodeValidasi,
-      nomorSuratSkl: resolved.nomorSuratSkl,
+      nomorSuratSkl: matched.nomorSuratSkl || resolved.nomorSuratSkl,
       tanggalTerbitSkl: resolved.tanggalTerbitSkl,
       noAkun: resolved.noAkun,
       nim: resolved.nim,
-      nikMasked: maskNikPublic_(resolved.nikFinal),
       namaFinal: resolved.namaFinal,
       tempatLahirFinal: resolved.tempatLahirFinal,
       tanggalLahirFinal: resolved.tanggalLahirFinal,
@@ -1087,7 +1119,7 @@ function handlePublicVerifySkl_(payload) {
       bidangStudi: resolved.bidangStudi,
       kelas: resolved.kelas,
       jenisPpg: resolved.jenisPpg || 'Dalam Jabatan',
-      pisn: matched.pisn || resolved.pisn || '-',
+      pisn: (matched.pisn && String(matched.pisn).trim()) ? String(matched.pisn).trim() : '-',
       noRegister: matched.noRegister || resolved.noRegister || '-',
       noSeri: matched.noSeri || resolved.noSeri || '-',
       linkPdf: matched.linkPdf || '',

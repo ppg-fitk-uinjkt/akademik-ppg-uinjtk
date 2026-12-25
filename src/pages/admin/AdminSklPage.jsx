@@ -574,9 +574,10 @@ export default function AdminSklPage({ forcedTab }) {
                     onChange={(e) => setCfgForm((p) => ({ ...p, tanggalTerbit: e.target.value }))}
                   />
                 </FormField>
-                <FormField label="Prefix Nomor Surat SKL (Opsional)" hint="Contoh: B-PPG/FITK/SKL/2026">
+                <FormField label="Format / Prefix Nomor Surat SKL (Opsional)" hint="Gunakan {{Nomor Surat}} untuk urutan 4 digit otomatis. Contoh: B-2286.{{Nomor Surat}}/F1/K.04.01/10/2026 → 0001, 0002, dst.">
                   <Input
                     value={cfgForm.nomorSuratPrefix}
+                    placeholder="B-2286.{{Nomor Surat}}/F1/K.04.01/10/2026"
                     onChange={(e) => setCfgForm((p) => ({ ...p, nomorSuratPrefix: e.target.value }))}
                   />
                 </FormField>

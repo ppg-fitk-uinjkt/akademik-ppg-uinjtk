@@ -574,7 +574,6 @@ export async function mockCall(action, payload = {}, token = '') {
     const ld = (db.laporDiri && db.laporDiri[entry.noAkun]) || null;
     const v = (db.verifIdentitas && db.verifIdentitas[entry.noAkun]) || null;
     const useVerif = Boolean(v?.sudahVerifikasi);
-    const nikRaw = String((useVerif && v.nikFinal) || p.nik || '').replace(/\D/g, '');
     const tmpt = (useVerif && v.tempatLahirFinal) || (ld && ld.tempatlahir) || p.tempatLahir || '-';
     const tgl = (useVerif && v.tanggalLahirFinal) || (ld && ld.tanggallahir) || p.tanggalLahir || '-';
     return {
@@ -585,13 +584,12 @@ export async function mockCall(action, payload = {}, token = '') {
         tanggalTerbitSkl: new Date(entry.generatedAt || Date.now()).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }),
         noAkun: entry.noAkun,
         nim: entry.nim || p.nim || '-',
-        nikMasked: nikRaw.length >= 10 ? `${nikRaw.slice(0, 6)}******${nikRaw.slice(-4)}` : '',
         namaFinal: (useVerif && v.namaFinal) || entry.namaFinal || p.nama || '-',
         ttlFinal: `${tmpt}, ${tgl}`,
         bidangStudi: entry.bidangStudi || p.mapel || '-',
         kelas: entry.kelas || p.kelas || '-',
         jenisPpg: entry.jenisPpg || 'Dalam Jabatan',
-        pisn: entry.pisn || '-',
+        pisn: entry.pisn && String(entry.pisn).trim() ? String(entry.pisn).trim() : '-',
         noRegister: entry.noRegister || '-',
         noSeri: entry.noSeri || '-',
         linkPdf: entry.linkPdf || '',
@@ -3610,6 +3608,16 @@ export async function mockCall(action, payload = {}, token = '') {
     const folderPath = `/03_Generate_SKL/PDF_Hasil_SKL/${student.kelas}`;
     const pdfUrl = `https://drive.google.com/file/d/mock-skl-${targetAkun}/view`;
     const wordUrl = db.sklConfig.saveWordCopy ? `https://drive.google.com/file/d/mock-skl-word-${targetAkun}/view` : '';
+    const existingSkl = db.skl[targetAkun];
+    const maxSeq = Object.values(db.skl).reduce((m, rec) => Math.max(m, Number(rec.noUrutSkl || 0)), 0);
+    const seqNum = existingSkl?.noUrutSkl > 0 ? existingSkl.noUrutSkl : maxSeq + 1;
+    const seq4 = String(seqNum).padStart(4, '0');
+    const tplPrefix = String(db.sklConfig.nomorSuratPrefix || '').trim();
+    const nomorSuratSkl = existingSkl?.nomorSuratSkl || (
+      tplPrefix
+        ? (/\{\{\s*nomor\s*surat\s*\}\}/i.test(tplPrefix) ? tplPrefix.replace(/\{\{\s*nomor\s*surat\s*\}\}/gi, seq4) : `${tplPrefix}/${seq4}`)
+        : student.kodeValidasi
+    );
     const sklRec = {
       noAkun: student.noAkun,
       nim: student.nim,
@@ -3621,6 +3629,8 @@ export async function mockCall(action, payload = {}, token = '') {
       noSeri: student.noSeri === '-' ? '' : student.noSeri,
       sumberData: student.sumberData,
       kodeValidasi: student.kodeValidasi,
+      noUrutSkl: seqNum,
+      nomorSuratSkl,
       linkPdf: pdfUrl,
       linkWord: wordUrl,
       folderPath,
