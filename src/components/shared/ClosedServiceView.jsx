@@ -25,9 +25,18 @@ export default function ClosedServiceView({
   onBack,
   onSwitchToStaff,
   onEnableDevPreview,
+  onAutoOpen,
 }) {
-  const { bootstrap } = useConfig();
+  const { bootstrap, refreshBootstrap } = useConfig();
   const s = bgOverride || bootstrap?.settings || {};
+
+  const handleAutoOpen = React.useCallback(() => {
+    if (typeof onAutoOpen === 'function') {
+      onAutoOpen();
+    } else if (!bgOverride && typeof refreshBootstrap === 'function') {
+      refreshBootstrap();
+    }
+  }, [onAutoOpen, bgOverride, refreshBootstrap]);
 
   const bgType = s.closedBgType || 'gradient';
   const overlayOpacity = Number.isFinite(Number(s.closedBgOverlay)) ? Number(s.closedBgOverlay) : 0.65;
@@ -68,7 +77,12 @@ export default function ClosedServiceView({
 
       {countdownTarget && (
         <div className="w-full flex justify-center">
-          <CountdownTimer size="hero" targetIso={countdownTarget} label={countdownLabel} />
+          <CountdownTimer
+            size="hero"
+            targetIso={countdownTarget}
+            label={countdownLabel}
+            onExpire={handleAutoOpen}
+          />
         </div>
       )}
 

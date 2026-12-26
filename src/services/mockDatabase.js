@@ -651,7 +651,25 @@ async function mockCallInner(action, payload = {}, token = '') {
       modAdded = true;
     }
   });
-  if (modAdded) writeDb(db);
+  // Auto-buka modul yang countdown-nya sudah berakhir (WIB)
+  let autoOpened = false;
+  (db.moduls || []).forEach((m) => {
+    const rawCd = m.countdownTarget || (m.moduleKey === 'dashboard' ? db.settings?.globalCountdownTarget : '');
+    if ((m.statusLayanan === 'Tutup' || m.statusLayanan === 'Tutup Form') && rawCd) {
+      const s = String(rawCd).trim();
+      const ms = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2})?$/.test(s)
+        ? new Date(`${s.replace(' ', 'T')}${s.length === 16 ? ':00' : ''}+07:00`).getTime()
+        : new Date(s).getTime();
+      if (Number.isFinite(ms) && Date.now() >= ms) {
+        m.statusLayanan = 'Buka';
+        m.countdownTarget = '';
+        if (m.moduleKey === 'dashboard' && db.settings) db.settings.globalCountdownTarget = '';
+        if (m.moduleKey === 'distribusi-serdik' && db.settings) db.settings.Serdik_Dist_Form_Open = 'BUKA';
+        autoOpened = true;
+      }
+    }
+  });
+  if (modAdded || autoOpened) writeDb(db);
 
   if (action === 'public.bootstrap') {
     const dashMod = db.moduls.find((m) => m.moduleKey === 'dashboard');

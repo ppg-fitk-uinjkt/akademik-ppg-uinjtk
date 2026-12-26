@@ -32,6 +32,23 @@ function getDefaultCoreModuls_() {
   ];
 }
 
+function parseCountdownWibMs_(rawVal) {
+  const s = String(rawVal === null || rawVal === undefined ? '' : rawVal).trim();
+  if (!s) return NaN;
+  if (rawVal instanceof Date && !isNaN(rawVal.getTime())) return rawVal.getTime();
+  if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2})?$/.test(s)) {
+    const norm = s.replace(' ', 'T');
+    return new Date(norm + (norm.length === 16 ? ':00' : '') + '+07:00').getTime();
+  }
+  const d = new Date(s);
+  return isNaN(d.getTime()) ? NaN : d.getTime();
+}
+
+function isCountdownExpiredWib_(rawVal) {
+  const ms = parseCountdownWibMs_(rawVal);
+  return isFinite(ms) && Date.now() >= ms;
+}
+
 function getModulConfigList_() {
   const ss = getMasterSpreadsheet_();
   const sheet = ensureSheet_(ss, SHEETS.MODUL_CONFIG, [
@@ -44,6 +61,9 @@ function getModulConfigList_() {
   const existingKeys = {};
   const seenList = [];
   let legacyRenamed = false;
+  let autoOpenedAny = false;
+  const sysCache = getSystemSettingsMap_();
+  const globalCdFallback = String(sysCache['globalCountdownTarget'] || '').trim();
   for (let ri = 0; ri < rows.length; ri++) {
     const r = rows[ri];
     const mk = String(r[0] || '').trim();
@@ -67,9 +87,51 @@ function getModulConfigList_() {
       r[8] = 23;
       sheet.getRange(ri + 2, 9).setValue(23);
     }
+    // Auto-buka jika status masih Tutup / Tutup Form dan countdown sudah berakhir (WIB)
+    const statusRaw = String(r[3] || 'Buka').trim();
+    const cdVal = String(r[10] || '').trim() || (mk === 'dashboard' ? globalCdFallback : '');
+    if ((statusRaw === 'Tutup' || statusRaw === 'Tutup Form') && cdVal && isCountdownExpiredWib_(cdVal)) {
+      r[3] = 'Buka';
+      r[10] = '';
+      sheet.getRange(ri + 2, 4).setValue('Buka');
+      sheet.getRange(ri + 2, 10).setValue(nowWibText_());
+      sheet.getRange(ri + 2, 11).setValue('');
+      autoOpenedAny = true;
+      if (mk === 'dashboard' && globalCdFallback) {
+        try {
+          const setSh = ss.getSheetByName(SHEETS.SETTINGS);
+          if (setSh && setSh.getLastRow() >= 2) {
+            const setRows = setSh.getDataRange().getValues();
+            for (let si = 1; si < setRows.length; si++) {
+              if (String(setRows[si][0] || '').trim() === 'globalCountdownTarget') {
+                setSh.getRange(si + 1, 2).setValue('');
+                break;
+              }
+            }
+          }
+        } catch (e) {}
+      }
+      if (mk === 'distribusi-serdik') {
+        try {
+          const setSh2 = ss.getSheetByName(SHEETS.SETTINGS);
+          if (setSh2 && setSh2.getLastRow() >= 2) {
+            const setRows2 = setSh2.getDataRange().getValues();
+            for (let si2 = 1; si2 < setRows2.length; si2++) {
+              if (String(setRows2[si2][0] || '').trim() === 'Serdik_Dist_Form_Open') {
+                setSh2.getRange(si2 + 1, 2).setValue('BUKA');
+                break;
+              }
+            }
+          }
+        } catch (e) {}
+      }
+    }
     seenList.push(r);
   }
   rows = seenList;
+  if (autoOpenedAny) {
+    try { bumpDataVersion_(); } catch (e) {}
+  }
 
   const missingDefaults = getDefaultCoreModuls_().filter(function(m) {
     return !existingKeys[m[0]];

@@ -33,17 +33,32 @@ export default function CountdownTimer({
   label = 'Dibuka Kembali Dalam',
   size = 'md',
   className = '',
+  onExpire,
 }) {
   const [timeLeft, setTimeLeft] = useState(() => computeRemaining(targetIso));
+  const firedRef = React.useRef(false);
 
   useEffect(() => {
-    setTimeLeft(computeRemaining(targetIso));
+    firedRef.current = false;
+    const initial = computeRemaining(targetIso);
+    setTimeLeft(initial);
     if (!targetIso) return undefined;
+    if (initial?.expired && !firedRef.current) {
+      firedRef.current = true;
+      onExpire?.();
+      return undefined;
+    }
     const id = setInterval(() => {
-      setTimeLeft(computeRemaining(targetIso));
+      const next = computeRemaining(targetIso);
+      setTimeLeft(next);
+      if (next?.expired && !firedRef.current) {
+        firedRef.current = true;
+        clearInterval(id);
+        onExpire?.();
+      }
     }, 1000);
     return () => clearInterval(id);
-  }, [targetIso]);
+  }, [targetIso, onExpire]);
 
   if (!timeLeft) return null;
 
@@ -51,7 +66,7 @@ export default function CountdownTimer({
     return (
       <div className={`p-4 rounded-2xl bg-emerald-500/20 border border-emerald-400/50 text-emerald-100 text-xs sm:text-sm font-bold flex items-center justify-center gap-2 ${className}`}>
         <Clock className="w-4 h-4 shrink-0" />
-        <span>Jadwal pembukaan telah tiba. Silakan muat ulang halaman.</span>
+        <span>Jadwal pembukaan telah tiba. Membuka layanan secara otomatis...</span>
       </div>
     );
   }

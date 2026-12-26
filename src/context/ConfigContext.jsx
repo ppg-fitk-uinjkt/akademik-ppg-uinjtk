@@ -72,6 +72,29 @@ export const THEME_PRESETS = [
 
 const ConfigContext = createContext(null);
 
+export function isCountdownExpiredWib(rawVal) {
+  const s = String(rawVal || '').trim();
+  if (!s) return false;
+  let ms = NaN;
+  if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2})?$/.test(s)) {
+    const norm = s.replace(' ', 'T');
+    ms = new Date(`${norm}${norm.length === 16 ? ':00' : ''}+07:00`).getTime();
+  } else {
+    ms = new Date(s).getTime();
+  }
+  return Number.isFinite(ms) && Date.now() >= ms;
+}
+
+function normalizeModulsAutoOpen(moduls = [], globalCountdownTarget = '') {
+  return (Array.isArray(moduls) ? moduls : []).map((m) => {
+    const cd = m?.countdownTarget || (m?.moduleKey === 'dashboard' ? globalCountdownTarget : '');
+    if ((m?.statusLayanan === 'Tutup' || m?.statusLayanan === 'Tutup Form') && cd && isCountdownExpiredWib(cd)) {
+      return { ...m, statusLayanan: 'Buka', countdownTarget: '' };
+    }
+    return m;
+  });
+}
+
 export function applyThemeCssVars(settings = {}) {
   if (typeof document === 'undefined') return;
   const preset = THEME_PRESETS.find((t) => t.id === settings.themePreset) || THEME_PRESETS[0];
@@ -143,11 +166,21 @@ export function ConfigProvider({ children }) {
     try {
       const res = await callApi('public.bootstrap');
       if (res?.ok && res.data) {
-        setBootstrap((prev) => ({
-          loading: false,
-          ...res.data,
-          settings: { ...prev.settings, ...(res.data.settings || {}) },
-        }));
+        setBootstrap((prev) => {
+          const mergedSettings = { ...prev.settings, ...(res.data.settings || {}) };
+          const normalizedModuls = normalizeModulsAutoOpen(
+            res.data.moduls,
+            mergedSettings.globalCountdownTarget
+          );
+          const dashMod = normalizedModuls.find((m) => m.moduleKey === 'dashboard');
+          return {
+            loading: false,
+            ...res.data,
+            dashboardStatus: dashMod ? String(dashMod.statusLayanan || 'Buka').toLowerCase() : (res.data.dashboardStatus || 'buka'),
+            moduls: normalizedModuls,
+            settings: mergedSettings,
+          };
+        });
       } else {
         setBootstrap((prev) => ({ ...prev, loading: false }));
       }
@@ -211,8 +244,16 @@ export function ConfigProvider({ children }) {
   );
 
   const getModul = useCallback(
-    (moduleKey) => (bootstrap.moduls || []).find((m) => m.moduleKey === moduleKey),
-    [bootstrap.moduls]
+    (moduleKey) => {
+      const mod = (bootstrap.moduls || []).find((m) => m.moduleKey === moduleKey);
+      if (!mod) return mod;
+      const cd = mod.countdownTarget || (moduleKey === 'dashboard' ? bootstrap.settings?.globalCountdownTarget : '');
+      if ((mod.statusLayanan === 'Tutup' || mod.statusLayanan === 'Tutup Form') && cd && isCountdownExpiredWib(cd)) {
+        return { ...mod, statusLayanan: 'Buka', countdownTarget: '' };
+      }
+      return mod;
+    },
+    [bootstrap.moduls, bootstrap.settings?.globalCountdownTarget]
   );
 
   useEffect(() => {
