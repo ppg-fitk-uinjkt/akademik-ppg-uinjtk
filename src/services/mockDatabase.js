@@ -4280,5 +4280,125 @@ async function mockCallInner(action, payload = {}, token = '') {
     return { ok: true, data: { updated, skipped } };
   }
 
+  // ==================== WEB OF SERVICES (MOCK) ====================
+  if (!Array.isArray(db.wosTokens)) db.wosTokens = [];
+  if (!Array.isArray(db.wosLogs)) db.wosLogs = [];
+
+  const mockWosDataset = (dataset, filters = {}) => {
+    const q = String(filters.search || '').trim().toLowerCase();
+    const limit = Math.min(20, Math.max(1, Number(filters.limit || 5)));
+    if (dataset === 'ping') return { total: 1, items: [{ status: 'OK', time: new Date().toISOString() }] };
+    if (dataset === 'ringkasan') {
+      return {
+        total: 1,
+        items: [{
+          peserta: db.peserta?.length || 0,
+          laporDiri: Object.keys(db.laporDiri || {}).length,
+          rpl: Object.keys(db.rpl || {}).length,
+          nilaiRplLptk: Object.keys(db.rplScores || {}).length,
+          nilaiRplPusat: Object.keys(db.rplScoresPusat || {}).length,
+          praUkin: Object.keys(db.praUkin || {}).length,
+          verifIdentitas: Object.keys(db.verifIdentitas || {}).length,
+          skl: Object.keys(db.skl || {}).length,
+          serdik: Object.keys(db.serdik || {}).length,
+          distribusiSerdik: Object.keys(db.distribusiSerdik || {}).length,
+          kelasInduksi: Object.keys(db.kelasInduksi || {}).length,
+        }],
+      };
+    }
+    let arr = [];
+    if (dataset === 'peserta') {
+      arr = (db.peserta || []).map((p) => ({
+        noAkun: p.noAkun, nim: p.nim || '-', nama: p.nama, bidangStudi: p.mapel || '-', kelas: p.kelas || '-', statusAktif: p.statusAktif || 'Aktif', waliKelas: p.waliKelas || '-',
+      }));
+    } else if (dataset === 'lapor_diri') {
+      arr = Object.entries(db.laporDiri || {}).map(([noAkun, d]) => ({ noAkun, nama: d.namaLengkap || '-', ptS1: d.s1Univ || '-', prodiS1: d.s1Prodi || '-', statusRevisi: d.revisiStatus || 0 }));
+    } else if (dataset === 'rpl') {
+      arr = Object.entries(db.rpl || {}).map(([noAkun, d]) => ({ noAkun, verifStatus: d.verifStatus || '-', nilaiLptk: db.rplScores?.[noAkun] || null, nilaiPusat: db.rplScoresPusat?.[noAkun] || null }));
+    } else if (dataset === 'pra_ukin') {
+      arr = Object.entries(db.praUkin || {}).map(([noAkun, d]) => ({ noAkun, ...d }));
+    } else if (dataset === 'skl') {
+      arr = Object.entries(db.skl || {}).map(([noAkun, d]) => ({ noAkun, nim: d.nim || '-', pisn: d.pisn || '', kodeValidasi: d.kodeValidasi || '', linkPdf: d.linkPdf || '' }));
+    } else if (dataset === 'serdik') {
+      arr = Object.entries(db.serdik || {}).map(([noAkun, d]) => ({ noAkun, ...d }));
+    } else if (dataset === 'distribusi_serdik') {
+      arr = Object.entries(db.distribusiSerdik || {}).map(([noAkun, d]) => ({ noAkun, ...d }));
+    } else if (dataset === 'verif_identitas') {
+      arr = Object.entries(db.verifIdentitas || {}).map(([noAkun, d]) => ({ noAkun, namaFinal: d.namaFinal || '', adaPerbaikan: Boolean(d.adaPerbaikan) }));
+    } else if (dataset === 'kelas_induksi') {
+      arr = Object.entries(db.kelasInduksi || {}).map(([noAkun, d]) => ({ noAkun, ...d }));
+    }
+    if (q) arr = arr.filter((x) => JSON.stringify(x).toLowerCase().includes(q));
+    return { total: arr.length, items: arr.slice(0, limit) };
+  };
+
+  if (action === 'wos.listTokens') {
+    if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+    return { ok: true, data: [...db.wosTokens].reverse().map(({ plainToken: _p, ...rest }) => rest) };
+  }
+
+  if (action === 'wos.createToken') {
+    if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+    const namaAplikasi = String(payload.namaAplikasi || '').trim();
+    if (!namaAplikasi) return { ok: false, message: 'Nama aplikasi wajib diisi.' };
+    const rnd = `${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    const plain = `WOS-${rnd}`;
+    const rec = {
+      tokenId: `WOS-${Date.now()}`,
+      namaAplikasi,
+      deskripsi: String(payload.deskripsi || '').trim(),
+      tokenPrefix: `${plain.slice(0, 10)}••••${plain.slice(-4)}`,
+      scopes: Array.isArray(payload.scopes) && payload.scopes.length ? payload.scopes : ['peserta', 'ringkasan'],
+      status: 'Aktif',
+      expiresAt: String(payload.expiresAt || ''),
+      allowedOrigin: String(payload.allowedOrigin || '*'),
+      requestCount: 0,
+      lastUsedAt: '',
+      createdAt: new Date().toISOString(),
+      createdBy: session.nama,
+    };
+    db.wosTokens.push(rec);
+    writeDb(db);
+    return { ok: true, data: { ...rec, plainToken: plain } };
+  }
+
+  if (action === 'wos.updateToken') {
+    if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+    const idx = db.wosTokens.findIndex((t) => t.tokenId === payload.tokenId);
+    if (idx === -1) return { ok: false, message: 'Token tidak ditemukan.' };
+    const cur = db.wosTokens[idx];
+    let plainToken = '';
+    if (payload.regenerate) {
+      plainToken = `WOS-${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+      cur.tokenPrefix = `${plainToken.slice(0, 10)}••••${plainToken.slice(-4)}`;
+    }
+    if (payload.namaAplikasi !== undefined) cur.namaAplikasi = String(payload.namaAplikasi).trim();
+    if (payload.deskripsi !== undefined) cur.deskripsi = String(payload.deskripsi).trim();
+    if (Array.isArray(payload.scopes)) cur.scopes = payload.scopes;
+    if (payload.status !== undefined) cur.status = payload.status;
+    if (payload.expiresAt !== undefined) cur.expiresAt = payload.expiresAt;
+    if (payload.allowedOrigin !== undefined) cur.allowedOrigin = payload.allowedOrigin || '*';
+    writeDb(db);
+    return { ok: true, data: { tokenId: cur.tokenId, tokenPrefix: cur.tokenPrefix, plainToken, status: cur.status } };
+  }
+
+  if (action === 'wos.deleteToken') {
+    if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+    db.wosTokens = db.wosTokens.filter((t) => t.tokenId !== payload.tokenId);
+    writeDb(db);
+    return { ok: true };
+  }
+
+  if (action === 'wos.getLogs') {
+    if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+    return { ok: true, data: db.wosLogs.slice(0, 50) };
+  }
+
+  if (action === 'wos.adminPreview') {
+    if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+    const res = mockWosDataset(payload.dataset || 'ringkasan', payload);
+    return { ok: true, meta: { dataset: payload.dataset || 'ringkasan', total: res.total, returned: res.items.length }, data: res.items };
+  }
+
   return { ok: false, message: `Action mock tidak dikenal: ${action}` };
 }

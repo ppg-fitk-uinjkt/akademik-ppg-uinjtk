@@ -34,6 +34,7 @@ import {
   Loader2,
   UserCheck,
   FileText,
+  Globe,
 } from 'lucide-react';
 import { subscribeApiLoading } from '../../services/apiClient';
 import { useAuth } from '../../context/AuthContext';
@@ -311,6 +312,7 @@ export default function AppShell({ activeRoute, isNavigating = false, onNavigate
           { key: '/admin/moduls', label: 'Kelola Menu', icon: Sliders },
           { key: '/admin/staff', label: 'Akun & Petugas', icon: ShieldCheck },
           { key: '/admin/settings', label: 'Pengaturan & Tema', icon: Settings },
+          { key: '/admin/web-services', label: 'Web Of Services', icon: Globe },
           { key: '/admin/backup', label: 'Backup & Reset', icon: DatabaseBackup },
           { key: '/admin/logs', label: 'Log Update', icon: History },
         ]

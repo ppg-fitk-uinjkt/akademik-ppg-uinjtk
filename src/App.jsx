@@ -39,6 +39,7 @@ import StaffManagementPage from './pages/admin/StaffManagementPage';
 import SystemSettingsPage from './pages/admin/SystemSettingsPage';
 import BackupRestorePage from './pages/admin/BackupRestorePage';
 import AuditLogPage from './pages/admin/AuditLogPage';
+import WebOfServicesPage from './pages/admin/WebOfServicesPage';
 import ClosedServiceView from './components/shared/ClosedServiceView';
 import StatusBanner from './components/ui/StatusBanner';
 import WaliKelasDashboardPage from './pages/wali-kelas/WaliKelasDashboardPage';
@@ -300,6 +301,7 @@ function PortalRouter() {
       if (route === '/admin/moduls') return <ModuleConfigPage />;
       if (route === '/admin/staff') return <StaffManagementPage />;
       if (route === '/admin/settings') return <SystemSettingsPage />;
+      if (route === '/admin/web-services') return <WebOfServicesPage />;
       if (route === '/admin/backup') return <BackupRestorePage />;
       if (route === '/admin/logs') return <AuditLogPage />;
       return <AdminOverviewPage onNavigate={setRoute} />;

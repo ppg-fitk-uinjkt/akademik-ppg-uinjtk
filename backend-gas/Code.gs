@@ -30,6 +30,8 @@ const SHEETS = {
   LOG_FILE_DRIVE: 'Log_File_Drive',
   SERTIFIKAT_PENDIDIK: 'Data_Serdik',
   DISTRIBUSI_SERDIK: 'Status_Distribusi_Serdik',
+  WOS_TOKENS: 'Web_Services_Tokens',
+  WOS_LOGS: 'Web_Services_Logs',
 };
 
 const MAX_REVISI = 3;
@@ -204,6 +206,9 @@ function isAdminSessionInvalidatingAction_(action) {
     'skl.getMhs',
     'skl.listAdmin',
     'skl.getDriveLogs',
+    'wos.listTokens',
+    'wos.getLogs',
+    'wos.adminPreview',
     'serdik.getMhs',
     'serdik.listAdmin',
     'distribusi.getConfig',
@@ -408,6 +413,10 @@ function doPost(e) {
     }
     if (action === 'public.verifySkl') {
       return jsonOut_(handlePublicVerifySkl_(payload));
+    }
+    if (action === 'wos.fetchData') {
+      const svcTok = String(req.serviceToken || payload.serviceToken || token || '').trim();
+      return jsonOut_(handleWosExternalFetch_(svcTok, payload, String(req.origin || '')));
     }
     if (action === 'auth.loginPeserta') {
       return jsonOut_(handleLoginPeserta_(payload));
@@ -660,6 +669,20 @@ function doPost(e) {
         return respond_(handleExportMultiPeriodBackup_(session, payload));
       case 'admin.createPeriod':
         return respond_(handleCreatePeriod_(session, payload));
+
+      // Web Of Services (Admin)
+      case 'wos.listTokens':
+        return respond_(handleWosListTokens_(session));
+      case 'wos.createToken':
+        return respond_(handleWosCreateToken_(session, payload));
+      case 'wos.updateToken':
+        return respond_(handleWosUpdateToken_(session, payload));
+      case 'wos.deleteToken':
+        return respond_(handleWosDeleteToken_(session, payload));
+      case 'wos.getLogs':
+        return respond_(handleWosGetLogs_(session, payload));
+      case 'wos.adminPreview':
+        return respond_(handleWosAdminPreview_(session, payload));
 
       default:
         return jsonOut_({ ok: false, message: 'Action tidak dikenal: ' + action });
