@@ -693,8 +693,18 @@ export default function AppShell({ activeRoute, isNavigating = false, onNavigate
     </div>
   );
 
+  const portalBgUrl = String(bootstrap.settings?.portalBgUrl || '').trim();
+  const shellBgStyle = portalBgUrl
+    ? {
+        backgroundImage: `linear-gradient(rgba(241, 245, 249, 0.88), rgba(241, 245, 249, 0.92)), url("${portalBgUrl}")`,
+        backgroundSize: 'cover',
+        backgroundPosition: 'center center',
+        backgroundAttachment: 'fixed',
+      }
+    : { backgroundColor: 'var(--ppg-surface)' };
+
   return (
-    <div className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--ppg-surface)' }}>
+    <div className="min-h-screen flex flex-col" style={shellBgStyle}>
       {/* Top Navbar */}
       <header className="sticky top-0 z-30 ppg-header-grad text-white shadow-md">
         <div className="px-3 sm:px-6 min-h-[64px] py-2 flex items-center justify-between gap-2 sm:gap-3">

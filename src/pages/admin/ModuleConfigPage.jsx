@@ -149,6 +149,65 @@ export default function ModuleConfigPage() {
   const [saving, setSaving] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const [dashForm, setDashForm] = useState({
+    statusLayanan: 'Buka',
+    countdownTarget: '',
+    pesanTutup: '',
+  });
+  const [savingDash, setSavingDash] = useState(false);
+
+  const dashMod = (bootstrap.moduls || []).find((m) => m.moduleKey === 'dashboard');
+  React.useEffect(() => {
+    if (dashMod) {
+      setDashForm({
+        statusLayanan: dashMod.statusLayanan === 'Tutup' ? 'Tutup' : 'Buka',
+        countdownTarget: dashMod.countdownTarget || bootstrap.settings?.globalCountdownTarget || '',
+        pesanTutup: dashMod.pesanTutup || bootstrap.settings?.globalClosedMessage || '',
+      });
+    }
+  }, [dashMod, bootstrap.settings?.globalCountdownTarget, bootstrap.settings?.globalClosedMessage]);
+
+  const handleSaveGlobalDashboard = async (nextStatus) => {
+    setSavingDash(true);
+    try {
+      const targetStatus = nextStatus || dashForm.statusLayanan;
+      const baseDash = dashMod || {
+        moduleKey: 'dashboard',
+        namaMenu: 'Portal Dashboard',
+        iconName: 'LayoutDashboard',
+        visibilitas: 'Sembunyikan',
+        tipe: 'internal',
+        targetUrl: '/dashboard',
+        urutan: 0,
+        targetRole: 'peserta',
+      };
+      const res = await callApi('admin.upsertModulConfig', {
+        ...baseDash,
+        statusLayanan: targetStatus,
+        countdownTarget: dashForm.countdownTarget || '',
+        pesanTutup: dashForm.pesanTutup || '',
+      });
+      if (!res?.ok) throw new Error(res?.message || 'Gagal menyimpan status dashboard.');
+      updateModulsLocal(res.data);
+      await callApi('admin.updateSettings', {
+        settings: {
+          globalCountdownTarget: dashForm.countdownTarget || '',
+          globalClosedMessage: dashForm.pesanTutup || '',
+        },
+      });
+      setDashForm((p) => ({ ...p, statusLayanan: targetStatus }));
+      showToast(
+        'success',
+        targetStatus === 'Tutup'
+          ? 'Dashboard dinonaktifkan. Hanya Admin yang dapat masuk melalui /admin.'
+          : 'Dashboard diaktifkan untuk seluruh pengguna.'
+      );
+    } catch (err) {
+      showToast('error', err?.message || 'Gagal memperbarui status dashboard.');
+    } finally {
+      setSavingDash(false);
+    }
+  };
 
   const handleResetDefaultModuls = async () => {
     setResetting(true);
@@ -272,6 +331,71 @@ export default function ModuleConfigPage() {
           </Button>
         </div>
       </div>
+
+      <Card
+        title="Status Global Dashboard Portal"
+        accent={dashForm.statusLayanan === 'Tutup' ? 'orange' : 'emerald'}
+        headerRight={
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge tone={dashForm.statusLayanan === 'Tutup' ? 'danger' : 'success'}>
+              {dashForm.statusLayanan === 'Tutup' ? 'Non-Aktif' : 'Aktif'}
+            </Badge>
+            <Button
+              type="button"
+              variant={dashForm.statusLayanan === 'Tutup' ? 'emerald' : 'danger'}
+              size="sm"
+              icon={Power}
+              loading={savingDash}
+              onClick={() => handleSaveGlobalDashboard(dashForm.statusLayanan === 'Tutup' ? 'Buka' : 'Tutup')}
+            >
+              {dashForm.statusLayanan === 'Tutup' ? 'Aktifkan Dashboard' : 'Non-Aktifkan Dashboard'}
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <FormField label="Status Dashboard">
+              <Select
+                value={dashForm.statusLayanan}
+                onChange={(e) => setDashForm((p) => ({ ...p, statusLayanan: e.target.value }))}
+              >
+                <option value="Buka">Aktif (Semua Pengguna Bisa Masuk)</option>
+                <option value="Tutup">Non-Aktif (Ditutup Semua — Admin via /admin)</option>
+              </Select>
+            </FormField>
+            <FormField label="Countdown Pembukaan (Opsional)">
+              <Input
+                type="datetime-local"
+                value={dashForm.countdownTarget}
+                onChange={(e) => setDashForm((p) => ({ ...p, countdownTarget: e.target.value }))}
+              />
+            </FormField>
+          </div>
+          <FormField label="Catatan">
+            <Textarea
+              rows={2}
+              value={dashForm.pesanTutup}
+              onChange={(e) => setDashForm((p) => ({ ...p, pesanTutup: e.target.value }))}
+              placeholder="Catatan informasi saat dashboard ditutup..."
+            />
+          </FormField>
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <p className="text-xs text-slate-500">
+              Saat <strong>Non-Aktif</strong>, peserta &amp; seluruh petugas melihat layar informasi saja (tanpa tombol). Admin tetap dapat login di <code>/admin</code>.
+            </p>
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              loading={savingDash}
+              onClick={() => handleSaveGlobalDashboard(dashForm.statusLayanan)}
+            >
+              Simpan Status &amp; Catatan
+            </Button>
+          </div>
+        </div>
+      </Card>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
         {displayedModuls.map((mod) => {

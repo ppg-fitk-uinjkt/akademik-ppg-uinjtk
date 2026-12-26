@@ -634,6 +634,10 @@ export async function mockCall(action, payload = {}, token = '') {
   }
 
   if (action === 'auth.loginPeserta') {
+    const dashMod = (db.moduls || []).find((m) => m.moduleKey === 'dashboard');
+    if (dashMod && String(dashMod.statusLayanan || 'Buka').toLowerCase() === 'tutup') {
+      return { ok: false, message: dashMod.pesanTutup || 'Portal PPG sedang ditutup sementara.' };
+    }
     const username = String(payload.username || '').trim();
     const password = String(payload.password || '').trim();
     const p = db.peserta.find((x) => x.noAkun === username && x.nik === password);
@@ -663,6 +667,10 @@ export async function mockCall(action, payload = {}, token = '') {
       return { ok: false, message: 'Akun Anda belum diaktivasi oleh Admin di menu Akun & Petugas.' };
     }
     if (s.statusAkun !== 'Aktif') return { ok: false, message: 'Akun staf sedang dinonaktifkan.' };
+    const dashCheck = (db.moduls || []).find((m) => m.moduleKey === 'dashboard');
+    if (s.role !== 'admin' && dashCheck && String(dashCheck.statusLayanan || 'Buka').toLowerCase() === 'tutup') {
+      return { ok: false, message: dashCheck.pesanTutup || 'Portal sedang ditutup sementara. Hanya Admin yang dapat masuk melalui /admin.' };
+    }
     const defaultPerms = s.role === 'verifikator'
       ? ['verifikasi_lapor_diri']
       : s.role === 'wali_kelas'

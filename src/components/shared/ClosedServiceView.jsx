@@ -31,10 +31,10 @@ export default function ClosedServiceView({
 
   const bgType = s.closedBgType || 'gradient';
   const overlayOpacity = Number.isFinite(Number(s.closedBgOverlay)) ? Number(s.closedBgOverlay) : 0.65;
-  const resolvedBgImage = normalizeBgUrl(s.closedBgImage);
+  const resolvedBgImage = normalizeBgUrl(s.portalBgUrl || s.closedBgImage);
 
   const bgLayerStyle =
-    bgType === 'image' && resolvedBgImage
+    resolvedBgImage && (bgType === 'image' || s.portalBgUrl)
       ? {
           backgroundImage: `url("${resolvedBgImage}")`,
           backgroundSize: 'cover',
@@ -72,38 +72,40 @@ export default function ClosedServiceView({
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-        {onBack && (
-          <button
-            type="button"
-            onClick={onBack}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white text-slate-900 hover:bg-slate-100 text-xs sm:text-sm font-extrabold shadow-lg transition"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            Kembali ke Beranda
-          </button>
-        )}
-        {onSwitchToStaff && (
-          <button
-            type="button"
-            onClick={onSwitchToStaff}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/30 text-white text-xs sm:text-sm font-bold backdrop-blur-sm transition"
-          >
-            <ShieldCheck className="w-4 h-4" />
-            Login Staf / Admin
-          </button>
-        )}
-        {onEnableDevPreview && (
-          <button
-            type="button"
-            onClick={onEnableDevPreview}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs sm:text-sm font-extrabold shadow-lg transition"
-          >
-            <Code2 className="w-4 h-4" />
-            Buka Mode Dev
-          </button>
-        )}
-      </div>
+      {(onBack || onSwitchToStaff || onEnableDevPreview) && (
+        <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+          {onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white text-slate-900 hover:bg-slate-100 text-xs sm:text-sm font-extrabold shadow-lg transition"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              Kembali ke Beranda
+            </button>
+          )}
+          {onSwitchToStaff && (
+            <button
+              type="button"
+              onClick={onSwitchToStaff}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/30 text-white text-xs sm:text-sm font-bold backdrop-blur-sm transition"
+            >
+              <ShieldCheck className="w-4 h-4" />
+              Login Staf / Admin
+            </button>
+          )}
+          {onEnableDevPreview && (
+            <button
+              type="button"
+              onClick={onEnableDevPreview}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs sm:text-sm font-extrabold shadow-lg transition"
+            >
+              <Code2 className="w-4 h-4" />
+              Buka Mode Dev
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 

@@ -19,7 +19,11 @@ export default function LoginPage() {
   const { bootstrap, refreshBootstrap } = useConfig();
   const { showToast } = useToast();
 
-  const [tab, setTab] = useState('peserta'); // 'peserta' | 'staff'
+  const isAdminRoute =
+    typeof window !== 'undefined' &&
+    (/\/admin\/?$/i.test(window.location.pathname) ||
+      new URLSearchParams(window.location.search).get('admin') === '1');
+  const [tab, setTab] = useState(isAdminRoute ? 'staff' : 'peserta'); // 'peserta' | 'staff'
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
@@ -27,7 +31,7 @@ export default function LoginPage() {
   const [error, setError] = useState('');
 
   const isPortalClosed = bootstrap.dashboardStatus === 'tutup';
-  const isGloballyClosed = isPortalClosed && tab === 'peserta' && !devPreviewMode;
+  const isGloballyClosed = isPortalClosed && !isAdminRoute && !devPreviewMode;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -60,24 +64,30 @@ export default function LoginPage() {
   };
 
   if (isGloballyClosed) {
+    const dashMod = (bootstrap.moduls || []).find((m) => m.moduleKey === 'dashboard');
     return (
       <ClosedServiceView
         fullScreen={true}
         title={bootstrap.settings?.globalClosedTitle || 'Akses Portal Ditutup Sementara'}
-        message={bootstrap.settings?.globalClosedMessage || bootstrap.pesanTutup}
-        countdownTarget={bootstrap.settings?.globalCountdownTarget}
+        message={dashMod?.pesanTutup || bootstrap.settings?.globalClosedMessage || bootstrap.pesanTutup}
+        countdownTarget={dashMod?.countdownTarget || bootstrap.settings?.globalCountdownTarget}
         countdownLabel={bootstrap.settings?.globalCountdownLabel || 'Portal Dibuka Kembali Dalam'}
-        onSwitchToStaff={() => {
-          setTab('staff');
-          setError('');
-        }}
-        onEnableDevPreview={enableDevPreview}
       />
     );
   }
 
+  const bgImg = String(bootstrap.settings?.portalBgUrl || bootstrap.settings?.closedBgImage || '').trim();
+  const loginBgStyle = bgImg
+    ? {
+        backgroundImage: `linear-gradient(rgba(15, 23, 42, 0.55), rgba(15, 23, 42, 0.65)), url("${bgImg}")`,
+        backgroundSize: 'cover',
+        backgroundPosition: 'center center',
+        backgroundRepeat: 'no-repeat',
+      }
+    : undefined;
+
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 ppg-hero">
+    <div className="min-h-screen flex items-center justify-center p-4 ppg-hero" style={loginBgStyle}>
       <motion.div
         initial={{ opacity: 0, y: 18 }}
         animate={{ opacity: 1, y: 0 }}

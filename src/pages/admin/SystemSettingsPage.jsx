@@ -143,6 +143,7 @@ export default function SystemSettingsPage() {
   const [form, setForm] = useState({
     namaBatch: '',
     portalLogoUrl: '',
+    portalBgUrl: '',
     templatePakta: '',
     contohFoto: '',
     pesanSambutan: '',
@@ -176,6 +177,7 @@ export default function SystemSettingsPage() {
       setForm({
         namaBatch: bootstrap.settings.namaBatch || '',
         portalLogoUrl: bootstrap.settings.portalLogoUrl || '',
+        portalBgUrl: bootstrap.settings.portalBgUrl || '',
         templatePakta: bootstrap.settings.templatePakta || '',
         contohFoto: bootstrap.settings.contohFoto || '',
         pesanSambutan: bootstrap.settings.pesanSambutan || '',
@@ -229,6 +231,24 @@ export default function SystemSettingsPage() {
       setForm((p) => ({ ...p, portalLogoUrl: dataUrl }));
       updateSettingsLocal({ portalLogoUrl: dataUrl });
       showToast('success', 'Logo & favicon diperbarui (klik Simpan Semua Pengaturan untuk menyimpan permanen).');
+    };
+    reader.readAsDataURL(f);
+  };
+
+  const handleUploadPortalBg = (e) => {
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (!f) return;
+    if (f.size > 2 * 1024 * 1024) {
+      showToast('error', 'Ukuran gambar background maksimal 2 MB.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = String(reader.result || '');
+      setForm((p) => ({ ...p, portalBgUrl: dataUrl, closedBgImage: dataUrl, closedBgType: 'image' }));
+      updateSettingsLocal({ portalBgUrl: dataUrl, closedBgImage: dataUrl, closedBgType: 'image' });
+      showToast('success', 'Background portal diperbarui (klik Simpan Semua Pengaturan untuk menyimpan permanen).');
     };
     reader.readAsDataURL(f);
   };
@@ -660,6 +680,48 @@ export default function SystemSettingsPage() {
                       onClick={() => {
                         setForm((p) => ({ ...p, portalLogoUrl: '' }));
                         updateSettingsLocal({ portalLogoUrl: '' });
+                      }}
+                    >
+                      Reset
+                    </Button>
+                  )}
+                </div>
+              </FormField>
+            </div>
+          </div>
+
+          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center gap-4">
+            <div className="w-24 h-16 rounded-2xl bg-white border border-slate-200 flex items-center justify-center overflow-hidden shrink-0 shadow-sm">
+              {form.portalBgUrl ? (
+                <img src={form.portalBgUrl} alt="Background Portal" className="w-full h-full object-cover" />
+              ) : (
+                <span className="text-[10px] font-bold text-slate-400">Default</span>
+              )}
+            </div>
+            <div className="flex-1 space-y-2">
+              <FormField label="Background Portal (Tampil di Semua Layar Termasuk Countdown & Login — Maks 2MB)">
+                <div className="flex flex-wrap gap-2">
+                  <Input
+                    value={form.portalBgUrl}
+                    placeholder="https://... atau unggah gambar background"
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setForm((p) => ({ ...p, portalBgUrl: val, closedBgImage: val, ...(val ? { closedBgType: 'image' } : {}) }));
+                      updateSettingsLocal({ portalBgUrl: val, closedBgImage: val, ...(val ? { closedBgType: 'image' } : {}) });
+                    }}
+                    className="flex-1 min-w-[200px]"
+                  />
+                  <label className="min-h-[42px] inline-flex items-center px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold cursor-pointer hover:bg-slate-100">
+                    Unggah Background
+                    <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={handleUploadPortalBg} />
+                  </label>
+                  {form.portalBgUrl && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setForm((p) => ({ ...p, portalBgUrl: '', closedBgImage: '', closedBgType: 'gradient' }));
+                        updateSettingsLocal({ portalBgUrl: '', closedBgImage: '', closedBgType: 'gradient' });
                       }}
                     >
                       Reset

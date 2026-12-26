@@ -70,6 +70,11 @@ function handlePublicBootstrap_() {
 }
 
 function handleLoginPeserta_(payload) {
+  const moduls = getModulConfigList_();
+  const dashMod = moduls.find(function(m) { return m.moduleKey === 'dashboard'; });
+  if (dashMod && String(dashMod.statusLayanan || 'Buka').toLowerCase() === 'tutup') {
+    return { ok: false, message: dashMod.pesanTutup || 'Portal PPG sedang ditutup sementara.' };
+  }
   const username = cleanNoPeserta_(payload.username || '');
   const password = String(payload.password || '').trim();
   if (!username || !password) {
@@ -142,6 +147,11 @@ function handleLoginStaff_(payload) {
       }
       const permsRaw = r[9] ? tryParseJsonSafe_(r[9]) : null;
       const roleNormalized = String(r[4]).trim().toLowerCase(); // 'admin' | 'wali_kelas' | 'verifikator' | 'petugas'
+      const modulsCheck = getModulConfigList_();
+      const dashCheck = modulsCheck.find(function(m) { return m.moduleKey === 'dashboard'; });
+      if (roleNormalized !== 'admin' && dashCheck && String(dashCheck.statusLayanan || 'Buka').toLowerCase() === 'tutup') {
+        return { ok: false, message: dashCheck.pesanTutup || 'Portal sedang ditutup sementara. Hanya Admin yang dapat masuk melalui /admin.' };
+      }
       const defaultPerms = roleNormalized === 'verifikator'
         ? ['verifikasi_lapor_diri']
         : roleNormalized === 'wali_kelas'
