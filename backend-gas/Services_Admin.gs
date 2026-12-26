@@ -20,15 +20,15 @@ function getDefaultCoreModuls_() {
     ['generate-skl', 'Generate SKL', 'FileText', 'Buka', 'Muncul', 'internal', '/generate-skl', 'Layanan Generate SKL belum dibuka.', 8, now, '', 'peserta'],
     ['sertifikat-pendidik', 'Sertifikat Pendidik', 'Award', 'Buka', 'Muncul', 'internal', '/sertifikat-pendidik', 'Layanan Sertifikat Pendidik belum dibuka.', 9, now, '', 'peserta'],
     ['distribusi-serdik', 'Distribusi Serdik', 'PackageCheck', 'Buka', 'Muncul', 'internal', '/distribusi-serdik', 'Konfirmasi distribusi Sertifikat Pendidik sedang ditutup.', 10, now, '', 'peserta'],
-    // Menu Dosen / Wali Kelas / Verifikator / Petugas
-    ['staff-data-umum', 'Data Peserta Umum', 'Users', 'Buka', 'Muncul', 'internal', '/staf/data-umum', 'Laman Data Peserta Umum sedang ditutup.', 20, now, '', 'staff_all'],
-    ['staff-data-kelas', 'Data Per Kelas', 'GraduationCap', 'Buka', 'Muncul', 'internal', '/staf/data-kelas', 'Laman Data Per Kelas sedang ditutup.', 21, now, '', 'dosen'],
-    ['staff-kelas-induksi', 'Data Kelas Induksi', 'BookMarked', 'Buka', 'Muncul', 'internal', '/staf/kelas-induksi', 'Laman Data Kelas Induksi sedang ditutup.', 22, now, '', 'staff_all'],
-    ['staff-penilai-rpl', 'RPL (Live Penilaian RPL)', 'BookOpenCheck', 'Buka', 'Muncul', 'internal', '/verifikator/rpl', 'Laman Penilai RPL sedang ditutup.', 23, now, '', 'penilai'],
-    ['staff-verif-ukin', 'Pra UKIN (Live Verifikasi Pra UKIN)', 'Video', 'Buka', 'Muncul', 'internal', '/verifikator/pra-ukin', 'Laman Verifikasi Pra UKIN sedang ditutup.', 24, now, '', 'penilai'],
-    ['staff-walas-grup', 'Pembagian Kelas (Live Konfirmasi Walas)', 'UsersRound', 'Buka', 'Muncul', 'internal', '/wali-kelas/grup', 'Laman Konfirmasi Wali Kelas sedang ditutup.', 25, now, '', 'dosen'],
-    ['staff-verif-linieritas', 'Verifikasi Linieritas', 'BadgeCheck', 'Buka', 'Sembunyikan', 'internal', '/verifikator', 'Laman Verifikator Linieritas sedang ditutup.', 26, now, '', 'verifikator'],
-    ['staff-distribusi-serdik', 'Isi Distribusi Serdik', 'PackageCheck', 'Buka', 'Sembunyikan', 'internal', '/petugas/distribusi/isi', 'Laman Petugas Distribusi Serdik sedang ditutup.', 27, now, '', 'petugas'],
+    // Menu Petugas / Dosen / Wali Kelas / Verifikator / Penilai (sesuai default resmi)
+    ['staff-data-umum', 'Data Peserta Umum', 'Users', 'Tutup', 'Sembunyikan', 'internal', '/staf/data-umum', 'Laman Data Peserta Umum sedang ditutup.', 1, now, '', 'staff_all'],
+    ['staff-data-kelas', 'Data Per Kelas', 'GraduationCap', 'Buka', 'Muncul', 'internal', '/staf/data-kelas', 'Laman Data Per Kelas sedang ditutup.', 1, now, '', 'staff_all'],
+    ['staff-walas-grup', 'Konfirmasi Mahasiswa', 'UsersRound', 'Buka', 'Muncul', 'internal', '/wali-kelas/grup', 'Laman Wali Kelas sedang ditutup.', 2, now, '', 'staff_all'],
+    ['staff-kelas-induksi', 'Data Kelas Induksi', 'BookMarked', 'Buka', 'Muncul', 'internal', '/staf/kelas-induksi', 'Laman Data Kelas Induksi sedang ditutup.', 5, now, '', 'staff_all'],
+    ['staff-verif-linieritas', 'Verifikasi Linieritas', 'BadgeCheck', 'Buka', 'Sembunyikan', 'internal', '/verifikator', 'Laman Verifikator Linieritas sedang ditutup.', 20, now, '', 'dosen'],
+    ['staff-penilai-rpl', 'Penilaian RPL', 'BookOpenCheck', 'Buka', 'Muncul', 'internal', '/verifikator/rpl', 'Laman Penilai RPL sedang ditutup.', 21, now, '', 'penilai'],
+    ['staff-verif-ukin', 'Verifikasi Pra UKIN', 'Video', 'Buka', 'Muncul', 'internal', '/verifikator/pra-ukin', 'Laman Verifikator Pra UKIN sedang ditutup.', 22, now, '', 'penilai'],
+    ['staff-distribusi-serdik', 'Isi Distribusi Serdik', 'PackageCheck', 'Buka', 'Sembunyikan', 'internal', '/petugas/distribusi/isi', 'Laman Petugas Distribusi Serdik sedang ditutup.', 23, now, '', 'dosen'],
   ];
 }
 
