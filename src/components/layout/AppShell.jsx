@@ -546,8 +546,6 @@ export default function AppShell({ activeRoute, isNavigating = false, onNavigate
                   ? mod.targetUrl || `/${mod.moduleKey}`
                   : `/embed/${mod.moduleKey}`;
               const isActive = activeRoute === route;
-              const isClosed = mod.statusLayanan === 'Tutup';
-              const isFormClosed = mod.statusLayanan === 'Tutup Form';
               return (
                 <button
                   key={mod.moduleKey}
@@ -561,19 +559,11 @@ export default function AppShell({ activeRoute, isNavigating = false, onNavigate
                     <Icon className="w-4 h-4 shrink-0" />
                     <span className="text-left leading-snug line-clamp-2 break-words">{mod.namaMenu}</span>
                   </span>
-                  <span className="flex items-center gap-1 shrink-0">
-                    {isClosed && (
-                      <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-md bg-red-500/90 text-white">
-                        Tutup
-                      </span>
-                    )}
-                    {isFormClosed && (
-                      <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-md bg-amber-500/90 text-white">
-                        Hasil
-                      </span>
-                    )}
-                    {mod.tipe === 'tab' && <ExternalLink className="w-3.5 h-3.5 opacity-80" />}
-                  </span>
+                  {mod.tipe === 'tab' && (
+                    <span className="flex items-center gap-1 shrink-0">
+                      <ExternalLink className="w-3.5 h-3.5 opacity-80" />
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -650,14 +640,11 @@ export default function AppShell({ activeRoute, isNavigating = false, onNavigate
                   <Icon className="w-4 h-4 shrink-0" />
                   <span className="text-left leading-snug line-clamp-2 break-words">{item.label}</span>
                 </span>
-                <span className="flex items-center gap-1 shrink-0">
-                  {item.closed && (
-                    <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-md bg-red-500/90 text-white">
-                      Tutup
-                    </span>
-                  )}
-                  {item.mod?.tipe === 'tab' && <ExternalLink className="w-3.5 h-3.5 opacity-80" />}
-                </span>
+                {item.mod?.tipe === 'tab' && (
+                  <span className="flex items-center gap-1 shrink-0">
+                    <ExternalLink className="w-3.5 h-3.5 opacity-80" />
+                  </span>
+                )}
               </button>
             );
           })
