@@ -285,7 +285,8 @@ export default function ModuleConfigPage() {
   const seenKeys = new Set();
   rawModuls.forEach((m) => {
     const k = String(m?.moduleKey || '').trim();
-    if (!k || seenKeys.has(k)) return;
+    // Portal Dashboard sudah terpusat di kartu kontrol paling atas
+    if (!k || k === 'dashboard' || seenKeys.has(k)) return;
     seenKeys.add(k);
     allModuls.push(m);
   });
