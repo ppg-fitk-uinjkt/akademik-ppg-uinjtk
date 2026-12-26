@@ -3,6 +3,7 @@ import {
   BadgeCheck,
   BookOpenCheck,
   ClipboardCheck,
+  Download,
   FileText,
   FolderOpen,
   PackageCheck,
@@ -13,7 +14,9 @@ import {
 } from 'lucide-react';
 import { callApi } from '../../services/apiClient';
 import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
 import { useMonitoringData } from '../../services/monitoringStore';
+import { downloadStaffPesertaDataExportXlsx } from '../../utils/excelTemplateUtils';
 import Card from '../../components/ui/Card';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
@@ -40,6 +43,7 @@ const RPL_LINK_ITEMS = [
  */
 export default function StaffPesertaDataPage({ mode = 'umum', onNavigate }) {
   const { user, role } = useAuth();
+  const { showToast } = useToast();
   const userPerms = Array.isArray(user?.permissions) ? user.permissions : [];
   const isAdmin = user?.role === 'admin' || userPerms.includes('ALL');
 
@@ -254,6 +258,38 @@ export default function StaffPesertaDataPage({ mode = 'umum', onNavigate }) {
               Verifikasi Linieritas
             </Button>
           )}
+          <Button
+            variant="emerald"
+            size="sm"
+            icon={Download}
+            disabled={!filtered.length}
+            onClick={async () => {
+              const label =
+                scopeKelas !== 'ALL'
+                  ? scopeKelas
+                  : kelasFilter !== 'ALL'
+                  ? kelasFilter
+                  : 'Semua_Kelas';
+              const total = await downloadStaffPesertaDataExportXlsx({
+                rows: filtered,
+                distMap,
+                mode,
+                kelasLabel: label,
+                permissions: {
+                  canViewLapor,
+                  canViewRpl,
+                  canViewUkin,
+                  canViewDist,
+                },
+              });
+              showToast(
+                'success',
+                `Export Excel (${total} peserta) berhasil diunduh.`
+              );
+            }}
+          >
+            Export Excel (.xlsx)
+          </Button>
           <Button
             variant="outline"
             size="sm"

@@ -2470,3 +2470,100 @@ export async function downloadKonfirmasiWalasExportXlsx(students = []) {
   );
   return dataRows.length;
 }
+
+export async function downloadStaffPesertaDataExportXlsx({
+  rows = [],
+  distMap = {},
+  mode = 'kelas',
+  kelasLabel = 'Semua_Kelas',
+  permissions = {},
+} = {}) {
+  const {
+    canViewLapor = false,
+    canViewRpl = false,
+    canViewUkin = false,
+    canViewDist = false,
+  } = permissions;
+
+  const headers = [
+    'No',
+    'Nomor Akun',
+    'NIM',
+    'Nama Lengkap',
+    'Bidang Studi',
+    'Kelas',
+    'Wali Kelas',
+    'Lapor Diri',
+    ...(canViewLapor ? ['Revisi Lapor Diri'] : []),
+    'RPL',
+    ...(canViewRpl ? ['Revisi RPL', 'Link Pedagogik', 'Link Perangkat', 'Link Profesional', 'Link Administrasi', 'Link Inovasi'] : []),
+    'Pra UKIN (Video)',
+    'Pra UKIN (Perangkat)',
+    ...(canViewUkin ? ['Verifikasi Video', 'Verifikasi Perangkat', 'Link Video UKIN', 'Link Perangkat UKIN'] : []),
+    'Konfirmasi Distribusi Serdik',
+    ...(canViewDist ? ['Metode Distribusi', 'Status Distribusi', 'Status Penerimaan Paket'] : []),
+  ];
+
+  const dataRows = (rows || []).map((r, idx) => {
+    const dist = distMap[r.noAkun];
+    const laporFilled = Boolean(r.laporDiri?.filled);
+    const rplFilled = Boolean(r.rpl?.filled);
+    const hasVid = Boolean(r.praUkin?.linkVideo);
+    const hasPer = Boolean(r.praUkin?.linkPerangkat);
+    const distOk = Boolean(dist?.alreadySubmitted);
+
+    return [
+      String(idx + 1),
+      String(r.noAkun || ''),
+      String(r.nim || '-'),
+      String(r.nama || ''),
+      String(r.mapel || '-'),
+      String(r.kelas || 'Belum Diplot'),
+      String(r.waliKelas || '-'),
+      laporFilled ? 'Sudah' : 'Belum',
+      ...(canViewLapor ? [laporFilled ? `Rev ${r.laporDiri?.revisiStatus || 0}/3` : '-'] : []),
+      rplFilled ? 'Sudah' : 'Belum',
+      ...(canViewRpl
+        ? [
+            rplFilled ? `Rev ${r.rpl?.revisiStatus || 0}/3` : '-',
+            r.rpl?.pedagogik || '',
+            r.rpl?.perangkat || '',
+            r.rpl?.profesional || '',
+            r.rpl?.administrasi || '',
+            r.rpl?.inovasi || '',
+          ]
+        : []),
+      hasVid ? 'Sudah' : 'Belum',
+      hasPer ? 'Sudah' : 'Belum',
+      ...(canViewUkin
+        ? [
+            r.praUkin?.verifVideo || 'Belum Dinilai',
+            r.praUkin?.verifPerangkat || 'Belum Dinilai',
+            r.praUkin?.linkVideo || '',
+            r.praUkin?.linkPerangkat || '',
+          ]
+        : []),
+      distOk ? 'Sudah' : 'Belum',
+      ...(canViewDist
+        ? [
+            dist?.metode || '-',
+            dist?.statusDistribusi || '-',
+            dist?.konfirmasiStatus || '-',
+          ]
+        : []),
+    ];
+  });
+
+  const safeKelas = String(kelasLabel || 'Semua_Kelas')
+    .replace(/[^a-zA-Z0-9_-]+/g, '_')
+    .slice(0, 40);
+  const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  const prefix = mode === 'umum' ? 'Export_Data_Peserta_Umum' : 'Export_Data_Per_Kelas';
+  await triggerXlsxDownload(
+    `${prefix}_${safeKelas}_${stamp}.xlsx`,
+    mode === 'umum' ? 'Data_Peserta_Umum' : 'Data_Per_Kelas',
+    headers,
+    dataRows
+  );
+  return dataRows.length;
+}
