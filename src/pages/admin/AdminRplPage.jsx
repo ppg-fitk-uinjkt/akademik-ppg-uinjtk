@@ -28,12 +28,14 @@ import { useConfig } from '../../context/ConfigContext';
 import { useToast } from '../../context/ToastContext';
 import { downloadRplExportXlsx } from '../../utils/excelTemplateUtils';
 import {
+  DEFAULT_LPTK_SHARED_TABLE,
   DEFAULT_RPL_SUB_INDIKATOR,
   RPL_MAX_REVISI,
   getRplAssessmentProgress,
   getRplComponents,
   hasAnyKelasInPeserta,
   hasRealKelas,
+  normalizeLptkSharedTable,
 } from '../../utils/rplUtils';
 import { formatWibDateTime } from '../../utils/dateUtils';
 import Card from '../../components/ui/Card';
@@ -406,6 +408,97 @@ export default function AdminRplPage({ viewMode = 'monitoring', onNavigate }) {
       if (list.length <= 1) return prev;
       list.splice(subIdx, 1);
       next.komponen[compIdx].subIndikator = list;
+      return next;
+    });
+  };
+
+  // Shared Table (1 tabel untuk 5 RPL) handlers
+  const setLptkMode = (nextMode) => {
+    setRubrik((prev) => {
+      const next = structuredClone(prev);
+      next.lptkMode = nextMode;
+      if (!next.sharedTable) next.sharedTable = normalizeLptkSharedTable(DEFAULT_LPTK_SHARED_TABLE);
+      return next;
+    });
+  };
+
+  const updateSharedColVal = (colIdx, val) => {
+    setRubrik((prev) => {
+      const next = structuredClone(prev);
+      const tbl = normalizeLptkSharedTable(next.sharedTable);
+      tbl.columns[colIdx].nilai = val === '' ? '' : Number(val);
+      next.sharedTable = tbl;
+      return next;
+    });
+  };
+
+  const addSharedCol = () => {
+    setRubrik((prev) => {
+      const next = structuredClone(prev);
+      const tbl = normalizeLptkSharedTable(next.sharedTable);
+      const newId = `col_${Date.now()}`;
+      tbl.columns.push({ id: newId, nilai: '' });
+      tbl.rows.forEach((r) => {
+        if (!r.deskripsi) r.deskripsi = {};
+        r.deskripsi[newId] = '';
+      });
+      next.sharedTable = tbl;
+      return next;
+    });
+  };
+
+  const removeSharedCol = (colIdx) => {
+    setRubrik((prev) => {
+      const next = structuredClone(prev);
+      const tbl = normalizeLptkSharedTable(next.sharedTable);
+      if (tbl.columns.length <= 1) return prev;
+      const removed = tbl.columns.splice(colIdx, 1)[0];
+      if (removed?.id) tbl.rows.forEach((r) => { if (r.deskripsi) delete r.deskripsi[removed.id]; });
+      next.sharedTable = tbl;
+      return next;
+    });
+  };
+
+  const updateSharedRowLabel = (rowIdx, val) => {
+    setRubrik((prev) => {
+      const next = structuredClone(prev);
+      const tbl = normalizeLptkSharedTable(next.sharedTable);
+      tbl.rows[rowIdx].label = val;
+      next.sharedTable = tbl;
+      return next;
+    });
+  };
+
+  const updateSharedRowDesk = (rowIdx, colId, val) => {
+    setRubrik((prev) => {
+      const next = structuredClone(prev);
+      const tbl = normalizeLptkSharedTable(next.sharedTable);
+      if (!tbl.rows[rowIdx].deskripsi) tbl.rows[rowIdx].deskripsi = {};
+      tbl.rows[rowIdx].deskripsi[colId] = val;
+      next.sharedTable = tbl;
+      return next;
+    });
+  };
+
+  const addSharedRow = () => {
+    setRubrik((prev) => {
+      const next = structuredClone(prev);
+      const tbl = normalizeLptkSharedTable(next.sharedTable);
+      const desk = {};
+      tbl.columns.forEach((c) => { desk[c.id] = ''; });
+      tbl.rows.push({ id: `sub_${Date.now()}`, label: 'Sub-Indikator Baru', deskripsi: desk });
+      next.sharedTable = tbl;
+      return next;
+    });
+  };
+
+  const removeSharedRow = (rowIdx) => {
+    setRubrik((prev) => {
+      const next = structuredClone(prev);
+      const tbl = normalizeLptkSharedTable(next.sharedTable);
+      if (tbl.rows.length <= 1) return prev;
+      tbl.rows.splice(rowIdx, 1);
+      next.sharedTable = tbl;
       return next;
     });
   };
@@ -1169,10 +1262,167 @@ export default function AdminRplPage({ viewMode = 'monitoring', onNavigate }) {
                   onChange={(e) => setRubrik((p) => ({ ...p, deskripsi: e.target.value }))}
                 />
               </FormField>
+
+              <div className="pt-2 border-t border-slate-100">
+                <p className="text-xs font-bold text-slate-700 mb-2">Pilih Mode Rubrik LPTK:</p>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setLptkMode('per_komponen')}
+                    className={`text-left p-3.5 rounded-xl border-2 transition ${
+                      rubrik.lptkMode !== 'tabel_bersama'
+                        ? 'border-blue-600 bg-blue-50/70 ring-2 ring-blue-500/20'
+                        : 'border-slate-200 bg-white hover:border-blue-300'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-extrabold text-slate-900">Opsi 1: Rubrik Per Komponen</span>
+                      <Badge tone={rubrik.lptkMode !== 'tabel_bersama' ? 'info' : 'neutral'}>
+                        {rubrik.lptkMode !== 'tabel_bersama' ? 'Dipilih' : 'Pilih'}
+                      </Badge>
+                    </div>
+                    <p className="text-[11px] text-slate-600 mt-1">Skala level &amp; deskripsi diatur terpisah pada masing-masing 5 komponen RPL.</p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setLptkMode('tabel_bersama')}
+                    className={`text-left p-3.5 rounded-xl border-2 transition ${
+                      rubrik.lptkMode === 'tabel_bersama'
+                        ? 'border-cyan-600 bg-cyan-50/70 ring-2 ring-cyan-500/20'
+                        : 'border-slate-200 bg-white hover:border-cyan-300'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-extrabold text-slate-900">Opsi 2: Rubrik Dalam Tabel (1 Tabel untuk 5 RPL)</span>
+                      <Badge tone={rubrik.lptkMode === 'tabel_bersama' ? 'success' : 'neutral'}>
+                        {rubrik.lptkMode === 'tabel_bersama' ? 'Dipilih' : 'Pilih'}
+                      </Badge>
+                    </div>
+                    <p className="text-[11px] text-slate-600 mt-1">1 tabel sub-indikator bersama (90 / 80 / 70) dipakai untuk 5 RPL; nilai tiap RPL = rata-rata sub-indikator.</p>
+                  </button>
+                </div>
+              </div>
             </div>
           </Card>
 
-          {(rubrik.komponen || []).map((comp, cIdx) => {
+          {rubrik.lptkMode === 'tabel_bersama' && (() => {
+            const tbl = normalizeLptkSharedTable(rubrik.sharedTable);
+            return (
+              <>
+                <Card
+                  title="Tabel Rubrik Bersama LPTK (Berlaku untuk 5 Komponen RPL)"
+                  headerRight={
+                    <div className="flex flex-wrap gap-2">
+                      <Button variant="outline" size="sm" icon={Plus} onClick={addSharedCol}>
+                        Tambah Kolom Nilai
+                      </Button>
+                      <Button variant="outline" size="sm" icon={Plus} onClick={addSharedRow}>
+                        Tambah Sub-Indikator
+                      </Button>
+                    </div>
+                  }
+                >
+                  <div className="border border-slate-300 rounded-xl overflow-hidden">
+                    <div className="overflow-x-auto">
+                      <table className="w-full border-collapse text-xs min-w-[780px]">
+                        <thead>
+                          <tr>
+                            <th className="border border-slate-300 bg-slate-100 px-3 py-2 text-center font-extrabold text-slate-900 w-[230px]">
+                              Indikator / Nilai
+                            </th>
+                            {tbl.columns.map((col, cIdx) => (
+                              <th key={col.id} className="border border-slate-300 bg-slate-100 px-2 py-1.5 min-w-[180px]">
+                                <div className="flex items-center gap-1">
+                                  <input
+                                    type="number"
+                                    step="1"
+                                    value={col.nilai}
+                                    onChange={(e) => updateSharedColVal(cIdx, e.target.value)}
+                                    placeholder="Nilai"
+                                    className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1 text-center font-extrabold text-slate-900 text-xs"
+                                  />
+                                  <button
+                                    type="button"
+                                    title="Hapus kolom"
+                                    disabled={tbl.columns.length <= 1}
+                                    onClick={() => removeSharedCol(cIdx)}
+                                    className="p-1 rounded-md text-slate-400 hover:text-red-600 hover:bg-red-50 disabled:opacity-30"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {tbl.rows.map((row, rIdx) => (
+                            <tr key={row.id} className="align-top bg-white">
+                              <td className="border border-slate-300 p-2 bg-slate-50/70">
+                                <div className="flex items-start gap-1">
+                                  <textarea
+                                    rows={3}
+                                    value={row.label}
+                                    onChange={(e) => updateSharedRowLabel(rIdx, e.target.value)}
+                                    placeholder="Nama sub-indikator..."
+                                    className="w-full rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-900 resize-y"
+                                  />
+                                  <button
+                                    type="button"
+                                    title="Hapus sub-indikator"
+                                    disabled={tbl.rows.length <= 1}
+                                    onClick={() => removeSharedRow(rIdx)}
+                                    className="p-1 rounded-md text-slate-400 hover:text-red-600 hover:bg-red-50 disabled:opacity-30"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </td>
+                              {tbl.columns.map((col) => (
+                                <td key={col.id} className="border border-slate-300 p-1.5">
+                                  <Textarea
+                                    rows={3}
+                                    value={row.deskripsi?.[col.id] || ''}
+                                    onChange={(e) => updateSharedRowDesk(rIdx, col.id, e.target.value)}
+                                    placeholder="Isi deskripsi indikator..."
+                                    className="text-xs leading-snug"
+                                  />
+                                </td>
+                              ))}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </Card>
+
+                <Card title="Daftar 5 Komponen RPL (Menggunakan Tabel Bersama di Atas)">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {(rubrik.komponen || []).map((comp, cIdx) => (
+                      <div key={comp.key} className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                        <FormField label={`Judul Komponen ${cIdx + 1}`}>
+                          <Input
+                            value={comp.judul}
+                            onChange={(e) => updateKomponenField(cIdx, 'judul', e.target.value)}
+                          />
+                        </FormField>
+                        <FormField label="Redaksi Singkat">
+                          <Input
+                            value={comp.redaksi}
+                            onChange={(e) => updateKomponenField(cIdx, 'redaksi', e.target.value)}
+                          />
+                        </FormField>
+                      </div>
+                    ))}
+                  </div>
+                </Card>
+              </>
+            );
+          })()}
+
+          {rubrik.lptkMode !== 'tabel_bersama' && (rubrik.komponen || []).map((comp, cIdx) => {
             const subList = Array.isArray(comp.subIndikator) && comp.subIndikator.length
               ? comp.subIndikator
               : DEFAULT_RPL_SUB_INDIKATOR;

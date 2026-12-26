@@ -285,6 +285,43 @@ const INITIAL_DB = {
   rplRubrik: {
     judul: 'Rubrik Penilaian Portofolio RPL (6 Tahun Terakhir)',
     deskripsi: 'Berikan nilai dan catatan berdasarkan bukti pada folder Google Drive peserta. Nilai & redaksi rubrik dapat diubah sewaktu-waktu oleh Admin.',
+    lptkMode: 'per_komponen',
+    sharedTable: {
+      columns: [
+        { id: 'col_90', nilai: 90 },
+        { id: 'col_80', nilai: 80 },
+        { id: 'col_70', nilai: 70 },
+      ],
+      rows: [
+        {
+          id: 'sub_1',
+          label: 'Keterbukaan (Aksesibilitas Dokumen)',
+          deskripsi: {
+            col_90: 'Dokumen dapat dibuka dan seluruh isi dapat diakses dengan baik.',
+            col_80: 'Dokumen dapat dibuka, tetapi sebagian isi kosong atau tidak dapat diakses.',
+            col_70: 'Dokumen tidak dapat dibuka atau diakses.',
+          },
+        },
+        {
+          id: 'sub_2',
+          label: 'Kelengkapan Dokumen',
+          deskripsi: {
+            col_90: 'Seluruh dokumen yang dipersyaratkan tersedia secara lengkap.',
+            col_80: 'Sebagian besar dokumen tersedia, tetapi masih ada beberapa yang belum terpenuhi.',
+            col_70: 'Sebagian besar dokumen yang dipersyaratkan belum tersedia.',
+          },
+        },
+        {
+          id: 'sub_3',
+          label: 'Kualitas dan Kesesuaian Dokumen',
+          deskripsi: {
+            col_90: 'Dokumen berkualitas baik, sesuai ketentuan, tersusun sistematis, dan memiliki informasi yang jelas.',
+            col_80: 'Dokumen cukup baik dan sesuai, tetapi masih terdapat beberapa kekurangan.',
+            col_70: 'Dokumen kurang berkualitas, tidak sesuai ketentuan, dan memiliki banyak kekurangan.',
+          },
+        },
+      ],
+    },
     isFixed: false,
     fixedAt: '',
     fixedVersion: 0,
@@ -1375,14 +1412,23 @@ async function mockCallInner(action, payload = {}, token = '') {
   const normalizeMockRubrik = (raw) => {
     const defSubs = ['Keterbukaan (Aksesibilitas Dokumen)', 'Kelengkapan Dokumen', 'Kualitas dan Kesesuaian Dokumen'];
     const base = raw && typeof raw === 'object' ? raw : INITIAL_DB.rplRubrik;
+    const lptkMode = base.lptkMode === 'tabel_bersama' ? 'tabel_bersama' : 'per_komponen';
+    const sharedTable = base.sharedTable && Array.isArray(base.sharedTable.columns) && Array.isArray(base.sharedTable.rows)
+      ? base.sharedTable
+      : INITIAL_DB.rplRubrik.sharedTable;
+    const sharedLabels = sharedTable.rows.map((r) => String(r.label || '').trim()).filter(Boolean);
     return {
       ...base,
+      lptkMode,
+      sharedTable,
       isFixed: Boolean(base.isFixed),
       fixedAt: String(base.fixedAt || ''),
       fixedVersion: Number(base.fixedVersion || 0),
       komponen: (Array.isArray(base.komponen) && base.komponen.length ? base.komponen : INITIAL_DB.rplRubrik.komponen).map((c) => ({
         ...c,
-        subIndikator: Array.isArray(c.subIndikator) && c.subIndikator.length
+        subIndikator: lptkMode === 'tabel_bersama' && sharedLabels.length
+          ? [...sharedLabels]
+          : Array.isArray(c.subIndikator) && c.subIndikator.length
           ? c.subIndikator.map((s) => String(s || '').trim()).filter(Boolean)
           : [...defSubs],
       })),

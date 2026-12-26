@@ -150,11 +150,80 @@ function getDefaultRplSubIndikator_() {
   ];
 }
 
+function getDefaultLptkSharedTable_() {
+  return {
+    columns: [
+      { id: 'col_90', nilai: 90 },
+      { id: 'col_80', nilai: 80 },
+      { id: 'col_70', nilai: 70 },
+    ],
+    rows: [
+      {
+        id: 'sub_1',
+        label: 'Keterbukaan (Aksesibilitas Dokumen)',
+        deskripsi: {
+          col_90: 'Dokumen dapat dibuka dan seluruh isi dapat diakses dengan baik.',
+          col_80: 'Dokumen dapat dibuka, tetapi sebagian isi kosong atau tidak dapat diakses.',
+          col_70: 'Dokumen tidak dapat dibuka atau diakses.',
+        },
+      },
+      {
+        id: 'sub_2',
+        label: 'Kelengkapan Dokumen',
+        deskripsi: {
+          col_90: 'Seluruh dokumen yang dipersyaratkan tersedia secara lengkap.',
+          col_80: 'Sebagian besar dokumen tersedia, tetapi masih ada beberapa yang belum terpenuhi.',
+          col_70: 'Sebagian besar dokumen yang dipersyaratkan belum tersedia.',
+        },
+      },
+      {
+        id: 'sub_3',
+        label: 'Kualitas dan Kesesuaian Dokumen',
+        deskripsi: {
+          col_90: 'Dokumen berkualitas baik, sesuai ketentuan, tersusun sistematis, dan memiliki informasi yang jelas.',
+          col_80: 'Dokumen cukup baik dan sesuai, tetapi masih terdapat beberapa kekurangan.',
+          col_70: 'Dokumen kurang berkualitas, tidak sesuai ketentuan, dan memiliki banyak kekurangan.',
+        },
+      },
+    ],
+  };
+}
+
+function normalizeLptkSharedTable_(rawTable) {
+  const def = getDefaultLptkSharedTable_();
+  const base = rawTable && typeof rawTable === 'object' ? rawTable : def;
+  const cols = Array.isArray(base.columns) && base.columns.length > 0
+    ? base.columns.map(function(c, idx) {
+        return {
+          id: String(c.id || ('col_' + (idx + 1))),
+          nilai: c.nilai === '' || c.nilai === null || c.nilai === undefined ? '' : Number(c.nilai),
+        };
+      })
+    : def.columns;
+  const rows = Array.isArray(base.rows) && base.rows.length > 0
+    ? base.rows.map(function(r, idx) {
+        const desk = {};
+        const srcDesk = r && r.deskripsi && typeof r.deskripsi === 'object' ? r.deskripsi : {};
+        cols.forEach(function(c) {
+          desk[c.id] = srcDesk[c.id] === null || srcDesk[c.id] === undefined ? '' : String(srcDesk[c.id]);
+        });
+        return {
+          id: String(r.id || ('sub_' + (idx + 1))),
+          label: String(r.label || ('Sub-Indikator ' + (idx + 1))),
+          deskripsi: desk,
+        };
+      })
+    : def.rows;
+  return { columns: cols, rows: rows };
+}
+
 function getDefaultRplRubrik_() {
   const subs = getDefaultRplSubIndikator_();
   return {
     judul: 'Rubrik Penilaian Portofolio RPL (6 Tahun Terakhir)',
     deskripsi: 'Berikan penilaian per komponen berdasarkan kelengkapan, keaslian, dan relevansi bukti pada folder Google Drive peserta.',
+    lptkMode: 'per_komponen',
+    sharedTable: getDefaultLptkSharedTable_(),
     isFixed: false,
     fixedAt: '',
     fixedVersion: 0,
@@ -227,17 +296,24 @@ function normalizeRplRubrik_(rawObj) {
   const def = getDefaultRplRubrik_();
   const base = rawObj && typeof rawObj === 'object' ? rawObj : def;
   const subsDef = getDefaultRplSubIndikator_();
+  const lptkMode = base.lptkMode === 'tabel_bersama' ? 'tabel_bersama' : 'per_komponen';
+  const sharedTable = normalizeLptkSharedTable_(base.sharedTable);
+  const sharedLabels = sharedTable.rows.map(function(r) { return String(r.label || '').trim(); }).filter(Boolean);
   const comps = Array.isArray(base.komponen) && base.komponen.length > 0 ? base.komponen : def.komponen;
   return {
     judul: String(base.judul || def.judul),
     deskripsi: String(base.deskripsi || def.deskripsi),
+    lptkMode: lptkMode,
+    sharedTable: sharedTable,
     isFixed: Boolean(base.isFixed),
     fixedAt: String(base.fixedAt || ''),
     fixedVersion: Number(base.fixedVersion || 0),
     komponen: comps.map(function(c, idx) {
-      const subs = Array.isArray(c.subIndikator) && c.subIndikator.length > 0
-        ? c.subIndikator.map(function(s) { return String(s || '').trim(); }).filter(Boolean)
-        : subsDef.slice();
+      const subs = lptkMode === 'tabel_bersama' && sharedLabels.length > 0
+        ? sharedLabels.slice()
+        : (Array.isArray(c.subIndikator) && c.subIndikator.length > 0
+            ? c.subIndikator.map(function(s) { return String(s || '').trim(); }).filter(Boolean)
+            : subsDef.slice());
       return {
         key: String(c.key || (def.komponen[idx] ? def.komponen[idx].key : 'komp_' + (idx + 1))),
         judul: String(c.judul || 'Komponen ' + (idx + 1)),

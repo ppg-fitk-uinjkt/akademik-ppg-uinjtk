@@ -939,28 +939,49 @@ export async function downloadRplMassScoreTemplateXlsx({
 
   // Panduan_Rubrik Sheet
   const wsGuide = wb.addWorksheet('Panduan_Rubrik');
-  wsGuide.columns = [
-    { header: 'No', width: 6 },
-    { header: 'Indikator / Komponen', width: 32 },
-    { header: 'Sub-Indikator', width: 32 },
-    { header: 'Redaksi / Level & Skor', width: 48 },
-  ];
-  const gHdr = wsGuide.getRow(1);
-  gHdr.font = { bold: true, color: { argb: 'FFFFFFFF' } };
-  gHdr.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF334155' } };
-  const rawComps = Array.isArray(rubrik?.komponen) ? rubrik.komponen : [];
-  comps.forEach((comp, idx) => {
-    const rawComp = rawComps[idx] || {};
-    const levelsText = Array.isArray(rawComp.levels)
-      ? rawComp.levels.map((l) => `${l.label} (${l.nilai}): ${l.deskripsi}`).join(' | ')
-      : '';
-    wsGuide.addRow([
-      idx + 1,
-      comp.judul,
-      comp.subIndikator.join('; '),
-      `${rawComp.redaksi || ''}${levelsText ? ` — Skala: ${levelsText}` : ''}`,
-    ]);
-  });
+  if (rubrik?.lptkMode === 'tabel_bersama' && Array.isArray(rubrik?.sharedTable?.columns) && Array.isArray(rubrik?.sharedTable?.rows)) {
+    const tCols = rubrik.sharedTable.columns;
+    wsGuide.columns = [
+      { header: 'Indikator / Nilai', width: 32 },
+      ...tCols.map((c) => ({ header: String(c.nilai ?? ''), width: 38 })),
+    ];
+    const gHdr = wsGuide.getRow(1);
+    gHdr.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+    gHdr.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF334155' } };
+    rubrik.sharedTable.rows.forEach((sr) => {
+      const added = wsGuide.addRow([
+        sr.label || '',
+        ...tCols.map((c) => sr.deskripsi?.[c.id] || ''),
+      ]);
+      added.eachCell((cell) => {
+        cell.alignment = { wrapText: true, vertical: 'top' };
+        cell.border = THIN_BORDER;
+      });
+    });
+  } else {
+    wsGuide.columns = [
+      { header: 'No', width: 6 },
+      { header: 'Indikator / Komponen', width: 32 },
+      { header: 'Sub-Indikator', width: 32 },
+      { header: 'Redaksi / Level & Skor', width: 48 },
+    ];
+    const gHdr = wsGuide.getRow(1);
+    gHdr.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+    gHdr.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF334155' } };
+    const rawComps = Array.isArray(rubrik?.komponen) ? rubrik.komponen : [];
+    comps.forEach((comp, idx) => {
+      const rawComp = rawComps[idx] || {};
+      const levelsText = Array.isArray(rawComp.levels)
+        ? rawComp.levels.map((l) => `${l.label} (${l.nilai}): ${l.deskripsi}`).join(' | ')
+        : '';
+      wsGuide.addRow([
+        idx + 1,
+        comp.judul,
+        comp.subIndikator.join('; '),
+        `${rawComp.redaksi || ''}${levelsText ? ` — Skala: ${levelsText}` : ''}`,
+      ]);
+    });
+  }
 
   // Populate Data Rows starting at Row 3
   const activePeserta = (pesertaList || []).filter((p) => p.statusAktif !== 'Non-Aktif');

@@ -9,6 +9,68 @@ export const DEFAULT_RPL_SUB_INDIKATOR = [
   'Kualitas dan Kesesuaian Dokumen',
 ];
 
+export const DEFAULT_LPTK_SHARED_TABLE = {
+  columns: [
+    { id: 'col_90', nilai: 90 },
+    { id: 'col_80', nilai: 80 },
+    { id: 'col_70', nilai: 70 },
+  ],
+  rows: [
+    {
+      id: 'sub_1',
+      label: 'Keterbukaan (Aksesibilitas Dokumen)',
+      deskripsi: {
+        col_90: 'Dokumen dapat dibuka dan seluruh isi dapat diakses dengan baik.',
+        col_80: 'Dokumen dapat dibuka, tetapi sebagian isi kosong atau tidak dapat diakses.',
+        col_70: 'Dokumen tidak dapat dibuka atau diakses.',
+      },
+    },
+    {
+      id: 'sub_2',
+      label: 'Kelengkapan Dokumen',
+      deskripsi: {
+        col_90: 'Seluruh dokumen yang dipersyaratkan tersedia secara lengkap.',
+        col_80: 'Sebagian besar dokumen tersedia, tetapi masih ada beberapa yang belum terpenuhi.',
+        col_70: 'Sebagian besar dokumen yang dipersyaratkan belum tersedia.',
+      },
+    },
+    {
+      id: 'sub_3',
+      label: 'Kualitas dan Kesesuaian Dokumen',
+      deskripsi: {
+        col_90: 'Dokumen berkualitas baik, sesuai ketentuan, tersusun sistematis, dan memiliki informasi yang jelas.',
+        col_80: 'Dokumen cukup baik dan sesuai, tetapi masih terdapat beberapa kekurangan.',
+        col_70: 'Dokumen kurang berkualitas, tidak sesuai ketentuan, dan memiliki banyak kekurangan.',
+      },
+    },
+  ],
+};
+
+export function normalizeLptkSharedTable(rawTable) {
+  const base = rawTable && typeof rawTable === 'object' ? rawTable : DEFAULT_LPTK_SHARED_TABLE;
+  const cols = Array.isArray(base.columns) && base.columns.length > 0
+    ? base.columns.map((c, idx) => ({
+        id: String(c.id || `col_${idx + 1}`),
+        nilai: c.nilai === '' || c.nilai === null || c.nilai === undefined ? '' : Number(c.nilai),
+      }))
+    : DEFAULT_LPTK_SHARED_TABLE.columns.map((c) => ({ ...c }));
+  const rows = Array.isArray(base.rows) && base.rows.length > 0
+    ? base.rows.map((r, idx) => {
+        const desk = {};
+        const srcDesk = r && typeof r.deskripsi === 'object' && r.deskripsi ? r.deskripsi : {};
+        cols.forEach((c) => {
+          desk[c.id] = srcDesk[c.id] === null || srcDesk[c.id] === undefined ? '' : String(srcDesk[c.id]);
+        });
+        return {
+          id: String(r.id || `sub_${idx + 1}`),
+          label: String(r.label || `Sub-Indikator ${idx + 1}`),
+          deskripsi: desk,
+        };
+      })
+    : DEFAULT_LPTK_SHARED_TABLE.rows.map((r) => ({ ...r, deskripsi: { ...r.deskripsi } }));
+  return { columns: cols, rows };
+}
+
 export const DEFAULT_RPL_KOMPONEN = [
   { key: 'pedagogik', label: 'Pedagogik', judul: 'Pengembangan Kompetensi Pedagogik', subIndikator: [...DEFAULT_RPL_SUB_INDIKATOR] },
   { key: 'perangkat', label: 'Perangkat Pembelajaran', judul: 'Penyusunan Perangkat Pembelajaran', subIndikator: [...DEFAULT_RPL_SUB_INDIKATOR] },
@@ -37,6 +99,10 @@ export function normalizeSubIndikator(list) {
 }
 
 export function getRplComponents(rubrik) {
+  const isSharedTable = rubrik?.lptkMode === 'tabel_bersama' && Array.isArray(rubrik?.sharedTable?.rows) && rubrik.sharedTable.rows.length > 0;
+  const sharedSubs = isSharedTable
+    ? rubrik.sharedTable.rows.map((r) => String(r.label || '').trim()).filter(Boolean)
+    : null;
   if (rubrik && Array.isArray(rubrik.komponen) && rubrik.komponen.length > 0) {
     return rubrik.komponen.map((comp, idx) => {
       const def = DEFAULT_RPL_KOMPONEN[idx] || {};
@@ -44,11 +110,11 @@ export function getRplComponents(rubrik) {
         key: comp.key || def.key || `komp_${idx + 1}`,
         label: comp.judul || def.label || `Komponen ${idx + 1}`,
         judul: comp.judul || def.judul || `Komponen ${idx + 1}`,
-        subIndikator: normalizeSubIndikator(comp.subIndikator),
+        subIndikator: sharedSubs && sharedSubs.length > 0 ? [...sharedSubs] : normalizeSubIndikator(comp.subIndikator),
       };
     });
   }
-  return DEFAULT_RPL_KOMPONEN.map((c) => ({ ...c, subIndikator: [...c.subIndikator] }));
+  return DEFAULT_RPL_KOMPONEN.map((c) => ({ ...c, subIndikator: sharedSubs && sharedSubs.length > 0 ? [...sharedSubs] : [...c.subIndikator] }));
 }
 
 export function isValidRplScoreValue(val) {

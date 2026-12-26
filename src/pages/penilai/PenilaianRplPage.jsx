@@ -17,7 +17,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useConfig } from '../../context/ConfigContext';
 import { useToast } from '../../context/ToastContext';
 import { downloadPenilaianRplExportXlsx } from '../../utils/excelTemplateUtils';
-import { DEFAULT_RPL_SUB_INDIKATOR, getRplAssessmentProgress, hasAnyKelasInPeserta, hasRealKelas } from '../../utils/rplUtils';
+import { DEFAULT_RPL_SUB_INDIKATOR, getRplAssessmentProgress, hasAnyKelasInPeserta, hasRealKelas, normalizeLptkSharedTable } from '../../utils/rplUtils';
 import Card from '../../components/ui/Card';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
@@ -576,7 +576,97 @@ export default function PenilaianRplPage() {
                     </Button>
                   </div>
 
-                  {/* Pilihan Level Rubrik */}
+                  {/* Opsi 2: Tabel Rubrik Bersama (1 Tabel untuk 5 RPL) */}
+                  {rubrik.lptkMode === 'tabel_bersama' ? (() => {
+                    const tbl = normalizeLptkSharedTable(rubrik.sharedTable);
+                    return (
+                      <div className="space-y-2.5">
+                        <div className="border border-slate-300 rounded-xl overflow-hidden">
+                          <div className="overflow-x-auto">
+                            <table className="w-full border-collapse text-xs min-w-[680px]">
+                              <thead>
+                                <tr>
+                                  <th className="border border-slate-300 bg-slate-100 px-3 py-2 text-center font-extrabold text-slate-900 w-[210px]">
+                                    Indikator / Nilai
+                                  </th>
+                                  {tbl.columns.map((col) => (
+                                    <th key={col.id} className="border border-slate-300 bg-slate-100 px-2.5 py-2 text-center font-extrabold text-slate-900">
+                                      {col.nilai}
+                                    </th>
+                                  ))}
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {tbl.rows.map((sRow) => {
+                                  const selectedVal = cur.subScores?.[sRow.label];
+                                  return (
+                                    <tr key={sRow.id} className="align-top">
+                                      <td className="border border-slate-300 p-2.5 bg-slate-50/70 font-semibold text-slate-900">
+                                        {sRow.label}
+                                      </td>
+                                      {tbl.columns.map((col) => {
+                                        const isPicked = selectedVal !== '' && selectedVal !== undefined && Number(selectedVal) === Number(col.nilai);
+                                        return (
+                                          <td
+                                            key={col.id}
+                                            onClick={() => {
+                                              if (isReadOnlyAdmin || col.nilai === '' || col.nilai === undefined) return;
+                                              setScores((p) => {
+                                                const prevComp = p[comp.key] || { subScores: {}, catatan: '', label: '' };
+                                                const nextSub = { ...(prevComp.subScores || {}), [sRow.label]: Number(col.nilai) };
+                                                const nums = Object.values(nextSub)
+                                                  .filter((v) => v !== '' && v !== null && v !== undefined && Number.isFinite(Number(v)))
+                                                  .map((v) => Number(v));
+                                                const avg = nums.length > 0 ? Number((nums.reduce((a, b) => a + b, 0) / nums.length).toFixed(2)) : '';
+                                                return {
+                                                  ...p,
+                                                  [comp.key]: {
+                                                    ...prevComp,
+                                                    subScores: nextSub,
+                                                    nilai: avg,
+                                                    label: nums.length > 0 ? 'Tabel Rubrik Bersama' : prevComp.label,
+                                                  },
+                                                };
+                                              });
+                                            }}
+                                            className={`border border-slate-300 p-2 text-[11px] leading-snug transition ${
+                                              isReadOnlyAdmin ? 'bg-slate-50/50 cursor-default' : 'cursor-pointer hover:bg-cyan-50'
+                                            } ${isPicked ? 'bg-cyan-100 ring-2 ring-inset ring-cyan-600 font-semibold text-cyan-950' : 'text-slate-700'}`}
+                                          >
+                                            {sRow.deskripsi?.[col.id] || '-'}
+                                          </td>
+                                        );
+                                      })}
+                                    </tr>
+                                  );
+                                })}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <Badge tone={cur.nilai !== '' && cur.nilai !== undefined ? 'success' : 'neutral'}>
+                            Skor Rata-Rata Komponen: {cur.nilai !== '' && cur.nilai !== undefined ? Number(cur.nilai).toFixed(2) : '-'}
+                          </Badge>
+                          <div className="flex-1 min-w-[220px] max-w-md">
+                            <Input
+                              disabled={isReadOnlyAdmin}
+                              value={cur.catatan}
+                              onChange={(e) =>
+                                setScores((p) => ({
+                                  ...p,
+                                  [comp.key]: { ...p[comp.key], catatan: e.target.value },
+                                }))
+                              }
+                              placeholder="Catatan komponen (opsional)..."
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })() : (
+                  <>
+                  {/* Opsi 1: Pilihan Level Rubrik Per Komponen */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
                     {comp.levels.map((lvl) => {
                       const isPicked = Number(cur.nilai) === Number(lvl.nilai) && cur.label === lvl.label;
@@ -679,6 +769,8 @@ export default function PenilaianRplPage() {
                       />
                     </FormField>
                   </div>
+                  </>
+                  )}
                 </div>
               );
             })}
