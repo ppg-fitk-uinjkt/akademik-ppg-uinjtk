@@ -67,6 +67,22 @@ const MODES = [
   { id: 'rekap', label: '11. Ekspor' },
 ];
 
+const MODE_TITLES = {
+  master: 'Import & Export Database Peserta (.xlsx)',
+  nim_io: 'Template & Upload NIM Peserta (.xlsx)',
+  lapor_diri_io: 'Import & Export Data Lapor Diri (.xlsx)',
+  plotting: 'Import & Export Plotting Kelas (.xlsx)',
+  induksi_io: 'Import & Export Kelas Induksi (.xlsx)',
+  linieritas_io: 'Import & Export Verifikasi Linieritas (.xlsx)',
+  rpl_io: 'Import & Export Data RPL (.xlsx)',
+  rpl_penilai_io: 'Import & Export Plotting Penilai RPL (.xlsx)',
+  ukin_io: 'Import & Export Pra UKIN (.xlsx)',
+  serdik_io: 'Import & Export Sertifikat Pendidik (.xlsx)',
+  distribusi_io: 'Import & Export Distribusi Serdik (.xlsx)',
+  status_io: 'Template & Upload Status Keaktifan Peserta (.xlsx)',
+  rekap: 'Export Rekap Terpadu (.xlsx)',
+};
+
 const readLocalEvidenceFile = (file) =>
   new Promise((resolve, reject) => {
     if (!file) return resolve(null);
@@ -97,6 +113,7 @@ export default function MasterAndPlottingModal({
   open,
   onClose,
   initialMode = 'master',
+  allowedModes = null,
   peserta = [],
   staff = [],
   verifikasiRecords = [],
@@ -482,12 +499,18 @@ export default function MasterAndPlottingModal({
     }
   };
 
+  const visibleModes = useMemo(() => {
+    if (Array.isArray(allowedModes) && allowedModes.length > 0) {
+      return MODES.filter((m) => allowedModes.includes(m.id));
+    }
+    return MODES.filter((m) => m.id === initialMode);
+  }, [allowedModes, initialMode]);
+
   return (
     <Modal
       open={open}
       onClose={onClose}
-      title="Pusat Template Excel (.XLSX) & Plotting Per Modul"
-      subtitle="Format formal Excel (.xlsx) tanpa kolom NIM — setiap kebutuhan diplotting langsung per modulnya."
+      title={MODE_TITLES[mode] || 'Template, Import & Export (.xlsx)'}
       size="xl"
       footer={
         <>
@@ -514,26 +537,28 @@ export default function MasterAndPlottingModal({
       }
     >
       <div className="space-y-4">
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-1.5 p-1.5 bg-slate-100 rounded-xl">
-          {MODES.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => {
-                setMode(t.id);
-                setParsedRows([]);
-                setRawText('');
-                setRowStatusFiles({});
-                setSharedStatusFile(null);
-              }}
-              className={`py-2 px-2 rounded-lg text-[11px] sm:text-xs font-bold transition truncate ${
-                mode === t.id ? 'bg-white ppg-text-primary shadow-sm' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
+        {visibleModes.length > 1 && (
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1.5 bg-slate-100 rounded-xl">
+            {visibleModes.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => {
+                  setMode(t.id);
+                  setParsedRows([]);
+                  setRawText('');
+                  setRowStatusFiles({});
+                  setSharedStatusFile(null);
+                }}
+                className={`py-2 px-2 rounded-lg text-[11px] sm:text-xs font-bold transition truncate ${
+                  mode === t.id ? 'bg-white ppg-text-primary shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        )}
 
         {mode === 'master' ? (
           <StatusBanner tone="info" title="Template Master Database Peserta (.XLSX)">

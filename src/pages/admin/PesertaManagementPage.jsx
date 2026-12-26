@@ -204,9 +204,6 @@ export default function PesertaManagementPage({ onNavigate }) {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-extrabold text-slate-900">Manajemen Peserta &amp; Status SSO</h2>
-          <p className="text-xs sm:text-sm text-slate-500">
-            Kelola master data peserta, upload NIM, plotting kelas, serta aktivasi/non-aktivasi dengan catatan &amp; bukti.
-          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button
@@ -238,7 +235,7 @@ export default function PesertaManagementPage({ onNavigate }) {
             icon={FileSpreadsheet}
             onClick={() => setTemplateModal({ open: true, mode: 'master' })}
           >
-            Pusat Template &amp; Plotting
+            Import / Export DB Peserta
           </Button>
           <Button variant="primary" icon={Plus} onClick={openAdd}>
             Tambah Peserta
