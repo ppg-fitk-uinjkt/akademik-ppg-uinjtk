@@ -144,7 +144,7 @@ export default function VerifikasiLaporDiriAdminPage({ viewMode = 'verifikasi' }
       staff.filter(
         (s) =>
           s.statusAkun === 'Aktif' &&
-          (s.role === 'verifikator' || s.role === 'wali_kelas') &&
+          s.role !== 'admin' &&
           Array.isArray(s.permissions) &&
           s.permissions.includes('verifikasi_lapor_diri')
       ),

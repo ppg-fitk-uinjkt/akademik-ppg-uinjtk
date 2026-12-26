@@ -46,6 +46,46 @@ const PERMISSION_OPTIONS = [
   { key: 'lihat_monitoring', label: 'Akses Monitoring Lama (Kompatibilitas)' },
 ];
 
+const MULTI_ROLE_OPTIONS = [
+  { key: 'wali_kelas', label: 'Wali Kelas', tone: 'info', permKeys: ['kelola_grup_walas', 'lihat_data_kelas'] },
+  { key: 'penilai_rpl', label: 'Penilai RPL', tone: 'purple', permKeys: ['penilaian_rpl'] },
+  { key: 'verifikator_ukin', label: 'Verifikator Pra UKIN', tone: 'warning', permKeys: ['verifikasi_pra_ukin'] },
+  { key: 'verifikator_linieritas', label: 'Verifikator Linieritas', tone: 'success', permKeys: ['verifikasi_lapor_diri'] },
+  { key: 'petugas_serdik', label: 'Petugas Distribusi Serdik', tone: 'emerald', permKeys: ['isi_distribusi_serdik'] },
+  { key: 'admin', label: 'Admin Sistem (Akses Penuh)', tone: 'purple', permKeys: ['ALL'] },
+];
+
+function deriveActiveRoles(record) {
+  if (!record) return ['wali_kelas'];
+  if (record.role === 'admin') return ['admin'];
+  const perms = Array.isArray(record.permissions) ? record.permissions : [];
+  const roles = [];
+  if (record.role === 'wali_kelas' || perms.includes('kelola_grup_walas')) roles.push('wali_kelas');
+  if (perms.includes('penilaian_rpl')) roles.push('penilai_rpl');
+  if (perms.includes('verifikasi_pra_ukin')) roles.push('verifikator_ukin');
+  if (perms.includes('verifikasi_lapor_diri')) roles.push('verifikator_linieritas');
+  if (record.role === 'petugas' || perms.includes('isi_distribusi_serdik')) roles.push('petugas_serdik');
+  if (!roles.length) {
+    if (record.role === 'verifikator') return ['verifikator_linieritas'];
+    return ['wali_kelas'];
+  }
+  return Array.from(new Set(roles));
+}
+
+function computePrimaryRole(activeRoles = []) {
+  if (activeRoles.includes('admin')) return 'admin';
+  if (activeRoles.includes('wali_kelas')) return 'wali_kelas';
+  if (
+    activeRoles.includes('penilai_rpl') ||
+    activeRoles.includes('verifikator_ukin') ||
+    activeRoles.includes('verifikator_linieritas')
+  ) {
+    return 'verifikator';
+  }
+  if (activeRoles.includes('petugas_serdik')) return 'petugas';
+  return 'wali_kelas';
+}
+
 const DATA_VISIBILITY_PERMISSIONS = [
   { key: 'lihat_rangkuman_lapor_diri', label: 'Bisa Lihat Data Lapor Diri' },
   { key: 'lihat_link_rpl', label: 'Bisa Lihat Data & Link RPL' },
@@ -116,23 +156,71 @@ export default function StaffManagementPage() {
     [importPreview]
   );
 
-  const handleRoleChange = (nextRole) => {
+  const toggleMultiRole = (roleKey) => {
     setModal((p) => {
-      const defaults = DEFAULT_PERMS_BY_ROLE[nextRole] || [];
+      const curPerms = Array.isArray(p.form.permissions) ? p.form.permissions.filter((x) => x !== 'ALL') : [];
+      const curRoles = Array.isArray(p.form.activeRoles) && p.form.activeRoles.length
+        ? p.form.activeRoles
+        : deriveActiveRoles(p.form);
+
+      if (roleKey === 'admin') {
+        const nextIsAdmin = !curRoles.includes('admin');
+        if (nextIsAdmin) {
+          return {
+            ...p,
+            form: {
+              ...p.form,
+              role: 'admin',
+              activeRoles: ['admin'],
+              kelasBinaan: 'ALL',
+              scopeBidang: 'ALL',
+              permissions: ['ALL'],
+            },
+          };
+        }
+        return {
+          ...p,
+          form: {
+            ...p.form,
+            role: 'wali_kelas',
+            activeRoles: ['wali_kelas'],
+            permissions: DEFAULT_PERMS_BY_ROLE.wali_kelas,
+          },
+        };
+      }
+
+      const baseRoles = curRoles.filter((r) => r !== 'admin');
+      const exists = baseRoles.includes(roleKey);
+      const nextRoles = exists ? baseRoles.filter((r) => r !== roleKey) : [...baseRoles, roleKey];
+      const safeNextRoles = nextRoles.length ? nextRoles : [roleKey];
+      const meta = MULTI_ROLE_OPTIONS.find((o) => o.key === roleKey);
+      let nextPerms = [...curPerms];
+      if (meta) {
+        if (exists && nextRoles.length > 0) {
+          nextPerms = nextPerms.filter((k) => !meta.permKeys.includes(k));
+        } else if (!exists) {
+          nextPerms = Array.from(new Set([...nextPerms, ...meta.permKeys]));
+        }
+      }
+      const nextPrimaryRole = computePrimaryRole(safeNextRoles);
       const defaultKelas = sysOptions.kelas.find((k) => k !== 'ALL') || 'PAI-A';
       return {
         ...p,
         form: {
           ...p.form,
-          role: nextRole,
+          role: nextPrimaryRole,
+          activeRoles: safeNextRoles,
           kelasBinaan:
-            nextRole === 'wali_kelas'
-              ? p.form.kelasBinaan && p.form.kelasBinaan !== 'ALL'
+            safeNextRoles.includes('wali_kelas') || safeNextRoles.includes('verifikator_ukin')
+              ? p.form.kelasBinaan && p.form.kelasBinaan !== ''
                 ? p.form.kelasBinaan
-                : defaultKelas
+                : (safeNextRoles.includes('wali_kelas') ? defaultKelas : 'ALL')
               : 'ALL',
-          scopeBidang: nextRole === 'verifikator' ? p.form.scopeBidang || 'ALL' : nextRole === 'admin' ? 'ALL' : '',
-          permissions: defaults,
+          scopeBidang:
+            safeNextRoles.includes('verifikator_linieritas')
+              ? p.form.scopeBidang || 'ALL'
+              : (p.form.scopeBidang || 'ALL'),
+          permissions: nextPerms,
         },
       };
     });
@@ -142,7 +230,16 @@ export default function StaffManagementPage() {
     setModal((p) => {
       const cur = Array.isArray(p.form.permissions) ? p.form.permissions : [];
       const next = cur.includes(permKey) ? cur.filter((x) => x !== permKey) : [...cur, permKey];
-      return { ...p, form: { ...p.form, permissions: next } };
+      const nextActiveRoles = deriveActiveRoles({ role: p.form.role, permissions: next });
+      return {
+        ...p,
+        form: {
+          ...p.form,
+          permissions: next,
+          activeRoles: p.form.role === 'admin' ? ['admin'] : nextActiveRoles,
+          role: p.form.role === 'admin' ? 'admin' : computePrimaryRole(nextActiveRoles),
+        },
+      };
     });
   };
 
@@ -212,13 +309,22 @@ export default function StaffManagementPage() {
       wali_kelas: 0,
       verifikator: 0,
       petugas: 0,
+      multi: 0,
       pending: 0,
     };
     staff.forEach((s) => {
+      const roles = deriveActiveRoles(s);
       if (s.role === 'admin') c.admin++;
-      else if (s.role === 'wali_kelas') c.wali_kelas++;
-      else if (s.role === 'verifikator') c.verifikator++;
-      else if (s.role === 'petugas') c.petugas++;
+      if (roles.includes('wali_kelas')) c.wali_kelas++;
+      if (
+        roles.includes('penilai_rpl') ||
+        roles.includes('verifikator_ukin') ||
+        roles.includes('verifikator_linieritas')
+      ) {
+        c.verifikator++;
+      }
+      if (roles.includes('petugas_serdik')) c.petugas++;
+      if (s.role !== 'admin' && roles.length > 1) c.multi++;
       if (s.statusAkun === 'Belum Aktivasi') c.pending++;
     });
     return c;
@@ -227,6 +333,16 @@ export default function StaffManagementPage() {
   const filteredStaff = useMemo(() => {
     if (roleFilter === 'ALL') return staff;
     if (roleFilter === 'pending') return staff.filter((s) => s.statusAkun === 'Belum Aktivasi');
+    if (roleFilter === 'multi') return staff.filter((s) => s.role !== 'admin' && deriveActiveRoles(s).length > 1);
+    if (roleFilter === 'admin') return staff.filter((s) => s.role === 'admin');
+    if (roleFilter === 'wali_kelas') return staff.filter((s) => s.role !== 'admin' && deriveActiveRoles(s).includes('wali_kelas'));
+    if (roleFilter === 'petugas') return staff.filter((s) => s.role !== 'admin' && deriveActiveRoles(s).includes('petugas_serdik'));
+    if (roleFilter === 'verifikator') {
+      return staff.filter((s) => {
+        const rs = deriveActiveRoles(s);
+        return s.role !== 'admin' && (rs.includes('penilai_rpl') || rs.includes('verifikator_ukin') || rs.includes('verifikator_linieritas'));
+      });
+    }
     return staff.filter((s) => s.role === roleFilter);
   }, [staff, roleFilter]);
 
@@ -270,7 +386,7 @@ export default function StaffManagementPage() {
   const handleSave = async () => {
     setSaving(true);
     try {
-      const cleanForm = { ...modal.form };
+      const { activeRoles, ...cleanForm } = modal.form;
       const res = await callApi('admin.upsertStaff', cleanForm);
       if (!res?.ok) throw new Error(res?.message || 'Gagal menyimpan staf.');
       showToast('success', 'Akun staf / admin disimpan & tercatat di Log_Update.');
@@ -345,31 +461,51 @@ export default function StaffManagementPage() {
     { key: 'nama', label: 'Nama Staf' },
     {
       key: 'role',
-      label: 'Peran',
+      label: 'Peran (Bisa Ganda)',
       render: (r) => {
         if (r.role === 'admin') return <Badge tone="purple" icon={ShieldCheck}>Admin</Badge>;
-        if (r.role === 'verifikator') return <Badge tone="success" icon={BadgeCheck}>Verifikator</Badge>;
-        if (r.role === 'petugas') return <Badge tone="warning" icon={BadgeCheck}>Petugas Serdik</Badge>;
-        return <Badge tone="info" icon={ShieldCheck}>Wali Kelas</Badge>;
+        const activeRoles = deriveActiveRoles(r);
+        return (
+          <div className="flex flex-wrap gap-1">
+            {activeRoles.map((rk) => {
+              const meta = MULTI_ROLE_OPTIONS.find((o) => o.key === rk);
+              if (!meta) return null;
+              return (
+                <Badge key={rk} tone={meta.tone} icon={rk === 'wali_kelas' ? ShieldCheck : BadgeCheck}>
+                  {meta.label}
+                </Badge>
+              );
+            })}
+          </div>
+        );
       },
     },
     {
       key: 'lingkup',
       label: 'Kelas / Lingkup Dinamis',
-      render: (r) => (
-        <div className="text-xs">
-          {r.role === 'verifikator' ? (
-            <span className="font-semibold text-emerald-700">Bidang: {r.scopeBidang || 'ALL'}</span>
-          ) : (
-            <span className="font-semibold text-slate-700">Kelas: {r.kelasBinaan || '-'}</span>
-          )}
-          {Array.isArray(r.permissions) && r.permissions.length > 0 && r.role !== 'admin' && (
-            <p className="text-[11px] text-slate-500 mt-0.5">
-              Izin: {r.permissions.join(', ')}
-            </p>
-          )}
-        </div>
-      ),
+      render: (r) => {
+        const rs = deriveActiveRoles(r);
+        const showKelas = rs.includes('wali_kelas') || rs.includes('verifikator_ukin') || (r.kelasBinaan && r.kelasBinaan !== 'ALL');
+        const showBidang = rs.includes('verifikator_linieritas');
+        return (
+          <div className="text-xs space-y-0.5">
+            {showKelas && (
+              <span className="font-semibold text-slate-700 block">Kelas: {r.kelasBinaan || '-'}</span>
+            )}
+            {showBidang && (
+              <span className="font-semibold text-emerald-700 block">Bidang: {r.scopeBidang || 'ALL'}</span>
+            )}
+            {!showKelas && !showBidang && r.role !== 'admin' && (
+              <span className="font-semibold text-slate-500 block">Lintas Kelas / ALL</span>
+            )}
+            {Array.isArray(r.permissions) && r.permissions.length > 0 && r.role !== 'admin' && (
+              <p className="text-[11px] text-slate-500">
+                Izin: {r.permissions.join(', ')}
+              </p>
+            )}
+          </div>
+        );
+      },
     },
     {
       key: 'statusAkun',
@@ -408,6 +544,12 @@ export default function StaffManagementPage() {
                   permissions: Array.isArray(r.permissions) && r.permissions.length
                     ? r.permissions
                     : (DEFAULT_PERMS_BY_ROLE[r.role] || []),
+                  activeRoles: deriveActiveRoles({
+                    ...r,
+                    permissions: Array.isArray(r.permissions) && r.permissions.length
+                      ? r.permissions
+                      : (DEFAULT_PERMS_BY_ROLE[r.role] || []),
+                  }),
                 },
               });
             }}
@@ -474,6 +616,7 @@ export default function StaffManagementPage() {
                   password: '',
                   nama: '',
                   role: 'verifikator',
+                  activeRoles: ['verifikator_linieritas'],
                   kelasBinaan: 'ALL',
                   scopeBidang: 'ALL',
                   permissions: ['verifikasi_lapor_diri'],
@@ -499,6 +642,7 @@ export default function StaffManagementPage() {
                   password: '',
                   nama: '',
                   role: 'wali_kelas',
+                  activeRoles: ['wali_kelas'],
                   kelasBinaan: defaultKelas,
                   scopeBidang: 'ALL',
                   permissions: DEFAULT_PERMS_BY_ROLE.wali_kelas,
@@ -753,8 +897,9 @@ export default function StaffManagementPage() {
           { id: 'ALL', label: `Semua (${roleFilterCounts.ALL})` },
           { id: 'admin', label: `Admin (${roleFilterCounts.admin})` },
           { id: 'wali_kelas', label: `Wali Kelas (${roleFilterCounts.wali_kelas})` },
-          { id: 'verifikator', label: `Verifikator (${roleFilterCounts.verifikator})` },
+          { id: 'verifikator', label: `Verifikator / Penilai (${roleFilterCounts.verifikator})` },
           { id: 'petugas', label: `Petugas (${roleFilterCounts.petugas})` },
+          { id: 'multi', label: `Multi-Peran (${roleFilterCounts.multi})` },
           ...(roleFilterCounts.pending > 0
             ? [{ id: 'pending', label: `Belum Aktivasi (${roleFilterCounts.pending})` }]
             : []),
@@ -827,18 +972,39 @@ export default function StaffManagementPage() {
               onChange={(e) => setModal((p) => ({ ...p, form: { ...p.form, nama: e.target.value } }))}
             />
           </FormField>
-          <FormField label="Peran Akun">
-            <Select
-              value={modal.form.role || 'wali_kelas'}
-              onChange={(e) => handleRoleChange(e.target.value)}
-            >
-              <option value="verifikator">Verifikator (Linieritas / Pra UKIN / RPL)</option>
-              <option value="wali_kelas">Wali Kelas (Perwalian &amp; Pra UKIN)</option>
-              <option value="petugas">Petugas (Isi Distribusi Serdik)</option>
-              <option value="admin">Admin Sistem</option>
-            </Select>
+          <FormField
+            label="Peran Akun (Bisa Pilih Ganda / Lebih dari Satu)"
+            className="sm:col-span-2"
+            hint="Contoh: centang Wali Kelas sekaligus Penilai RPL agar akun memiliki dua tugas & menu sekaligus."
+          >
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 pt-0.5">
+              {MULTI_ROLE_OPTIONS.map((opt) => {
+                const activeRoles = Array.isArray(modal.form.activeRoles) && modal.form.activeRoles.length
+                  ? modal.form.activeRoles
+                  : deriveActiveRoles(modal.form);
+                const checked = activeRoles.includes(opt.key);
+                return (
+                  <label
+                    key={opt.key}
+                    className={`flex items-center gap-2.5 text-xs px-3 py-2.5 rounded-xl border cursor-pointer transition ${
+                      checked
+                        ? 'border-blue-500 bg-blue-50/80 text-blue-900 shadow-sm'
+                        : 'bg-white border-slate-200 text-slate-700 hover:border-blue-300'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleMultiRole(opt.key)}
+                      className="rounded border-slate-300 text-blue-600 shrink-0"
+                    />
+                    <strong className="leading-snug">{opt.label}</strong>
+                  </label>
+                );
+              })}
+            </div>
           </FormField>
-          <FormField label="Status Akun">
+          <FormField label="Status Akun" className="sm:col-span-2">
             <Select
               value={modal.form.statusAkun || 'Aktif'}
               onChange={(e) => setModal((p) => ({ ...p, form: { ...p.form, statusAkun: e.target.value } }))}
@@ -849,7 +1015,13 @@ export default function StaffManagementPage() {
             </Select>
           </FormField>
 
-          {(modal.form.role === 'wali_kelas' || modal.form.role === 'verifikator') && (
+          {(() => {
+            const rs = Array.isArray(modal.form.activeRoles) && modal.form.activeRoles.length
+              ? modal.form.activeRoles
+              : deriveActiveRoles(modal.form);
+            const needKelas = rs.includes('wali_kelas') || rs.includes('verifikator_ukin') || rs.includes('penilai_rpl');
+            return needKelas && modal.form.role !== 'admin';
+          })() && (
             <FormField
               label="Plot Kelas (Pilih kelas yang terdata di sistem, ALL, atau ketik manual)"
               className="sm:col-span-2"
@@ -869,7 +1041,12 @@ export default function StaffManagementPage() {
             </FormField>
           )}
 
-          {(modal.form.role === 'verifikator' || (modal.form.permissions || []).includes('verifikasi_lapor_diri')) && (
+          {(() => {
+            const rs = Array.isArray(modal.form.activeRoles) && modal.form.activeRoles.length
+              ? modal.form.activeRoles
+              : deriveActiveRoles(modal.form);
+            return modal.form.role !== 'admin' && (rs.includes('verifikator_linieritas') || (modal.form.permissions || []).includes('verifikasi_lapor_diri'));
+          })() && (
             <FormField
               label="Plot Bidang Studi (Pilih bidang studi di sistem, ALL, atau ketik manual)"
               className="sm:col-span-2"

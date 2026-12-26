@@ -41,7 +41,8 @@ export default function AdminPraUkinPage({ viewMode = 'live' }) {
       staff.filter(
         (s) =>
           s.statusAkun === 'Aktif' &&
-          (s.role === 'wali_kelas' || (s.role === 'verifikator' && Array.isArray(s.permissions) && s.permissions.includes('verifikasi_pra_ukin')))
+          s.role !== 'admin' &&
+          (s.role === 'wali_kelas' || (Array.isArray(s.permissions) && s.permissions.includes('verifikasi_pra_ukin')))
       ),
     [staff]
   );
