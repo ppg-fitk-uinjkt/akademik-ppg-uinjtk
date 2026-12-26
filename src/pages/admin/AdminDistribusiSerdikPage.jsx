@@ -215,10 +215,10 @@ export default function AdminDistribusiSerdikPage({ forcedTab }) {
 
   const allowedTabs = isAdmin
     ? [
-        { id: 'konfirmasi', label: 'Konfirmasi Distribusi' },
-        { id: 'isi', label: 'Isi Distribusi Serdik' },
         { id: 'monitoring', label: 'Monitoring Distribusi' },
-        { id: 'pengaturan', label: 'Pengaturan Distribusi Serdik' },
+        { id: 'konfirmasi', label: 'Live Form Konfirmasi Distribusi' },
+        { id: 'isi', label: 'Isi Distribusi Serdik' },
+        { id: 'pengaturan', label: 'Pengaturan Distribusi' },
       ]
     : [
         { id: 'isi', label: 'Isi Distribusi Serdik' },
@@ -231,12 +231,12 @@ export default function AdminDistribusiSerdikPage({ forcedTab }) {
         <div>
           <h2 className="text-xl font-extrabold text-slate-900">
             {tab === 'konfirmasi'
-              ? 'Konfirmasi Distribusi (Live Tampilan Peserta)'
+              ? 'Live Form Konfirmasi Distribusi'
               : tab === 'pengaturan'
-              ? 'Pengaturan Distribusi Sertifikat Pendidik'
+              ? 'Pengaturan Distribusi'
               : tab === 'isi'
-              ? 'Isi Status Distribusi Serdik'
-              : 'Monitoring Distribusi Sertifikat Pendidik'}
+              ? 'Isi Distribusi Serdik'
+              : 'Monitoring Distribusi'}
           </h2>
         </div>
 

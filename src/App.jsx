@@ -6,6 +6,7 @@ import { ToastProvider } from './context/ToastContext';
 import AppShell from './components/layout/AppShell';
 import LoginPage from './pages/auth/LoginPage';
 import PublicVerifySklPage from './pages/public/PublicVerifySklPage';
+import ErrorBoundary from './components/shared/ErrorBoundary';
 import ProfilePage from './pages/dashboard/ProfilePage';
 import EmbeddedModuleView from './pages/dashboard/EmbeddedModuleView';
 import LaporDiriPage from './pages/modules/lapor-diri/LaporDiriPage';
@@ -43,6 +44,8 @@ import StatusBanner from './components/ui/StatusBanner';
 import WaliKelasDashboardPage from './pages/wali-kelas/WaliKelasDashboardPage';
 import PembagianKelasDosenPage from './pages/wali-kelas/PembagianKelasDosenPage';
 import PenilaianRplPage from './pages/penilai/PenilaianRplPage';
+import StaffPesertaDataPage from './pages/staff/StaffPesertaDataPage';
+import StaffKelasInduksiPage from './pages/staff/StaffKelasInduksiPage';
 
 function PortalRouter() {
   const { initializing, isAuthenticated, role, user, isBypassMode } = useAuth();
@@ -319,6 +322,15 @@ function PortalRouter() {
       if (route.startsWith('/embed/')) {
         return <EmbeddedModuleView moduleKey={route.replace('/embed/', '')} onBack={() => setRoute(fallbackHome)} />;
       }
+      if (route === '/staf/data-umum' && perms.includes('lihat_data_umum')) {
+        return checkClosed('staff-data-umum') || <StaffPesertaDataPage mode="umum" />;
+      }
+      if (route === '/staf/data-kelas' && (perms.includes('lihat_data_kelas') || perms.includes('lihat_monitoring'))) {
+        return checkClosed('staff-data-kelas') || <StaffPesertaDataPage mode="kelas" />;
+      }
+      if (route === '/staf/kelas-induksi' && perms.includes('lihat_kelas_induksi')) {
+        return checkClosed('staff-kelas-induksi') || <StaffKelasInduksiPage />;
+      }
       if (route === '/wali-kelas/penilaian-rpl' && perms.includes('penilaian_rpl')) {
         return checkClosed('staff-penilai-rpl') || <PenilaianRplPage />;
       }
@@ -372,6 +384,15 @@ function PortalRouter() {
       if (route.startsWith('/embed/')) {
         return <EmbeddedModuleView moduleKey={route.replace('/embed/', '')} onBack={() => setRoute(fallbackStaff)} />;
       }
+      if (route === '/staf/data-umum' && perms.includes('lihat_data_umum')) {
+        return checkClosed('staff-data-umum') || <StaffPesertaDataPage mode="umum" />;
+      }
+      if (route === '/staf/data-kelas' && (perms.includes('lihat_data_kelas') || perms.includes('lihat_monitoring'))) {
+        return checkClosed('staff-data-kelas') || <StaffPesertaDataPage mode="kelas" />;
+      }
+      if (route === '/staf/kelas-induksi' && perms.includes('lihat_kelas_induksi')) {
+        return checkClosed('staff-kelas-induksi') || <StaffKelasInduksiPage />;
+      }
       if (route === '/wali-kelas/grup' && perms.includes('kelola_grup_walas')) {
         return checkClosed('staff-walas-grup') || <PembagianKelasDosenPage />;
       }
@@ -419,12 +440,14 @@ function PortalRouter() {
 
 export default function App() {
   return (
-    <ToastProvider>
-      <ConfigProvider>
-        <AuthProvider>
-          <PortalRouter />
-        </AuthProvider>
-      </ConfigProvider>
-    </ToastProvider>
+    <ErrorBoundary>
+      <ToastProvider>
+        <ConfigProvider>
+          <AuthProvider>
+            <PortalRouter />
+          </AuthProvider>
+        </ConfigProvider>
+      </ToastProvider>
+    </ErrorBoundary>
   );
 }

@@ -397,6 +397,8 @@ function doPost(e) {
         return jsonOut_(handleUpsertPeserta_(session, payload));
       case 'admin.upsertModulConfig':
         return jsonOut_(handleUpsertModulConfig_(session, payload));
+      case 'admin.resetDefaultModuls':
+        return jsonOut_(handleResetDefaultModuls_(session));
       case 'admin.deleteModulConfig':
         return jsonOut_(handleDeleteModulConfig_(session, payload));
       case 'admin.upsertStaff':

@@ -9,21 +9,26 @@ function getDefaultCoreModuls_() {
   const now = new Date();
   return [
     ['dashboard', 'Portal Dashboard', 'LayoutDashboard', 'Buka', 'Sembunyikan', 'internal', '/dashboard', 'Layanan portal sedang ditutup sementara.', 0, now, '', 'peserta'],
+    // 10 Menu Peserta (urut sesuai alur layanan)
     ['lapor-diri', 'Lapor Diri', 'FileCheck2', 'Buka', 'Muncul', 'internal', '/lapor-diri', 'Lapor Diri ditutup sementara.', 1, now, '', 'peserta'],
     ['verifikasi-lapor-diri', 'Verifikasi Linieritas', 'BadgeCheck', 'Buka', 'Muncul', 'internal', '/verifikasi-lapor-diri', 'Hasil verifikasi linieritas belum dipublikasikan.', 2, now, '', 'peserta'],
-    ['rpl', 'Akses RPL', 'BookOpenCheck', 'Buka', 'Muncul', 'internal', '/rpl', 'Portal RPL belum dibuka atau sedang ditutup.', 3, now, '', 'peserta'],
+    ['rpl', 'RPL', 'BookOpenCheck', 'Buka', 'Muncul', 'internal', '/rpl', 'Portal RPL belum dibuka atau sedang ditutup.', 3, now, '', 'peserta'],
     ['pra-ukin', 'Pra UKIN', 'Video', 'Buka', 'Muncul', 'internal', '/pra-ukin', 'Pra UKIN belum dibuka.', 4, now, '', 'peserta'],
-    ['pembagian-kelas', 'Pembagian Kelas & Walas', 'UsersRound', 'Buka', 'Muncul', 'internal', '/pembagian-kelas', 'Pengumuman pembagian kelas sedang ditutup sementara.', 5, now, '', 'peserta'],
+    ['pembagian-kelas', 'Pembagian Kelas', 'UsersRound', 'Buka', 'Muncul', 'internal', '/pembagian-kelas', 'Pengumuman pembagian kelas sedang ditutup sementara.', 5, now, '', 'peserta'],
     ['kelas-induksi', 'Kelas Induksi', 'BookMarked', 'Buka', 'Muncul', 'internal', '/kelas-induksi', 'Informasi Kelas Induksi belum dibuka.', 6, now, '', 'peserta'],
     ['verifikasi-identitas', 'Verifikasi Identitas Serdik', 'UserCheck', 'Buka', 'Muncul', 'internal', '/verifikasi-identitas', 'Layanan Verifikasi Identitas Sertifikat Pendidik belum dibuka.', 7, now, '', 'peserta'],
     ['generate-skl', 'Generate SKL', 'FileText', 'Buka', 'Muncul', 'internal', '/generate-skl', 'Layanan Generate SKL belum dibuka.', 8, now, '', 'peserta'],
     ['sertifikat-pendidik', 'Sertifikat Pendidik', 'Award', 'Buka', 'Muncul', 'internal', '/sertifikat-pendidik', 'Layanan Sertifikat Pendidik belum dibuka.', 9, now, '', 'peserta'],
     ['distribusi-serdik', 'Distribusi Serdik', 'PackageCheck', 'Buka', 'Muncul', 'internal', '/distribusi-serdik', 'Konfirmasi distribusi Sertifikat Pendidik sedang ditutup.', 10, now, '', 'peserta'],
-    ['staff-verif-linieritas', 'Verifikasi Linieritas', 'BadgeCheck', 'Buka', 'Muncul', 'internal', '/verifikator', 'Laman Verifikator Linieritas sedang ditutup.', 20, now, '', 'verifikator'],
-    ['staff-walas-grup', 'Konfirmasi Mahasiswa', 'UsersRound', 'Buka', 'Muncul', 'internal', '/wali-kelas/grup', 'Laman Wali Kelas sedang ditutup.', 21, now, '', 'dosen'],
-    ['staff-verif-ukin', 'Verifikasi Pra UKIN', 'Video', 'Buka', 'Muncul', 'internal', '/verifikator/pra-ukin', 'Laman Verifikator Pra UKIN sedang ditutup.', 22, now, '', 'penilai'],
-    ['staff-penilai-rpl', 'Penilaian RPL', 'BookOpenCheck', 'Buka', 'Muncul', 'internal', '/verifikator/rpl', 'Laman Penilai RPL sedang ditutup.', 23, now, '', 'penilai'],
-    ['staff-distribusi-serdik', 'Isi Distribusi Serdik', 'PackageCheck', 'Buka', 'Muncul', 'internal', '/petugas/distribusi/isi', 'Laman Petugas Distribusi Serdik sedang ditutup.', 24, now, '', 'petugas'],
+    // Menu Dosen / Wali Kelas / Verifikator / Petugas
+    ['staff-data-umum', 'Data Peserta Umum', 'Users', 'Buka', 'Muncul', 'internal', '/staf/data-umum', 'Laman Data Peserta Umum sedang ditutup.', 20, now, '', 'staff_all'],
+    ['staff-data-kelas', 'Data Per Kelas', 'GraduationCap', 'Buka', 'Muncul', 'internal', '/staf/data-kelas', 'Laman Data Per Kelas sedang ditutup.', 21, now, '', 'dosen'],
+    ['staff-kelas-induksi', 'Data Kelas Induksi', 'BookMarked', 'Buka', 'Muncul', 'internal', '/staf/kelas-induksi', 'Laman Data Kelas Induksi sedang ditutup.', 22, now, '', 'staff_all'],
+    ['staff-penilai-rpl', 'RPL (Live Penilaian RPL)', 'BookOpenCheck', 'Buka', 'Muncul', 'internal', '/verifikator/rpl', 'Laman Penilai RPL sedang ditutup.', 23, now, '', 'penilai'],
+    ['staff-verif-ukin', 'Pra UKIN (Live Verifikasi Pra UKIN)', 'Video', 'Buka', 'Muncul', 'internal', '/verifikator/pra-ukin', 'Laman Verifikasi Pra UKIN sedang ditutup.', 24, now, '', 'penilai'],
+    ['staff-walas-grup', 'Pembagian Kelas (Live Konfirmasi Walas)', 'UsersRound', 'Buka', 'Muncul', 'internal', '/wali-kelas/grup', 'Laman Konfirmasi Wali Kelas sedang ditutup.', 25, now, '', 'dosen'],
+    ['staff-verif-linieritas', 'Verifikasi Linieritas', 'BadgeCheck', 'Buka', 'Sembunyikan', 'internal', '/verifikator', 'Laman Verifikator Linieritas sedang ditutup.', 26, now, '', 'verifikator'],
+    ['staff-distribusi-serdik', 'Isi Distribusi Serdik', 'PackageCheck', 'Buka', 'Sembunyikan', 'internal', '/petugas/distribusi/isi', 'Laman Petugas Distribusi Serdik sedang ditutup.', 27, now, '', 'petugas'],
   ];
 }
 
@@ -275,7 +280,7 @@ function getStaffListForSession_(ss, session) {
 }
 
 function handleGetMonitoring_(session, payload) {
-  if (session.role !== 'admin' && session.role !== 'wali_kelas' && !hasPermission_(session, 'lihat_monitoring')) {
+  if (session.role !== 'admin' && session.role !== 'wali_kelas' && !hasPermission_(session, 'lihat_monitoring') && !hasPermission_(session, 'lihat_data_umum') && !hasPermission_(session, 'lihat_data_kelas')) {
     return { ok: false, message: 'Akses ditolak.' };
   }
   const ss = getMasterSpreadsheet_();
@@ -814,6 +819,36 @@ function handleUpsertModulConfig_(session, payload) {
   });
 
   return { ok: true, data: getModulConfigList_() };
+}
+
+function handleResetDefaultModuls_(session) {
+  if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin yang dapat mereset menu default.' };
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const ss = getMasterSpreadsheet_();
+    const sheet = ensureSheet_(ss, SHEETS.MODUL_CONFIG, [
+      'Module_Key', 'Nama_Menu', 'Icon_Name', 'Status_Layanan', 'Visibilitas',
+      'Tipe', 'Target_Route_Or_URL', 'Pesan_Tutup', 'Urutan', 'Updated_At', 'Countdown_Target', 'Target_Role'
+    ]);
+    if (sheet.getLastRow() > 1) {
+      sheet.getRange(2, 1, sheet.getLastRow() - 1, Math.max(sheet.getLastColumn(), 12)).clearContent();
+    }
+    const defaults = getDefaultCoreModuls_();
+    sheet.getRange(2, 1, defaults.length, 12).setValues(defaults);
+    appendAuditLog_({
+      actorRole: session.role,
+      actorId: session.userId,
+      actorName: session.nama,
+      targetSheet: SHEETS.MODUL_CONFIG,
+      actionType: 'CONFIG_RESET',
+      summary: 'Reset seluruh Modul_Config ke daftar Menu Default (Peserta + Dosen/Walas/Verifikator)',
+    });
+    bumpDataVersion_();
+    return { ok: true, data: getModulConfigList_() };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function handleDeleteModulConfig_(session, payload) {

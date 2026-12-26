@@ -761,7 +761,14 @@ function handleConfirmDistribusiReceipt_(session, payload) {
 }
 
 function handleListDistribusiAdmin_(session) {
-  if (session.role !== 'admin' && !hasPermission_(session, 'isi_distribusi_serdik') && !hasPermission_(session, 'lihat_monitoring')) {
+  if (
+    session.role !== 'admin' &&
+    !hasPermission_(session, 'isi_distribusi_serdik') &&
+    !hasPermission_(session, 'lihat_monitoring') &&
+    !hasPermission_(session, 'lihat_distribusi_serdik') &&
+    !hasPermission_(session, 'lihat_data_umum') &&
+    !hasPermission_(session, 'lihat_data_kelas')
+  ) {
     return { ok: false, message: 'Akses ditolak.' };
   }
   const ss = getMasterSpreadsheet_();

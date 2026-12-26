@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Edit2, Plus, Power, Trash2 } from 'lucide-react';
+import { Edit2, Plus, Power, RotateCcw, Trash2 } from 'lucide-react';
 import { callApi } from '../../services/apiClient';
 import { useConfig } from '../../context/ConfigContext';
 import { useToast } from '../../context/ToastContext';
@@ -23,6 +23,9 @@ const CORE_KEYS = [
   'generate-skl',
   'sertifikat-pendidik',
   'distribusi-serdik',
+  'staff-data-umum',
+  'staff-data-kelas',
+  'staff-kelas-induksi',
   'staff-verif-linieritas',
   'staff-penilai-rpl',
   'staff-verif-ukin',
@@ -68,10 +71,13 @@ const INTERNAL_URL_GROUPS = [
   {
     group: 'Layanan Petugas / Dosen / Verifikator',
     items: [
+      { value: '/staf/data-umum', label: 'Data Peserta Umum (/staf/data-umum)' },
+      { value: '/staf/data-kelas', label: 'Data Per Kelas (/staf/data-kelas)' },
+      { value: '/staf/kelas-induksi', label: 'Data Kelas Induksi (/staf/kelas-induksi)' },
       { value: '/verifikator', label: 'Verifikator Linieritas (/verifikator)' },
-      { value: '/verifikator/rpl', label: 'Penilai RPL (/verifikator/rpl)' },
-      { value: '/verifikator/pra-ukin', label: 'Verifikator Pra UKIN (/verifikator/pra-ukin)' },
-      { value: '/wali-kelas/grup', label: 'Konfirmasi Mahasiswa (/wali-kelas/grup)' },
+      { value: '/verifikator/rpl', label: 'RPL — Live Penilaian RPL (/verifikator/rpl)' },
+      { value: '/verifikator/pra-ukin', label: 'Pra UKIN — Live Verifikasi Pra UKIN (/verifikator/pra-ukin)' },
+      { value: '/wali-kelas/grup', label: 'Pembagian Kelas — Live Konfirmasi Walas (/wali-kelas/grup)' },
       { value: '/petugas/distribusi/isi', label: 'Petugas Isi Distribusi Serdik (/petugas/distribusi/isi)' },
       { value: '/petugas/distribusi/monitoring', label: 'Monitoring Distribusi Serdik (/petugas/distribusi/monitoring)' },
     ],
@@ -120,10 +126,10 @@ const INTERNAL_URL_GROUPS = [
       { value: '/admin/sertifikat-pendidik/data', label: 'Sertifikat Pendidik — Data (/admin/sertifikat-pendidik/data)' },
       { value: '/admin/sertifikat-pendidik/live', label: 'Sertifikat Pendidik — Live Peserta (/admin/sertifikat-pendidik/live)' },
       { value: '/admin/sertifikat-pendidik/pengaturan', label: 'Sertifikat Pendidik — Pengaturan (/admin/sertifikat-pendidik/pengaturan)' },
-      { value: '/admin/distribusi-serdik/konfirmasi', label: 'Distribusi Serdik — Konfirmasi (/admin/distribusi-serdik/konfirmasi)' },
-      { value: '/admin/distribusi-serdik/pengaturan', label: 'Distribusi Serdik — Pengaturan (/admin/distribusi-serdik/pengaturan)' },
-      { value: '/admin/distribusi-serdik/isi', label: 'Distribusi Serdik — Isi Status (/admin/distribusi-serdik/isi)' },
-      { value: '/admin/distribusi-serdik/monitoring', label: 'Distribusi Serdik — Monitoring (/admin/distribusi-serdik/monitoring)' },
+      { value: '/admin/distribusi-serdik/monitoring', label: 'Distribusi Serdik — Monitoring Distribusi (/admin/distribusi-serdik/monitoring)' },
+      { value: '/admin/distribusi-serdik/konfirmasi', label: 'Distribusi Serdik — Live Form Konfirmasi Distribusi (/admin/distribusi-serdik/konfirmasi)' },
+      { value: '/admin/distribusi-serdik/isi', label: 'Distribusi Serdik — Isi Distribusi Serdik (/admin/distribusi-serdik/isi)' },
+      { value: '/admin/distribusi-serdik/pengaturan', label: 'Distribusi Serdik — Pengaturan Distribusi (/admin/distribusi-serdik/pengaturan)' },
       { value: '/admin/moduls', label: 'Kelola Menu & Modul (/admin/moduls)' },
       { value: '/admin/staff', label: 'Akun & Petugas (/admin/staff)' },
       { value: '/admin/settings', label: 'Pengaturan, Periode & Tema (/admin/settings)' },
@@ -141,6 +147,23 @@ export default function ModuleConfigPage() {
   const [roleTab, setRoleTab] = useState('all');
   const [modal, setModal] = useState({ open: false, isNew: false, customUrlMode: false, form: {} });
   const [saving, setSaving] = useState(false);
+  const [resetOpen, setResetOpen] = useState(false);
+  const [resetting, setResetting] = useState(false);
+
+  const handleResetDefaultModuls = async () => {
+    setResetting(true);
+    try {
+      const res = await callApi('admin.resetDefaultModuls', {});
+      if (!res?.ok) throw new Error(res?.message || 'Gagal mereset menu default.');
+      updateModulsLocal(res.data || []);
+      showToast('success', 'Seluruh daftar menu berhasil dikembalikan ke pengaturan Default.');
+      setResetOpen(false);
+    } catch (err) {
+      showToast('error', err?.message || 'Gagal mereset menu.');
+    } finally {
+      setResetting(false);
+    }
+  };
 
   const openNew = (defaultRole = 'peserta') => {
     setModal({
@@ -221,9 +244,6 @@ export default function ModuleConfigPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-extrabold text-slate-900">Manajemen Modul &amp; Menu Dinamis</h2>
-          <p className="text-xs sm:text-sm text-slate-500">
-            Atur menu dinamis untuk <strong>Peserta</strong> maupun untuk <strong>Verifikator / Penilai / Dosen / Petugas</strong> tanpa deploy ulang.
-          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex p-1 bg-slate-200/70 rounded-xl gap-1">
@@ -244,6 +264,9 @@ export default function ModuleConfigPage() {
               </button>
             ))}
           </div>
+          <Button variant="outline" icon={RotateCcw} onClick={() => setResetOpen(true)}>
+            Reset Default Menu
+          </Button>
           <Button variant="primary" icon={Plus} onClick={() => openNew(roleTab)}>
             Tambah Modul / Menu
           </Button>
@@ -256,7 +279,7 @@ export default function ModuleConfigPage() {
           const isOpen = mod.statusLayanan === 'Buka';
           const isFormClosed = mod.statusLayanan === 'Tutup Form';
           const isCore = CORE_KEYS.includes(mod.moduleKey);
-          const isFormCapable = ['lapor-diri', 'rpl', 'pra-ukin'].includes(mod.moduleKey);
+          const isFormCapable = ['lapor-diri', 'rpl', 'pra-ukin', 'verifikasi-identitas'].includes(mod.moduleKey);
           const tr = mod.targetRole || 'peserta';
           const roleMeta = TARGET_ROLE_BADGE[tr] || TARGET_ROLE_BADGE.peserta;
           return (
@@ -305,6 +328,8 @@ export default function ModuleConfigPage() {
                     mod.moduleKey === 'verifikasi-lapor-diri' ||
                     mod.moduleKey === 'pembagian-kelas' ||
                     mod.moduleKey === 'kelas-induksi' ||
+                    mod.moduleKey === 'verifikasi-identitas' ||
+                    mod.moduleKey === 'generate-skl' ||
                     mod.moduleKey === 'sertifikat-pendidik') && (
                     <span className="block text-blue-700 font-semibold">
                       Sinkron 2 arah dengan sub-menu Pengaturan {mod.namaMenu}.
@@ -529,6 +554,24 @@ export default function ModuleConfigPage() {
             />
           </FormField>
         </div>
+      </Modal>
+
+      <Modal
+        open={resetOpen}
+        onClose={() => setResetOpen(false)}
+        title="Reset Daftar Menu ke Pengaturan Default?"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setResetOpen(false)}>Batal</Button>
+            <Button variant="danger" loading={resetting} onClick={handleResetDefaultModuls}>
+              Ya, Reset Default Menu
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-slate-600 leading-relaxed">
+          Seluruh isi sheet <strong>Modul_Config</strong> akan dikembalikan ke daftar menu bawaan sistem (10 menu Peserta + 6 menu Dosen / Wali Kelas / Verifikator / Petugas). Data peserta, Lapor Diri, RPL, Pra UKIN, Verifikasi Identitas, dan SKL <strong>tidak akan berubah</strong>.
+        </p>
       </Modal>
     </PageTransition>
   );

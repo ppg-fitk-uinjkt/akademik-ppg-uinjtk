@@ -135,10 +135,13 @@ export default function AppShell({ activeRoute, isNavigating = false, onNavigate
   };
 
   const CORE_STAFF_KEYS = [
-    'staff-verif-linieritas',
+    'staff-data-umum',
+    'staff-data-kelas',
+    'staff-kelas-induksi',
     'staff-penilai-rpl',
     'staff-verif-ukin',
     'staff-walas-grup',
+    'staff-verif-linieritas',
     'staff-distribusi-serdik',
   ];
 
@@ -295,10 +298,10 @@ export default function AppShell({ activeRoute, isNavigating = false, onNavigate
             label: 'Distribusi Serdik',
             icon: PackageCheck,
             children: [
-              { key: '/admin/distribusi-serdik/konfirmasi', label: 'Konfirmasi Distribusi', icon: Eye },
-              { key: '/admin/distribusi-serdik/isi', label: 'Isi Distribusi Serdik', icon: ClipboardCheck },
               { key: '/admin/distribusi-serdik/monitoring', label: 'Monitoring Distribusi', icon: BarChart3 },
-              { key: '/admin/distribusi-serdik/pengaturan', label: 'Pengaturan Distribusi Serdik', icon: Settings },
+              { key: '/admin/distribusi-serdik/konfirmasi', label: 'Live Form Konfirmasi Distribusi', icon: Eye },
+              { key: '/admin/distribusi-serdik/isi', label: 'Isi Distribusi Serdik', icon: ClipboardCheck },
+              { key: '/admin/distribusi-serdik/pengaturan', label: 'Pengaturan Distribusi', icon: Settings },
             ],
           },
           { type: 'section', label: 'Sistem' },
@@ -310,36 +313,54 @@ export default function AppShell({ activeRoute, isNavigating = false, onNavigate
         ]
       : role === 'wali_kelas'
       ? [
-          { type: 'section', label: 'Layanan Dosen / Penilai' },
-          ...(userPerms.includes('lihat_monitoring')
-            ? [{ key: '/wali-kelas', label: 'Daftar Mahasiswa', icon: GraduationCap }]
-            : []),
+          { type: 'section', label: 'Layanan Dosen / Wali Kelas' },
           ...[
-            ...(userPerms.includes('kelola_grup_walas') && isStaffCoreVisible('staff-walas-grup')
+            ...(userPerms.includes('lihat_data_umum') && isStaffCoreVisible('staff-data-umum')
               ? [{
-                  key: '/wali-kelas/grup',
-                  label: getStaffModulStatus('staff-walas-grup')?.namaMenu || 'Konfirmasi Mahasiswa',
-                  icon: resolveIcon(getStaffModulStatus('staff-walas-grup')?.iconName || 'UsersRound'),
-                  closed: getStaffModulStatus('staff-walas-grup')?.statusLayanan === 'Tutup',
-                  _order: Number(getStaffModulStatus('staff-walas-grup')?.urutan ?? 21),
+                  key: '/staf/data-umum',
+                  label: getStaffModulStatus('staff-data-umum')?.namaMenu || 'Data Peserta Umum',
+                  icon: resolveIcon(getStaffModulStatus('staff-data-umum')?.iconName || 'Users'),
+                  _order: Number(getStaffModulStatus('staff-data-umum')?.urutan ?? 20),
                 }]
               : []),
-            ...(userPerms.includes('verifikasi_pra_ukin') && isStaffCoreVisible('staff-verif-ukin')
+            ...((userPerms.includes('lihat_data_kelas') || userPerms.includes('lihat_monitoring')) && isStaffCoreVisible('staff-data-kelas')
               ? [{
-                  key: '/wali-kelas/pra-ukin',
-                  label: getStaffModulStatus('staff-verif-ukin')?.namaMenu || 'Verifikasi Pra UKIN',
-                  icon: resolveIcon(getStaffModulStatus('staff-verif-ukin')?.iconName || 'Video'),
-                  closed: getStaffModulStatus('staff-verif-ukin')?.statusLayanan === 'Tutup',
-                  _order: Number(getStaffModulStatus('staff-verif-ukin')?.urutan ?? 22),
+                  key: '/staf/data-kelas',
+                  label: getStaffModulStatus('staff-data-kelas')?.namaMenu || 'Data Per Kelas',
+                  icon: resolveIcon(getStaffModulStatus('staff-data-kelas')?.iconName || 'GraduationCap'),
+                  _order: Number(getStaffModulStatus('staff-data-kelas')?.urutan ?? 21),
+                }]
+              : []),
+            ...(userPerms.includes('lihat_kelas_induksi') && isStaffCoreVisible('staff-kelas-induksi')
+              ? [{
+                  key: '/staf/kelas-induksi',
+                  label: getStaffModulStatus('staff-kelas-induksi')?.namaMenu || 'Data Kelas Induksi',
+                  icon: resolveIcon(getStaffModulStatus('staff-kelas-induksi')?.iconName || 'BookMarked'),
+                  _order: Number(getStaffModulStatus('staff-kelas-induksi')?.urutan ?? 22),
                 }]
               : []),
             ...(userPerms.includes('penilaian_rpl') && isStaffCoreVisible('staff-penilai-rpl')
               ? [{
                   key: '/wali-kelas/penilaian-rpl',
-                  label: getStaffModulStatus('staff-penilai-rpl')?.namaMenu || 'Penilaian RPL',
+                  label: getStaffModulStatus('staff-penilai-rpl')?.namaMenu || 'RPL (Live Penilaian RPL)',
                   icon: resolveIcon(getStaffModulStatus('staff-penilai-rpl')?.iconName || 'BookOpenCheck'),
-                  closed: getStaffModulStatus('staff-penilai-rpl')?.statusLayanan === 'Tutup',
                   _order: Number(getStaffModulStatus('staff-penilai-rpl')?.urutan ?? 23),
+                }]
+              : []),
+            ...(userPerms.includes('verifikasi_pra_ukin') && isStaffCoreVisible('staff-verif-ukin')
+              ? [{
+                  key: '/wali-kelas/pra-ukin',
+                  label: getStaffModulStatus('staff-verif-ukin')?.namaMenu || 'Pra UKIN (Live Verifikasi Pra UKIN)',
+                  icon: resolveIcon(getStaffModulStatus('staff-verif-ukin')?.iconName || 'Video'),
+                  _order: Number(getStaffModulStatus('staff-verif-ukin')?.urutan ?? 24),
+                }]
+              : []),
+            ...(userPerms.includes('kelola_grup_walas') && isStaffCoreVisible('staff-walas-grup')
+              ? [{
+                  key: '/wali-kelas/grup',
+                  label: getStaffModulStatus('staff-walas-grup')?.namaMenu || 'Pembagian Kelas (Live Konfirmasi Walas)',
+                  icon: resolveIcon(getStaffModulStatus('staff-walas-grup')?.iconName || 'UsersRound'),
+                  _order: Number(getStaffModulStatus('staff-walas-grup')?.urutan ?? 25),
                 }]
               : []),
             ...(userPerms.includes('verifikasi_lapor_diri') && isStaffCoreVisible('staff-verif-linieritas')
@@ -347,8 +368,7 @@ export default function AppShell({ activeRoute, isNavigating = false, onNavigate
                   key: '/wali-kelas/linieritas',
                   label: getStaffModulStatus('staff-verif-linieritas')?.namaMenu || 'Verifikasi Linieritas',
                   icon: resolveIcon(getStaffModulStatus('staff-verif-linieritas')?.iconName || 'BadgeCheck'),
-                  closed: getStaffModulStatus('staff-verif-linieritas')?.statusLayanan === 'Tutup',
-                  _order: Number(getStaffModulStatus('staff-verif-linieritas')?.urutan ?? 24),
+                  _order: Number(getStaffModulStatus('staff-verif-linieritas')?.urutan ?? 26),
                 }]
               : []),
             ...(userPerms.includes('isi_distribusi_serdik') && isStaffCoreVisible('staff-distribusi-serdik')
@@ -357,14 +377,13 @@ export default function AppShell({ activeRoute, isNavigating = false, onNavigate
                     key: '/admin/distribusi-serdik/isi',
                     label: getStaffModulStatus('staff-distribusi-serdik')?.namaMenu || 'Isi Distribusi Serdik',
                     icon: resolveIcon(getStaffModulStatus('staff-distribusi-serdik')?.iconName || 'PackageCheck'),
-                    closed: getStaffModulStatus('staff-distribusi-serdik')?.statusLayanan === 'Tutup',
-                    _order: Number(getStaffModulStatus('staff-distribusi-serdik')?.urutan ?? 25),
+                    _order: Number(getStaffModulStatus('staff-distribusi-serdik')?.urutan ?? 27),
                   },
                   {
                     key: '/admin/distribusi-serdik/monitoring',
                     label: 'Monitoring Distribusi',
                     icon: BarChart3,
-                    _order: Number(getStaffModulStatus('staff-distribusi-serdik')?.urutan ?? 25) + 0.1,
+                    _order: Number(getStaffModulStatus('staff-distribusi-serdik')?.urutan ?? 27) + 0.1,
                   },
                 ]
               : []),
@@ -389,40 +408,60 @@ export default function AppShell({ activeRoute, isNavigating = false, onNavigate
       ? [
           { type: 'section', label: 'Layanan Petugas / Verifikator' },
           ...[
-            ...(userPerms.includes('verifikasi_lapor_diri') && isStaffCoreVisible('staff-verif-linieritas')
+            ...(userPerms.includes('lihat_data_umum') && isStaffCoreVisible('staff-data-umum')
               ? [{
-                  key: '/verifikator',
-                  label: getStaffModulStatus('staff-verif-linieritas')?.namaMenu || 'Verifikasi Linieritas',
-                  icon: resolveIcon(getStaffModulStatus('staff-verif-linieritas')?.iconName || 'BadgeCheck'),
-                  closed: getStaffModulStatus('staff-verif-linieritas')?.statusLayanan === 'Tutup',
-                  _order: Number(getStaffModulStatus('staff-verif-linieritas')?.urutan ?? 20),
+                  key: '/staf/data-umum',
+                  label: getStaffModulStatus('staff-data-umum')?.namaMenu || 'Data Peserta Umum',
+                  icon: resolveIcon(getStaffModulStatus('staff-data-umum')?.iconName || 'Users'),
+                  _order: Number(getStaffModulStatus('staff-data-umum')?.urutan ?? 20),
+                }]
+              : []),
+            ...((userPerms.includes('lihat_data_kelas') || userPerms.includes('lihat_monitoring')) && isStaffCoreVisible('staff-data-kelas')
+              ? [{
+                  key: '/staf/data-kelas',
+                  label: getStaffModulStatus('staff-data-kelas')?.namaMenu || 'Data Per Kelas',
+                  icon: resolveIcon(getStaffModulStatus('staff-data-kelas')?.iconName || 'GraduationCap'),
+                  _order: Number(getStaffModulStatus('staff-data-kelas')?.urutan ?? 21),
+                }]
+              : []),
+            ...(userPerms.includes('lihat_kelas_induksi') && isStaffCoreVisible('staff-kelas-induksi')
+              ? [{
+                  key: '/staf/kelas-induksi',
+                  label: getStaffModulStatus('staff-kelas-induksi')?.namaMenu || 'Data Kelas Induksi',
+                  icon: resolveIcon(getStaffModulStatus('staff-kelas-induksi')?.iconName || 'BookMarked'),
+                  _order: Number(getStaffModulStatus('staff-kelas-induksi')?.urutan ?? 22),
                 }]
               : []),
             ...(userPerms.includes('penilaian_rpl') && isStaffCoreVisible('staff-penilai-rpl')
               ? [{
                   key: '/verifikator/rpl',
-                  label: getStaffModulStatus('staff-penilai-rpl')?.namaMenu || 'Penilaian RPL',
+                  label: getStaffModulStatus('staff-penilai-rpl')?.namaMenu || 'RPL (Live Penilaian RPL)',
                   icon: resolveIcon(getStaffModulStatus('staff-penilai-rpl')?.iconName || 'BookOpenCheck'),
-                  closed: getStaffModulStatus('staff-penilai-rpl')?.statusLayanan === 'Tutup',
                   _order: Number(getStaffModulStatus('staff-penilai-rpl')?.urutan ?? 23),
-                }]
-              : []),
-            ...(userPerms.includes('kelola_grup_walas') && isStaffCoreVisible('staff-walas-grup')
-              ? [{
-                  key: '/wali-kelas/grup',
-                  label: getStaffModulStatus('staff-walas-grup')?.namaMenu || 'Konfirmasi Mahasiswa',
-                  icon: resolveIcon(getStaffModulStatus('staff-walas-grup')?.iconName || 'UsersRound'),
-                  closed: getStaffModulStatus('staff-walas-grup')?.statusLayanan === 'Tutup',
-                  _order: Number(getStaffModulStatus('staff-walas-grup')?.urutan ?? 21),
                 }]
               : []),
             ...(userPerms.includes('verifikasi_pra_ukin') && isStaffCoreVisible('staff-verif-ukin')
               ? [{
                   key: '/verifikator/pra-ukin',
-                  label: getStaffModulStatus('staff-verif-ukin')?.namaMenu || 'Verifikasi Pra UKIN',
+                  label: getStaffModulStatus('staff-verif-ukin')?.namaMenu || 'Pra UKIN (Live Verifikasi Pra UKIN)',
                   icon: resolveIcon(getStaffModulStatus('staff-verif-ukin')?.iconName || 'Video'),
-                  closed: getStaffModulStatus('staff-verif-ukin')?.statusLayanan === 'Tutup',
-                  _order: Number(getStaffModulStatus('staff-verif-ukin')?.urutan ?? 22),
+                  _order: Number(getStaffModulStatus('staff-verif-ukin')?.urutan ?? 24),
+                }]
+              : []),
+            ...(userPerms.includes('kelola_grup_walas') && isStaffCoreVisible('staff-walas-grup')
+              ? [{
+                  key: '/wali-kelas/grup',
+                  label: getStaffModulStatus('staff-walas-grup')?.namaMenu || 'Pembagian Kelas (Live Konfirmasi Walas)',
+                  icon: resolveIcon(getStaffModulStatus('staff-walas-grup')?.iconName || 'UsersRound'),
+                  _order: Number(getStaffModulStatus('staff-walas-grup')?.urutan ?? 25),
+                }]
+              : []),
+            ...(userPerms.includes('verifikasi_lapor_diri') && isStaffCoreVisible('staff-verif-linieritas')
+              ? [{
+                  key: '/verifikator',
+                  label: getStaffModulStatus('staff-verif-linieritas')?.namaMenu || 'Verifikasi Linieritas',
+                  icon: resolveIcon(getStaffModulStatus('staff-verif-linieritas')?.iconName || 'BadgeCheck'),
+                  _order: Number(getStaffModulStatus('staff-verif-linieritas')?.urutan ?? 26),
                 }]
               : []),
             ...(userPerms.includes('isi_distribusi_serdik') && isStaffCoreVisible('staff-distribusi-serdik')
@@ -431,21 +470,17 @@ export default function AppShell({ activeRoute, isNavigating = false, onNavigate
                     key: '/petugas/distribusi/isi',
                     label: getStaffModulStatus('staff-distribusi-serdik')?.namaMenu || 'Isi Distribusi Serdik',
                     icon: resolveIcon(getStaffModulStatus('staff-distribusi-serdik')?.iconName || 'PackageCheck'),
-                    closed: getStaffModulStatus('staff-distribusi-serdik')?.statusLayanan === 'Tutup',
-                    _order: Number(getStaffModulStatus('staff-distribusi-serdik')?.urutan ?? 24),
+                    _order: Number(getStaffModulStatus('staff-distribusi-serdik')?.urutan ?? 27),
                   },
                   {
                     key: '/petugas/distribusi/monitoring',
                     label: 'Monitoring Distribusi',
                     icon: BarChart3,
-                    _order: Number(getStaffModulStatus('staff-distribusi-serdik')?.urutan ?? 24) + 0.1,
+                    _order: Number(getStaffModulStatus('staff-distribusi-serdik')?.urutan ?? 27) + 0.1,
                   },
                 ]
               : []),
           ].sort((a, b) => a._order - b._order),
-          ...(userPerms.includes('lihat_monitoring')
-            ? [{ key: '/verifikator/monitoring', label: 'Monitoring', icon: GraduationCap }]
-            : []),
           ...(dynamicCustomStaffModuls.length > 0
             ? [
                 { type: 'section', label: 'Menu Dinamis Verifikator / Penilai' },

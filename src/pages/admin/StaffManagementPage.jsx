@@ -35,18 +35,22 @@ import SearchableSelect from '../../components/ui/SearchableSelect';
 import { FormField, Input, Select, Textarea } from '../../components/ui/Input';
 
 const PERMISSION_OPTIONS = [
-  { key: 'penilaian_rpl', label: 'Penilaian RPL (Laman Penilai RPL)' },
-  { key: 'verifikasi_lapor_diri', label: 'Verifikasi Linieritas Ijazah S1' },
-  { key: 'verifikasi_pra_ukin', label: 'Verifikasi Pra UKIN' },
-  { key: 'isi_distribusi_serdik', label: 'Isi & Monitoring Distribusi Serdik' },
-  { key: 'lihat_monitoring', label: 'Lihat Daftar Mahasiswa' },
-  { key: 'kelola_grup_walas', label: 'Konfirmasi Mahasiswa & Grup WA' },
+  { key: 'lihat_data_umum', label: '1. Data Peserta Umum (Lapor Diri, RPL, Pra UKIN, Distribusi)' },
+  { key: 'lihat_data_kelas', label: '2. Data Per Kelas (Lapor Diri, RPL, Pra UKIN, Distribusi)' },
+  { key: 'lihat_kelas_induksi', label: '3. Data Kelas Induksi (Umum / Per Kelas)' },
+  { key: 'penilaian_rpl', label: '4. RPL (Live Penilaian RPL)' },
+  { key: 'verifikasi_pra_ukin', label: '5. Pra UKIN (Live Verifikasi Pra UKIN)' },
+  { key: 'kelola_grup_walas', label: '6. Pembagian Kelas (Live Konfirmasi Walas)' },
+  { key: 'verifikasi_lapor_diri', label: 'Verifikasi Linieritas Ijazah S1 (Tambahan)' },
+  { key: 'isi_distribusi_serdik', label: 'Isi & Monitoring Distribusi Serdik (Tambahan)' },
+  { key: 'lihat_monitoring', label: 'Akses Monitoring Lama (Kompatibilitas)' },
 ];
 
 const DATA_VISIBILITY_PERMISSIONS = [
-  { key: 'lihat_rangkuman_lapor_diri', label: 'Rangkuman Lapor Diri' },
-  { key: 'lihat_link_rpl', label: '5 Link Portofolio RPL' },
-  { key: 'lihat_link_pra_ukin', label: 'Link Video & Perangkat Pra UKIN' },
+  { key: 'lihat_rangkuman_lapor_diri', label: 'Bisa Lihat Data Lapor Diri' },
+  { key: 'lihat_link_rpl', label: 'Bisa Lihat Data & Link RPL' },
+  { key: 'lihat_link_pra_ukin', label: 'Bisa Lihat Data & Link Pra UKIN' },
+  { key: 'lihat_distribusi_serdik', label: 'Bisa Lihat Data Konfirmasi Distribusi Serdik' },
 ];
 
 export default function StaffManagementPage() {
@@ -61,6 +65,7 @@ export default function StaffManagementPage() {
     lihat_rangkuman_lapor_diri: false,
     lihat_link_rpl: false,
     lihat_link_pra_ukin: false,
+    lihat_distribusi_serdik: false,
   });
   const [applyingBatchDataPerms, setApplyingBatchDataPerms] = useState(false);
 

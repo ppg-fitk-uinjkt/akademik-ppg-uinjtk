@@ -129,7 +129,14 @@ function handleUpdateInduksiMhsStatus_(session, payload) {
 }
 
 function handleGetInduksiResume_(session) {
-  if (session.role !== 'admin' && session.role !== 'wali_kelas' && !hasPermission_(session, 'lihat_monitoring')) {
+  if (
+    session.role !== 'admin' &&
+    session.role !== 'wali_kelas' &&
+    !hasPermission_(session, 'lihat_monitoring') &&
+    !hasPermission_(session, 'lihat_kelas_induksi') &&
+    !hasPermission_(session, 'lihat_data_umum') &&
+    !hasPermission_(session, 'lihat_data_kelas')
+  ) {
     return { ok: false, message: 'Akses ditolak.' };
   }
 
