@@ -4,6 +4,7 @@ import {
   BookOpenCheck,
   ClipboardCheck,
   Download,
+  Eye,
   FileText,
   FolderOpen,
   PackageCheck,
@@ -42,8 +43,9 @@ const RPL_LINK_ITEMS = [
  * Hak lihat masing-masing data dikontrol oleh izin akun staf dari Admin.
  */
 export default function StaffPesertaDataPage({ mode = 'umum', onNavigate }) {
-  const { user, role } = useAuth();
+  const { user, role, enterBypassPreview } = useAuth();
   const { showToast } = useToast();
+  const [bypassingAkun, setBypassingAkun] = useState('');
   const userPerms = Array.isArray(user?.permissions) ? user.permissions : [];
   const isAdmin = user?.role === 'admin' || userPerms.includes('ALL');
 
@@ -211,6 +213,26 @@ export default function StaffPesertaDataPage({ mode = 'umum', onNavigate }) {
   useEffect(() => {
     setPage(1);
   }, [search, kelasFilter, bidangFilter, laporFilter, rplFilter, ukinFilter, distFilter, mode]);
+
+  const canBypassAny = isAdmin || role === 'wali_kelas';
+  const canBypassRow = (row) =>
+    isAdmin ||
+    (role === 'wali_kelas' &&
+      (user?.kelasBinaan === 'ALL' || !user?.kelasBinaan || row.kelas === user?.kelasBinaan));
+
+  const handleBypass = async (row) => {
+    setBypassingAkun(row.noAkun);
+    try {
+      const res = await enterBypassPreview(row.noAkun);
+      if (!res?.ok) throw new Error(res?.message || 'Gagal membuka Bypass Preview.');
+      showToast('info', `Bypass Preview aktif untuk ${row.nama}`);
+      onNavigate?.('/dashboard');
+    } catch (err) {
+      showToast('error', err?.message || 'Gagal membuka Bypass Preview.');
+    } finally {
+      setBypassingAkun('');
+    }
+  };
 
   const canPickKelas = isAdmin || user?.kelasBinaan === 'ALL' || !user?.kelasBinaan || mode === 'umum';
 
@@ -455,13 +477,14 @@ export default function StaffPesertaDataPage({ mode = 'umum', onNavigate }) {
                 <th className="px-4 py-3">RPL</th>
                 <th className="px-4 py-3">Pra UKIN</th>
                 <th className="px-4 py-3">Konfirmasi Distribusi Serdik</th>
+                {canBypassAny && <th className="px-3 py-3 text-center">Bypass</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading && activeRows.length === 0 ? (
-                <tr><td colSpan={5} className="px-4 py-8 text-center text-slate-500">Memuat data...</td></tr>
+                <tr><td colSpan={canBypassAny ? 6 : 5} className="px-4 py-8 text-center text-slate-500">Memuat data...</td></tr>
               ) : pagedRows.length === 0 ? (
-                <tr><td colSpan={5} className="px-4 py-8 text-center text-slate-500">Tidak ada peserta sesuai filter.</td></tr>
+                <tr><td colSpan={canBypassAny ? 6 : 5} className="px-4 py-8 text-center text-slate-500">Tidak ada peserta sesuai filter.</td></tr>
               ) : (
                 pagedRows.map((r) => {
                   const dist = distMap[r.noAkun];
@@ -593,6 +616,24 @@ export default function StaffPesertaDataPage({ mode = 'umum', onNavigate }) {
                           <Badge tone="warning">Belum Konfirmasi</Badge>
                         )}
                       </td>
+                      {canBypassAny && (
+                        <td className="px-3 py-3 text-center">
+                          {canBypassRow(r) ? (
+                            <button
+                              type="button"
+                              disabled={bypassingAkun === r.noAkun}
+                              onClick={() => handleBypass(r)}
+                              title={`Bypass Preview — Lihat progres ${r.nama}`}
+                              aria-label={`Bypass Preview ${r.nama}`}
+                              className="inline-flex items-center justify-center w-8 h-8 rounded-xl border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-600 hover:text-white hover:border-blue-600 transition disabled:opacity-50"
+                            >
+                              <Eye className="w-4 h-4" />
+                            </button>
+                          ) : (
+                            <span className="text-slate-300">-</span>
+                          )}
+                        </td>
+                      )}
                     </tr>
                   );
                 })
