@@ -1,9 +1,20 @@
 import React, { useEffect, useState } from 'react';
 import { Clock } from 'lucide-react';
 
+function parseTargetWibMs(targetIso) {
+  const s = String(targetIso || '').trim();
+  if (!s) return NaN;
+  // Format datetime-local tanpa offset timezone -> tafsirkan sebagai WIB (+07:00)
+  if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2})?$/.test(s)) {
+    const normalized = s.replace(' ', 'T');
+    return new Date(`${normalized}${normalized.length === 16 ? ':00' : ''}+07:00`).getTime();
+  }
+  return new Date(s).getTime();
+}
+
 function computeRemaining(targetIso) {
   if (!targetIso) return null;
-  const targetMs = new Date(targetIso).getTime();
+  const targetMs = parseTargetWibMs(targetIso);
   if (Number.isNaN(targetMs)) return null;
   const diff = targetMs - Date.now();
   if (diff <= 0) {

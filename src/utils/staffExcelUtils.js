@@ -27,6 +27,9 @@ export const STAFF_EXPORT_COLUMNS = [
 ];
 
 const PERM_KEYS = [
+  'lihat_data_umum',
+  'lihat_data_kelas',
+  'lihat_kelas_induksi',
   'penilaian_rpl',
   'verifikasi_lapor_diri',
   'verifikasi_pra_ukin',
@@ -36,6 +39,7 @@ const PERM_KEYS = [
   'lihat_rangkuman_lapor_diri',
   'lihat_link_rpl',
   'lihat_link_pra_ukin',
+  'lihat_distribusi_serdik',
   'ALL',
 ];
 
@@ -346,6 +350,10 @@ function parseImportedPermissions(raw, role) {
   const txt = String(raw || '').trim();
   if (!txt) return DEFAULT_PERMS_BY_ROLE[role] || [];
   const labelToKey = [
+    { match: /data\s*peserta\s*umum|lihat_data_umum/i, key: 'lihat_data_umum' },
+    { match: /data\s*per\s*kelas|lihat_data_kelas/i, key: 'lihat_data_kelas' },
+    { match: /kelas\s*induksi|lihat_kelas_induksi/i, key: 'lihat_kelas_induksi' },
+    { match: /konfirmasi\s*distribusi|lihat_distribusi_serdik/i, key: 'lihat_distribusi_serdik' },
     { match: /rangkuman\s*lapor\s*diri|lihat_rangkuman_lapor_diri/i, key: 'lihat_rangkuman_lapor_diri' },
     { match: /link\s*rpl|lihat_link_rpl/i, key: 'lihat_link_rpl' },
     { match: /link\s*(pra\s*)?ukin|lihat_link_pra_ukin/i, key: 'lihat_link_pra_ukin' },

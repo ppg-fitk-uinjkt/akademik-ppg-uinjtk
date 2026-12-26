@@ -8,7 +8,8 @@
 function getKelasInduksiHeaders_() {
   return [
     'No_Akun', 'NIM', 'Nama', 'Kelas_Induksi', 'Dosen_Induksi',
-    'WA_Dosen', 'Link_Grup_WA', 'Status_Grup_WA', 'Updated_At', 'Updated_By'
+    'WA_Dosen', 'Link_Grup_WA', 'Status_Grup_WA', 'Updated_At', 'Updated_By',
+    'Bidang_Studi', 'Kelas', 'Wali_Kelas'
   ];
 }
 
@@ -90,22 +91,31 @@ function handleUpdateInduksiMhsStatus_(session, payload) {
 
     const induksiMap = getKelasInduksiMap_(ss);
     const existing = induksiMap[normalizeNoPeserta_(noAkun)];
-    const now = new Date();
+    const snapInd = resolvePesertaIdentitySnapshot_(ss, noAkun, peserta.nama);
+    const nowWib = nowWibText_();
 
     if (existing) {
-      sheet.getRange(existing.rowIdx, 8, 1, 3).setValues([[newStatus, now, safeSheetText_(session.nama)]]);
+      sheet.getRange(existing.rowIdx, 8, 1, 6).setValues([[
+        newStatus, nowWib, safeSheetText_(session.nama),
+        safeSheetText_(snapInd.bidangStudi || '-'),
+        safeSheetText_(snapInd.kelas || '-'),
+        safeSheetText_(snapInd.waliKelas || '-')
+      ]]);
     } else {
       sheet.appendRow([
         "'" + cleanNoPeserta_(noAkun),
-        "'" + cleanNoPeserta_(peserta.nim || ''),
-        safeSheetText_(peserta.nama),
+        "'" + (snapInd.nim || '-'),
+        safeSheetText_(snapInd.namaLengkap || peserta.nama),
         'BELUM DIPLOT',
         'BELUM DITENTUKAN',
         '',
         '',
         newStatus,
-        now,
+        nowWib,
         safeSheetText_(session.nama),
+        safeSheetText_(snapInd.bidangStudi || '-'),
+        safeSheetText_(snapInd.kelas || '-'),
+        safeSheetText_(snapInd.waliKelas || '-'),
       ]);
     }
 
@@ -330,15 +340,18 @@ function handleImportInduksiBatch_(session, payload) {
       } else if (master) {
         const row = [
           "'" + master.noAkun,
-          master.nim ? "'" + master.nim : '',
-          safeSheetText_(master.nama || item.nama || ''),
+          master.nim ? "'" + master.nim : "'-",
+          safeSheetText_(master.nama || item.nama || '-'),
           safeSheetText_(kelasInduksi || 'BELUM DIPLOT'),
           safeSheetText_(dosenInduksi || 'BELUM DITENTUKAN'),
           waDosen ? "'" + waDosen : '',
           safeSheetText_(linkGrup || ''),
           safeSheetText_(statusGrup || 'BELUM MASUK GRUP'),
-          now,
+          nowWibText_(),
           safeSheetText_(session.nama),
+          '-',
+          '-',
+          '-',
         ];
         newRows.push(row);
         indexByNorm[norm] = existingRows.length + newRows.length - 1;
@@ -352,7 +365,7 @@ function handleImportInduksiBatch_(session, payload) {
       sheet.getRange(2, 1, existingRows.length, 10).setValues(existingRows);
     }
     if (newRows.length > 0) {
-      sheet.getRange(sheet.getLastRow() + 1, 1, newRows.length, 10).setValues(newRows);
+      sheet.getRange(sheet.getLastRow() + 1, 1, newRows.length, 13).setValues(newRows);
     }
 
     if (!payload.isChunk || payload.isFinalChunk) {

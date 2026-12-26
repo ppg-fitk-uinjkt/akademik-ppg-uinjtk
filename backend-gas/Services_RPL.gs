@@ -67,7 +67,8 @@ function handleSubmitRpl_(session, formData) {
     const ss = getMasterSpreadsheet_();
     const sheet = ensureSheet_(ss, SHEETS.RPL, [
       'Timestamp', 'No_Peserta', 'Nama_Lengkap', 'Pedagogik', 'Perangkat',
-      'Profesional', 'Administrasi', 'Inovasi', 'Status_Revisi', 'Verif_Status', 'Catatan_Verifikator'
+      'Profesional', 'Administrasi', 'Inovasi', 'Status_Revisi', 'Verif_Status', 'Catatan_Verifikator',
+      'NIM', 'Bidang_Studi', 'Kelas', 'Wali_Kelas'
     ]);
 
     const targetRow = findUniqueNoPesertaRow_(sheet, noAkun);
@@ -78,11 +79,12 @@ function handleSubmitRpl_(session, formData) {
       return { ok: false, message: 'Maaf, batas maksimal revisi RPL (3x) telah tercapai.' };
     }
 
+    const snapRpl = resolvePesertaIdentitySnapshot_(ss, noAkun, formData.namaLengkap || session.nama);
     const newStatus = targetRow === -1 ? 0 : currentStatus + 1;
     const rowData = [
-      new Date(),
+      nowWibText_(),
       "'" + cleanNoPeserta_(noAkun),
-      safeSheetText_(formData.namaLengkap || session.nama),
+      safeSheetText_(snapRpl.namaLengkap || formData.namaLengkap || session.nama),
       formData.pedagogik.trim(),
       formData.perangkat.trim(),
       formData.profesional.trim(),
@@ -91,6 +93,10 @@ function handleSubmitRpl_(session, formData) {
       newStatus,
       beforeData ? beforeData.verifStatus : 'Menunggu Verifikasi',
       beforeData ? beforeData.catatanVerifikator : '',
+      "'" + (snapRpl.nim || '-'),
+      safeSheetText_(snapRpl.bidangStudi || '-'),
+      safeSheetText_(snapRpl.kelas || '-'),
+      safeSheetText_(snapRpl.waliKelas || '-'),
     ];
 
     if (targetRow !== -1) {
@@ -250,7 +256,7 @@ function handleListRplForAssessor_(session) {
         rataRata: Number(r[2] || 0),
         catatanAkhir: String(r[3] || ''),
         assessedBy: String(r[4] || ''),
-        assessedAt: r[5] instanceof Date ? r[5].toISOString() : String(r[5] || ''),
+        assessedAt: toWibIso_(r[5]),
       };
     });
   }
@@ -316,21 +322,30 @@ function handleSaveRplAssessment_(session, payload) {
   const computedAvg = assessedCount > 0 ? Number((scoreSum / assessedCount).toFixed(2)) : Number(payload.rataRata || 0);
 
   const ss = getMasterSpreadsheet_();
-  const nSheet = ensureSheet_(ss, 'Nilai_RPL', ['No_Akun', 'Scores_JSON', 'Rata_Rata', 'Catatan_Akhir', 'Assessed_By', 'Assessed_At']);
+  const nSheet = ensureSheet_(ss, 'Nilai_RPL', [
+    'No_Akun', 'Scores_JSON', 'Rata_Rata', 'Catatan_Akhir', 'Assessed_By', 'Assessed_At',
+    'NIM', 'Nama_Lengkap', 'Bidang_Studi', 'Kelas', 'Wali_Kelas'
+  ]);
   const rows = nSheet.getDataRange().getValues();
   let targetRow = -1;
   for (let i = 1; i < rows.length; i++) {
     if (cleanNoPeserta_(rows[i][0]) === noAkun) { targetRow = i + 1; break; }
   }
+  const snapNr = resolvePesertaIdentitySnapshot_(ss, noAkun, payload.nama || noAkun);
   const rowVals = [
     "'" + noAkun,
     JSON.stringify(scoresObj),
     computedAvg,
     safeSheetText_(payload.catatanAkhir || ''),
     session.nama,
-    new Date(),
+    nowWibText_(),
+    "'" + (snapNr.nim || '-'),
+    safeSheetText_(snapNr.namaLengkap || '-'),
+    safeSheetText_(snapNr.bidangStudi || '-'),
+    safeSheetText_(snapNr.kelas || '-'),
+    safeSheetText_(snapNr.waliKelas || '-'),
   ];
-  if (targetRow !== -1) nSheet.getRange(targetRow, 1, 1, 6).setValues([rowVals]);
+  if (targetRow !== -1) nSheet.getRange(targetRow, 1, 1, rowVals.length).setValues([rowVals]);
   else nSheet.appendRow(rowVals);
 
   let statusStr = 'Menunggu Verifikasi';
@@ -367,9 +382,10 @@ function handleImportRplBatch_(session, payload) {
     const ss = getMasterSpreadsheet_();
     const rSheet = ensureSheet_(ss, SHEETS.RPL, [
       'Timestamp', 'No_Peserta', 'Nama_Lengkap', 'Pedagogik', 'Perangkat',
-      'Profesional', 'Administrasi', 'Inovasi', 'Status_Revisi', 'Verif_Status', 'Catatan_Verifikator'
+      'Profesional', 'Administrasi', 'Inovasi', 'Status_Revisi', 'Verif_Status', 'Catatan_Verifikator',
+      'NIM', 'Bidang_Studi', 'Kelas', 'Wali_Kelas'
     ]);
-    const R_COLS = 11;
+    const R_COLS = 15;
     const rLast = rSheet.getLastRow();
     const rMatrix = rLast >= 2
       ? rSheet.getRange(2, 1, rLast - 1, Math.max(rSheet.getLastColumn(), R_COLS)).getValues().map(function(r) { return padMatrixRow_(r, R_COLS); })
@@ -420,11 +436,16 @@ function handleImportRplBatch_(session, payload) {
         if (rPos < rMatrix.length) updatedExisting++;
       } else {
         rMap[norm] = rMatrix.length + newRRows.length;
+        const pRef = pMap[norm] !== undefined ? pMatrix[pMap[norm]] : null;
         newRRows.push([
-          now, "'" + noAkun, safeSheetText_(item.nama || ''),
+          nowWibText_(), "'" + noAkun, safeSheetText_(item.nama || (pRef ? pRef[3] : '') || '-'),
           safeSheetText_(item.pedagogik || ''), safeSheetText_(item.perangkat || ''),
           safeSheetText_(item.profesional || ''), safeSheetText_(item.administrasi || ''),
-          safeSheetText_(item.inovasi || ''), 0, 'Menunggu Penilaian', ''
+          safeSheetText_(item.inovasi || ''), 0, 'Menunggu Penilaian', '',
+          "'" + ((pRef && pRef[2] ? cleanNoPeserta_(pRef[2]) : '') || '-'),
+          safeSheetText_((pRef && pRef[7] ? String(pRef[7]) : '') || '-'),
+          safeSheetText_((pRef && pRef[19] ? String(pRef[19]) : '') || '-'),
+          safeSheetText_((pRef && pRef[25] ? String(pRef[25]) : '') || '-')
         ]);
       }
 

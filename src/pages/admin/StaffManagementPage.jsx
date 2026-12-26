@@ -35,12 +35,12 @@ import SearchableSelect from '../../components/ui/SearchableSelect';
 import { FormField, Input, Select, Textarea } from '../../components/ui/Input';
 
 const PERMISSION_OPTIONS = [
-  { key: 'lihat_data_umum', label: '1. Data Peserta Umum (Lapor Diri, RPL, Pra UKIN, Distribusi)' },
-  { key: 'lihat_data_kelas', label: '2. Data Per Kelas (Lapor Diri, RPL, Pra UKIN, Distribusi)' },
-  { key: 'lihat_kelas_induksi', label: '3. Data Kelas Induksi (Umum / Per Kelas)' },
-  { key: 'penilaian_rpl', label: '4. RPL (Live Penilaian RPL)' },
-  { key: 'verifikasi_pra_ukin', label: '5. Pra UKIN (Live Verifikasi Pra UKIN)' },
-  { key: 'kelola_grup_walas', label: '6. Pembagian Kelas (Live Konfirmasi Walas)' },
+  { key: 'lihat_data_umum', label: 'Data Peserta Umum (Lapor Diri, RPL, Pra UKIN, Distribusi)' },
+  { key: 'lihat_data_kelas', label: 'Data Per Kelas (Lapor Diri, RPL, Pra UKIN, Distribusi)' },
+  { key: 'lihat_kelas_induksi', label: 'Data Kelas Induksi (Umum / Per Kelas)' },
+  { key: 'penilaian_rpl', label: 'RPL (Live Penilaian RPL)' },
+  { key: 'verifikasi_pra_ukin', label: 'Pra UKIN (Live Verifikasi Pra UKIN)' },
+  { key: 'kelola_grup_walas', label: 'Pembagian Kelas (Live Konfirmasi Walas)' },
   { key: 'verifikasi_lapor_diri', label: 'Verifikasi Linieritas Ijazah S1 (Tambahan)' },
   { key: 'isi_distribusi_serdik', label: 'Isi & Monitoring Distribusi Serdik (Tambahan)' },
   { key: 'lihat_monitoring', label: 'Akses Monitoring Lama (Kompatibilitas)' },
@@ -60,14 +60,16 @@ export default function StaffManagementPage() {
   const [modal, setModal] = useState({ open: false, isEdit: false, form: {} });
   const [showPassword, setShowPassword] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [batchKelasTarget, setBatchKelasTarget] = useState('ALL');
+  const [roleFilter, setRoleFilter] = useState('ALL');
+  const [batchTarget, setBatchTarget] = useState('ROLE:wali_kelas');
+  const [batchMenuPerms, setBatchMenuPerms] = useState({});
   const [batchDataPerms, setBatchDataPerms] = useState({
     lihat_rangkuman_lapor_diri: false,
     lihat_link_rpl: false,
     lihat_link_pra_ukin: false,
     lihat_distribusi_serdik: false,
   });
-  const [applyingBatchDataPerms, setApplyingBatchDataPerms] = useState(false);
+  const [applyingBatchPerms, setApplyingBatchPerms] = useState(false);
 
   // Import/Export Excel state
   const [importModalOpen, setImportModalOpen] = useState(false);
@@ -149,70 +151,119 @@ export default function StaffManagementPage() {
     staff
       .filter((s) => s.role !== 'admin' && s.kelasBinaan && String(s.kelasBinaan).toUpperCase() !== 'ALL')
       .forEach((s) => set.add(String(s.kelasBinaan).trim()));
-    return ['ALL', ...Array.from(set).sort((a, b) => a.localeCompare(b, 'id', { numeric: true }))];
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'id', { numeric: true }));
   }, [staff]);
 
-  React.useEffect(() => {
-    const targets = staff.filter(
-      (s) =>
-        s.role === 'wali_kelas' &&
-        (batchKelasTarget === 'ALL' || String(s.kelasBinaan || '').trim() === batchKelasTarget)
-    );
-    if (!targets.length) return;
-    setBatchDataPerms({
-      lihat_rangkuman_lapor_diri: targets.every(
-        (s) => Array.isArray(s.permissions) && s.permissions.includes('lihat_rangkuman_lapor_diri')
-      ),
-      lihat_link_rpl: targets.every(
-        (s) => Array.isArray(s.permissions) && s.permissions.includes('lihat_link_rpl')
-      ),
-      lihat_link_pra_ukin: targets.every(
-        (s) => Array.isArray(s.permissions) && s.permissions.includes('lihat_link_pra_ukin')
-      ),
-    });
-  }, [batchKelasTarget, staff]);
+  const getBatchTargets = React.useCallback(
+    (targetKey) => {
+      const nonAdmin = staff.filter((s) => s.role !== 'admin');
+      if (targetKey === 'ALL_NON_ADMIN') return nonAdmin;
+      if (targetKey.startsWith('ROLE:')) {
+        const targetRole = targetKey.replace('ROLE:', '');
+        return nonAdmin.filter((s) => s.role === targetRole);
+      }
+      if (targetKey.startsWith('KELAS:')) {
+        const k = targetKey.replace('KELAS:', '');
+        return nonAdmin.filter((s) => String(s.kelasBinaan || '').trim() === k);
+      }
+      return [];
+    },
+    [staff]
+  );
 
-  const handleApplyBatchDataPerms = async () => {
-    const targets = staff.filter(
-      (s) =>
-        s.role === 'wali_kelas' &&
-        (batchKelasTarget === 'ALL' || String(s.kelasBinaan || '').trim() === batchKelasTarget)
-    );
+  const currentBatchTargets = useMemo(
+    () => getBatchTargets(batchTarget),
+    [getBatchTargets, batchTarget]
+  );
+
+  React.useEffect(() => {
+    const targets = getBatchTargets(batchTarget);
     if (!targets.length) {
-      showToast('error', `Tidak ditemukan akun Wali Kelas untuk kelas "${batchKelasTarget}".`);
+      setBatchMenuPerms({});
+      setBatchDataPerms({
+        lihat_rangkuman_lapor_diri: false,
+        lihat_link_rpl: false,
+        lihat_link_pra_ukin: false,
+        lihat_distribusi_serdik: false,
+      });
       return;
     }
-    setApplyingBatchDataPerms(true);
+    const nextMenu = {};
+    PERMISSION_OPTIONS.forEach((opt) => {
+      nextMenu[opt.key] = targets.every(
+        (s) => Array.isArray(s.permissions) && s.permissions.includes(opt.key)
+      );
+    });
+    setBatchMenuPerms(nextMenu);
+
+    const nextData = {};
+    DATA_VISIBILITY_PERMISSIONS.forEach((opt) => {
+      nextData[opt.key] = targets.every(
+        (s) => Array.isArray(s.permissions) && s.permissions.includes(opt.key)
+      );
+    });
+    setBatchDataPerms(nextData);
+  }, [batchTarget, getBatchTargets]);
+
+  const roleFilterCounts = useMemo(() => {
+    const c = {
+      ALL: staff.length,
+      admin: 0,
+      wali_kelas: 0,
+      verifikator: 0,
+      petugas: 0,
+      pending: 0,
+    };
+    staff.forEach((s) => {
+      if (s.role === 'admin') c.admin++;
+      else if (s.role === 'wali_kelas') c.wali_kelas++;
+      else if (s.role === 'verifikator') c.verifikator++;
+      else if (s.role === 'petugas') c.petugas++;
+      if (s.statusAkun === 'Belum Aktivasi') c.pending++;
+    });
+    return c;
+  }, [staff]);
+
+  const filteredStaff = useMemo(() => {
+    if (roleFilter === 'ALL') return staff;
+    if (roleFilter === 'pending') return staff.filter((s) => s.statusAkun === 'Belum Aktivasi');
+    return staff.filter((s) => s.role === roleFilter);
+  }, [staff, roleFilter]);
+
+  const handleApplyBatchPerms = async () => {
+    const targets = getBatchTargets(batchTarget);
+    if (!targets.length) {
+      showToast('error', 'Tidak ditemukan akun staf pada kelompok target yang dipilih.');
+      return;
+    }
+    setApplyingBatchPerms(true);
     try {
-      const dataKeys = DATA_VISIBILITY_PERMISSIONS.map((d) => d.key);
-      const enabledKeys = dataKeys.filter((k) => batchDataPerms[k]);
-      const rowsPayload = targets.map((s) => {
-        const basePerms = (Array.isArray(s.permissions) ? s.permissions : []).filter(
-          (k) => !dataKeys.includes(k)
-        );
-        return {
-          staffId: s.staffId,
-          username: s.username,
-          password: '',
-          nama: s.nama,
-          role: s.role,
-          statusAkun: s.statusAkun || 'Aktif',
-          kelasBinaan: s.kelasBinaan || 'ALL',
-          scopeBidang: s.scopeBidang || 'ALL',
-          permissions: Array.from(new Set([...basePerms, ...enabledKeys])),
-        };
-      });
+      const enabledPerms = [
+        ...PERMISSION_OPTIONS.filter((o) => Boolean(batchMenuPerms[o.key])).map((o) => o.key),
+        ...DATA_VISIBILITY_PERMISSIONS.filter((o) => Boolean(batchDataPerms[o.key])).map((o) => o.key),
+      ];
+      const rowsPayload = targets.map((s) => ({
+        staffId: s.staffId,
+        username: s.username,
+        password: '',
+        nama: s.nama,
+        role: s.role,
+        statusAkun: s.statusAkun || 'Aktif',
+        kelasBinaan: s.kelasBinaan || 'ALL',
+        scopeBidang: s.scopeBidang || 'ALL',
+        permissions: Array.from(new Set(enabledPerms)),
+      }));
       const res = await callApi('admin.importStaffBatch', { rows: rowsPayload });
-      if (!res?.ok) throw new Error(res?.message || 'Gagal menerapkan izin akses data.');
+      if (!res?.ok) throw new Error(res?.message || 'Gagal menerapkan hak akses massal.');
       showToast(
         'success',
-        `Izin lihat data peserta diterapkan ke ${targets.length} akun Wali Kelas (${batchKelasTarget === 'ALL' ? 'Semua Kelas' : batchKelasTarget}).`
+        `Hak akses menu & izin lihat data diterapkan ke ${targets.length} akun terpilih.`
       );
       await loadStaff();
     } catch (err) {
-      showToast('error', err?.message || 'Gagal memperbarui izin data per kelas.');
+      showToast('error', err?.message || 'Gagal memperbarui hak akses massal.');
     } finally {
-      setApplyingBatchDataPerms(false);
+      setApplyingBatchPerms(false);
     }
   };
 
@@ -373,9 +424,6 @@ export default function StaffManagementPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-extrabold text-slate-900">Manajemen Admin, Wali Kelas &amp; Verifikator Dinamis</h2>
-          <p className="text-xs sm:text-sm text-slate-500">
-            Kelola akun Admin, Wali Kelas, Verifikator, &amp; Petugas beserta template import/export Excel dengan dropdown sistem tertanam.
-          </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button
@@ -515,66 +563,218 @@ export default function StaffManagementPage() {
         );
       })()}
 
-      <Card bodyClassName="p-4 sm:p-5 bg-white border-slate-200 space-y-3">
+      <Card bodyClassName="p-4 sm:p-5 bg-white border-slate-200 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h3 className="text-sm font-extrabold text-slate-900">
-              Izin Melihat Data Isian Peserta pada Daftar Mahasiswa (Per Kelas / Akun Wali Kelas)
+              Pengaturan Massal Hak Akses Menu &amp; Izin Lihat Data Peserta
             </h3>
             <p className="text-xs text-slate-500">
-              Atur secara massal berdasarkan kelas apakah Wali Kelas diizinkan melihat Rangkuman Lapor Diri, Link RPL, atau Link Pra UKIN peserta, atau atur per akun lewat tombol Edit.
+              Pilih kelompok target di bawah, centang menu &amp; izin data yang diinginkan, lalu terapkan sekaligus ke {currentBatchTargets.length} akun.
             </p>
           </div>
           <Button
             variant="primary"
             size="sm"
             icon={CheckCircle2}
-            loading={applyingBatchDataPerms}
-            onClick={handleApplyBatchDataPerms}
+            loading={applyingBatchPerms}
+            disabled={!currentBatchTargets.length}
+            onClick={handleApplyBatchPerms}
           >
-            Terapkan ke Kelas Terpilih
+            Terapkan ke {currentBatchTargets.length} Akun Terpilih
           </Button>
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
-          <FormField label="Target Akun Kelas">
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
+          <FormField label="Target Kelompok Akun">
             <Select
-              value={batchKelasTarget}
-              onChange={(e) => setBatchKelasTarget(e.target.value)}
+              value={batchTarget}
+              onChange={(e) => setBatchTarget(e.target.value)}
             >
-              {walasKelasTargets.map((k) => (
-                <option key={k} value={k}>
-                  {k === 'ALL' ? 'Semua Akun Wali Kelas' : `Kelas ${k}`}
-                </option>
-              ))}
+              <optgroup label="Berdasarkan Peran">
+                <option value="ROLE:wali_kelas">Semua Wali Kelas ({roleFilterCounts.wali_kelas})</option>
+                <option value="ROLE:verifikator">Semua Verifikator / Penilai ({roleFilterCounts.verifikator})</option>
+                <option value="ROLE:petugas">Semua Petugas Serdik ({roleFilterCounts.petugas})</option>
+                <option value="ALL_NON_ADMIN">Semua Akun Non-Admin ({staff.filter((s) => s.role !== 'admin').length})</option>
+              </optgroup>
+              {walasKelasTargets.length > 0 && (
+                <optgroup label="Berdasarkan Kelas Binaan">
+                  {walasKelasTargets.map((k) => (
+                    <option key={k} value={`KELAS:${k}`}>
+                      Kelas {k}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
             </Select>
           </FormField>
-          {DATA_VISIBILITY_PERMISSIONS.map((perm) => {
-            const checked = Boolean(batchDataPerms[perm.key]);
-            return (
-              <label
-                key={perm.key}
-                className={`min-h-[42px] flex items-center gap-2.5 px-3.5 py-2 rounded-xl border text-xs font-bold cursor-pointer transition ${
-                  checked
-                    ? 'border-blue-500 bg-blue-50/70 text-blue-900'
-                    : 'border-slate-300 bg-slate-50 text-slate-700 hover:border-blue-300'
-                }`}
-              >
-                <input
-                  type="checkbox"
-                  checked={checked}
-                  onChange={() =>
-                    setBatchDataPerms((prev) => ({ ...prev, [perm.key]: !prev[perm.key] }))
-                  }
-                  className="rounded border-slate-300 text-blue-600 shrink-0"
-                />
-                <span className="leading-snug">{perm.label}</span>
-              </label>
-            );
-          })}
+          <div className="md:col-span-2 flex flex-wrap gap-2 items-center pb-0.5">
+            <Button
+              type="button"
+              variant="cyan"
+              size="sm"
+              onClick={() => {
+                setBatchMenuPerms({
+                  lihat_data_umum: true,
+                  lihat_kelas_induksi: true,
+                  penilaian_rpl: true,
+                });
+                setBatchDataPerms({
+                  lihat_rangkuman_lapor_diri: false,
+                  lihat_link_rpl: true,
+                  lihat_link_pra_ukin: false,
+                  lihat_distribusi_serdik: false,
+                });
+              }}
+            >
+              Preset Penilai RPL
+            </Button>
+            <Button
+              type="button"
+              variant="emerald"
+              size="sm"
+              onClick={() => {
+                setBatchMenuPerms({
+                  lihat_data_umum: true,
+                  lihat_kelas_induksi: true,
+                  verifikasi_pra_ukin: true,
+                  verifikasi_lapor_diri: true,
+                });
+                setBatchDataPerms({
+                  lihat_rangkuman_lapor_diri: true,
+                  lihat_link_rpl: false,
+                  lihat_link_pra_ukin: true,
+                  lihat_distribusi_serdik: false,
+                });
+              }}
+            >
+              Preset Verifikator
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                const nextM = {};
+                PERMISSION_OPTIONS.forEach((o) => { nextM[o.key] = true; });
+                const nextD = {};
+                DATA_VISIBILITY_PERMISSIONS.forEach((o) => { nextD[o.key] = true; });
+                setBatchMenuPerms(nextM);
+                setBatchDataPerms(nextD);
+              }}
+            >
+              Centang Semua
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setBatchMenuPerms({});
+                setBatchDataPerms({
+                  lihat_rangkuman_lapor_diri: false,
+                  lihat_link_rpl: false,
+                  lihat_link_pra_ukin: false,
+                  lihat_distribusi_serdik: false,
+                });
+              }}
+            >
+              Kosongkan Semua
+            </Button>
+          </div>
+        </div>
+
+        <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+          <div className="space-y-2">
+            <p className="text-xs font-bold text-slate-800">Hak Akses Menu &amp; Tugas Peran:</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              {PERMISSION_OPTIONS.map((perm) => {
+                const checked = Boolean(batchMenuPerms[perm.key]);
+                return (
+                  <label
+                    key={perm.key}
+                    className={`flex items-center gap-2.5 text-xs px-3 py-2.5 rounded-lg border cursor-pointer transition ${
+                      checked
+                        ? 'border-blue-500 bg-blue-50/70 text-blue-900'
+                        : 'bg-white border-slate-200 text-slate-800 hover:border-blue-300'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() =>
+                        setBatchMenuPerms((prev) => ({ ...prev, [perm.key]: !prev[perm.key] }))
+                      }
+                      className="rounded border-slate-300 text-blue-600 shrink-0"
+                    />
+                    <strong className="leading-snug">{perm.label}</strong>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="pt-2 border-t border-slate-200 space-y-2">
+            <p className="text-xs font-bold text-slate-800">
+              Izin Melihat Data Isian Peserta (Menu Daftar Mahasiswa):
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+              {DATA_VISIBILITY_PERMISSIONS.map((perm) => {
+                const checked = Boolean(batchDataPerms[perm.key]);
+                return (
+                  <label
+                    key={perm.key}
+                    className={`flex items-center gap-2.5 text-xs px-3 py-2.5 rounded-lg border cursor-pointer transition ${
+                      checked
+                        ? 'border-blue-500 bg-blue-50/70 text-blue-900'
+                        : 'bg-white border-slate-200 text-slate-800 hover:border-blue-300'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() =>
+                        setBatchDataPerms((prev) => ({ ...prev, [perm.key]: !prev[perm.key] }))
+                      }
+                      className="rounded border-slate-300 text-blue-600 shrink-0"
+                    />
+                    <strong className="leading-snug">{perm.label}</strong>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
         </div>
       </Card>
 
-      <DataTable columns={columns} data={staff} searchKeys={['username', 'nama', 'kelasBinaan', 'scopeBidang', 'role']} />
+      {/* Filter Kelompok Akun */}
+      <div className="flex flex-wrap items-center gap-2">
+        {[
+          { id: 'ALL', label: `Semua (${roleFilterCounts.ALL})` },
+          { id: 'admin', label: `Admin (${roleFilterCounts.admin})` },
+          { id: 'wali_kelas', label: `Wali Kelas (${roleFilterCounts.wali_kelas})` },
+          { id: 'verifikator', label: `Verifikator (${roleFilterCounts.verifikator})` },
+          { id: 'petugas', label: `Petugas (${roleFilterCounts.petugas})` },
+          ...(roleFilterCounts.pending > 0
+            ? [{ id: 'pending', label: `Belum Aktivasi (${roleFilterCounts.pending})` }]
+            : []),
+        ].map((f) => (
+          <button
+            key={f.id}
+            type="button"
+            onClick={() => setRoleFilter(f.id)}
+            className={`px-3.5 py-2 rounded-xl text-xs font-extrabold border transition ${
+              roleFilter === f.id
+                ? 'ppg-header-grad text-white border-transparent shadow-sm'
+                : 'bg-white text-slate-700 border-slate-200 hover:border-blue-300 hover:bg-slate-50'
+            }`}
+          >
+            {f.label}
+          </button>
+        ))}
+      </div>
+
+      <DataTable columns={columns} data={filteredStaff} searchKeys={['username', 'nama', 'kelasBinaan', 'scopeBidang', 'role']} />
 
       {/* Modal Tambah / Edit Staf dengan Dropdown Trigger Terdata di Sistem */}
       <Modal

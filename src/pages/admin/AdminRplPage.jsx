@@ -1108,7 +1108,15 @@ export default function AdminRplPage({ viewMode = 'monitoring' }) {
 
       {tab === 'pengaturan' && (
         <div className="space-y-5">
-          <ModuleStatusControlCard moduleKey="rpl" />
+          <ModuleStatusControlCard
+            moduleKey="rpl"
+            title="Pengaturan Buka / Tutup RPL — Peserta"
+          />
+
+          <ModuleStatusControlCard
+            moduleKey="staff-penilai-rpl"
+            title="Pengaturan Buka / Tutup RPL — Verifikator / Penilai / Dosen"
+          />
 
           <form onSubmit={handleSaveRplSettings} className="space-y-4">
             <StatusBanner tone="info" title="Prasyarat Penyelesaian Lapor Diri untuk Akses RPL">

@@ -36,6 +36,110 @@ const MAX_REVISI = 3;
 const COL_LAPOR_STATUS_REVISI = 66; // Kolom BO (0-based)
 const COL_RPL_STATUS_REVISI = 8;    // Kolom I (0-based)
 
+function nowWibDate_() {
+  return new Date();
+}
+
+function formatWibText_(val) {
+  if (val === null || val === undefined || val === '') return '';
+  const d = val instanceof Date ? val : new Date(val);
+  if (isNaN(d.getTime())) return String(val);
+  return Utilities.formatDate(d, 'Asia/Jakarta', 'yyyy-MM-dd HH:mm:ss') + ' WIB';
+}
+
+function nowWibText_() {
+  return Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyyy-MM-dd HH:mm:ss') + ' WIB';
+}
+
+function toWibIso_(val) {
+  if (val === null || val === undefined || val === '') return '';
+  if (val instanceof Date && !isNaN(val.getTime())) {
+    return Utilities.formatDate(val, 'Asia/Jakarta', "yyyy-MM-dd'T'HH:mm:ss'+07:00'");
+  }
+  const s = String(val).trim();
+  const m = s.match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})/);
+  if (m) return m[1] + 'T' + m[2] + '+07:00';
+  return s;
+}
+
+/**
+ * Mengambil snapshot identitas standar peserta (No_Akun, NIM, Nama_Lengkap, Bidang_Studi, Kelas, Wali_Kelas)
+ * tanpa menimpa sheet sumber Data_Peserta / Data_Lapor_Diri. Nilai kosong otomatis '-'.
+ */
+function resolvePesertaIdentitySnapshot_(ss, noAkun, fallbackNama) {
+  const cleanAkun = cleanNoPeserta_(noAkun || '');
+  const norm = normalizeNoPeserta_(cleanAkun);
+  const out = {
+    noAkun: cleanAkun || '-',
+    nim: '-',
+    namaLengkap: String(fallbackNama || '').trim() || '-',
+    bidangStudi: '-',
+    kelas: '-',
+    waliKelas: '-',
+  };
+  if (!ss || !norm) return out;
+
+  const pSheet = ss.getSheetByName(SHEETS.PESERTA);
+  if (pSheet && pSheet.getLastRow() >= 2) {
+    const pRowIdx = findUniqueNoPesertaRow_(pSheet, cleanAkun);
+    if (pRowIdx !== -1) {
+      const pr = pSheet.getRange(pRowIdx, 1, 1, Math.max(pSheet.getLastColumn(), 26)).getValues()[0];
+      const nimP = cleanNoPeserta_(pr[2]);
+      const namaP = String(pr[3] || '').trim();
+      const mapelP = String(pr[7] || '').trim();
+      const kelasP = String(pr[19] || '').trim();
+      const walasP = String(pr[25] || '').trim();
+      if (nimP && nimP !== '-') out.nim = nimP;
+      if (namaP) out.namaLengkap = namaP;
+      if (mapelP) out.bidangStudi = mapelP;
+      if (kelasP) out.kelas = kelasP;
+      if (walasP) out.waliKelas = walasP;
+    }
+  }
+
+  // Fallback NIM dari Data_Serdik jika masih '-'
+  if (out.nim === '-') {
+    const sdSheet = ss.getSheetByName(SHEETS.SERTIFIKAT_PENDIDIK);
+    if (sdSheet && sdSheet.getLastRow() >= 2) {
+      const sdRows = sdSheet.getRange(2, 1, sdSheet.getLastRow() - 1, 2).getValues();
+      for (let i = 0; i < sdRows.length; i++) {
+        if (normalizeNoPeserta_(sdRows[i][0]) === norm) {
+          const nimS = cleanNoPeserta_(sdRows[i][1]);
+          if (nimS && nimS !== '-') out.nim = nimS;
+          break;
+        }
+      }
+    }
+  }
+
+  // Prioritas Nama: Data_Verifikasi_Identitas -> Data_Lapor_Diri -> Data_Peserta
+  const lSheet = ss.getSheetByName(SHEETS.LAPOR_DIRI);
+  if (lSheet && lSheet.getLastRow() >= 2) {
+    const lRows = lSheet.getRange(2, 1, lSheet.getLastRow() - 1, 3).getValues();
+    for (let i = 0; i < lRows.length; i++) {
+      if (normalizeNoPeserta_(lRows[i][1]) === norm) {
+        const namaL = String(lRows[i][2] || '').trim();
+        if (namaL) out.namaLengkap = namaL;
+        break;
+      }
+    }
+  }
+
+  const vSheet = ss.getSheetByName(SHEETS.VERIFIKASI_IDENTITAS);
+  if (vSheet && vSheet.getLastRow() >= 2) {
+    const vRows = vSheet.getRange(2, 1, vSheet.getLastRow() - 1, 12).getValues();
+    for (let i = 0; i < vRows.length; i++) {
+      if (normalizeNoPeserta_(vRows[i][0]) === norm) {
+        const namaV = String(vRows[i][11] || '').trim();
+        if (namaV) out.namaLengkap = namaV;
+        break;
+      }
+    }
+  }
+
+  return out;
+}
+
 function getProp_(key, fallback) {
   const val = PropertiesService.getScriptProperties().getProperty(key);
   return val || fallback || '';
@@ -149,6 +253,11 @@ function getMasterSpreadsheet_() {
   const id = getProp_('SPREADSHEET_ID') || '__active__';
   if (__cachedMasterSS[id]) return __cachedMasterSS[id];
   const ss = id !== '__active__' ? SpreadsheetApp.openById(id) : SpreadsheetApp.getActiveSpreadsheet();
+  try {
+    if (ss.getSpreadsheetTimeZone() !== 'Asia/Jakarta') {
+      ss.setSpreadsheetTimeZone('Asia/Jakarta');
+    }
+  } catch (e) {}
   __cachedMasterSS[id] = ss;
   return ss;
 }

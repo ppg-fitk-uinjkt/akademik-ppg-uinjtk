@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Eye, FileCode2, History } from 'lucide-react';
 import { callApi } from '../../services/apiClient';
 import { useAuth } from '../../context/AuthContext';
+import { formatWibDateTime } from '../../utils/dateUtils';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
 import DataTable from '../../components/ui/DataTable';
@@ -51,10 +52,10 @@ export default function AuditLogPage() {
   const columns = [
     {
       key: 'timestamp',
-      label: 'Waktu',
+      label: 'Waktu (WIB)',
       render: (r) => (
         <span className="text-xs font-medium text-slate-600 whitespace-nowrap">
-          {new Date(r.timestamp).toLocaleString('id-ID')}
+          {formatWibDateTime(r.timestamp)}
         </span>
       ),
     },
@@ -117,11 +118,8 @@ export default function AuditLogPage() {
       <div>
         <h2 className="text-xl font-extrabold text-slate-900 flex items-center gap-2">
           <History className="w-5 h-5 text-blue-600" />
-          Riwayat Perubahan Data (Sheet Terpisah: Log_Update)
+          Riwayat Perubahan Data (Log_Update)
         </h2>
-        <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-          Seluruh pembaruan pada database master tercatat otomatis sebagai log historis pada sheet berbeda.
-        </p>
       </div>
 
       <DataTable

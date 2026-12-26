@@ -1,5 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  BadgeCheck,
+  BookOpenCheck,
+  ClipboardCheck,
   FileText,
   FolderOpen,
   Lock,
@@ -36,8 +39,8 @@ const RPL_LINK_ITEMS = [
  * mencakup Lapor Diri, RPL, Pra UKIN, dan Konfirmasi Distribusi Serdik.
  * Hak lihat masing-masing data dikontrol oleh izin akun staf dari Admin.
  */
-export default function StaffPesertaDataPage({ mode = 'umum' }) {
-  const { user } = useAuth();
+export default function StaffPesertaDataPage({ mode = 'umum', onNavigate }) {
+  const { user, role } = useAuth();
   const userPerms = Array.isArray(user?.permissions) ? user.permissions : [];
   const isAdmin = user?.role === 'admin' || userPerms.includes('ALL');
 
@@ -45,6 +48,13 @@ export default function StaffPesertaDataPage({ mode = 'umum' }) {
   const canViewRpl = isAdmin || userPerms.includes('lihat_link_rpl');
   const canViewUkin = isAdmin || userPerms.includes('lihat_link_pra_ukin');
   const canViewDist = isAdmin || userPerms.includes('lihat_distribusi_serdik');
+
+  const canAssessRpl = !isAdmin && userPerms.includes('penilaian_rpl');
+  const canVerifyUkin = !isAdmin && userPerms.includes('verifikasi_pra_ukin');
+  const canVerifyLin = !isAdmin && userPerms.includes('verifikasi_lapor_diri');
+  const rplTargetRoute = role === 'wali_kelas' ? '/wali-kelas/penilaian-rpl' : '/verifikator/rpl';
+  const ukinTargetRoute = role === 'wali_kelas' ? '/wali-kelas/pra-ukin' : '/verifikator/pra-ukin';
+  const linTargetRoute = role === 'wali_kelas' ? '/wali-kelas/linieritas' : '/verifikator';
 
   const { peserta, loading, forceRefresh } = useMonitoringData();
   const [distMap, setDistMap] = useState({});
@@ -127,17 +137,49 @@ export default function StaffPesertaDataPage({ mode = 'umum' }) {
               : 'Data Peserta Umum'}
           </h2>
         </div>
-        <Button
-          variant="outline"
-          size="sm"
-          icon={RefreshCw}
-          onClick={() => {
-            forceRefresh();
-            if (canViewDist) loadDist();
-          }}
-        >
-          Refresh
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {canAssessRpl && onNavigate && (
+            <Button
+              variant="cyan"
+              size="sm"
+              icon={BookOpenCheck}
+              onClick={() => onNavigate(rplTargetRoute)}
+            >
+              Penilaian RPL
+            </Button>
+          )}
+          {canVerifyUkin && onNavigate && (
+            <Button
+              variant="orange"
+              size="sm"
+              icon={ClipboardCheck}
+              onClick={() => onNavigate(ukinTargetRoute)}
+            >
+              Verifikasi Pra UKIN
+            </Button>
+          )}
+          {canVerifyLin && onNavigate && (
+            <Button
+              variant="emerald"
+              size="sm"
+              icon={BadgeCheck}
+              onClick={() => onNavigate(linTargetRoute)}
+            >
+              Verifikasi Linieritas
+            </Button>
+          )}
+          <Button
+            variant="outline"
+            size="sm"
+            icon={RefreshCw}
+            onClick={() => {
+              forceRefresh();
+              if (canViewDist) loadDist();
+            }}
+          >
+            Refresh
+          </Button>
+        </div>
       </div>
 
       {loading && activeRows.length === 0 && (

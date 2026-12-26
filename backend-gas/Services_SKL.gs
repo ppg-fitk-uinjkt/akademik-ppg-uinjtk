@@ -15,7 +15,7 @@ function getSklHeaders_() {
     'PISN', 'No_Register', 'No_Seri', 'Sumber_Data', 'Kode_Validasi',
     'Link_PDF', 'Link_Word', 'File_ID_PDF', 'File_ID_Word', 'Folder_Path',
     'Download_Count', 'Generated_At', 'Last_Downloaded_At', 'Updated_By', 'Jenis_PPG',
-    'No_Urut_SKL', 'Nomor_Surat_SKL'
+    'No_Urut_SKL', 'Nomor_Surat_SKL', 'Wali_Kelas'
   ];
 }
 
@@ -40,7 +40,7 @@ function logDriveFile_(entry) {
     const sheet = ensureLogFileDriveSheet_(ss);
     sheet.appendRow([
       String(entry.fileId || ''),
-      new Date(),
+      nowWibText_(),
       safeSheetText_(entry.kategori || 'Sistem'),
       safeSheetText_(entry.folderPath || '/'),
       safeSheetText_(entry.namaFile || ''),
@@ -358,12 +358,13 @@ function mapSklRow_(r, rowIdx) {
     fileIdWord: String(r[13] || ''),
     folderPath: String(r[14] || ''),
     downloadCount: Number(r[15] || 0),
-    generatedAt: r[16] instanceof Date ? r[16].toISOString() : String(r[16] || ''),
-    lastDownloadedAt: r[17] instanceof Date ? r[17].toISOString() : String(r[17] || ''),
+    generatedAt: toWibIso_(r[16]),
+    lastDownloadedAt: toWibIso_(r[17]),
     updatedBy: String(r[18] || ''),
     jenisPpg: String(r[19] || 'Dalam Jabatan').trim() || 'Dalam Jabatan',
     noUrutSkl: Number(r[20] || 0) || 0,
     nomorSuratSkl: String(r[21] || '').trim(),
+    waliKelas: String(r[22] || '-').trim() || '-',
   };
 }
 
@@ -678,13 +679,14 @@ function handleGenerateSkl_(session, payload) {
     const sheet = ensureSklSheet_(ss);
     const existing = resolved.existingSkl;
     const nextDlCount = existing ? Number(existing.downloadCount || 0) : 0;
-    const now = new Date();
+    const snapSkl = resolvePesertaIdentitySnapshot_(ss, resolved.noAkun, resolved.namaFinal);
+    const now = nowWibText_();
     const rowValues = [
       "'" + resolved.noAkun,
-      resolved.nim && resolved.nim !== '-' ? "'" + resolved.nim : '',
-      safeSheetText_(resolved.namaFinal),
-      safeSheetText_(resolved.bidangStudi),
-      safeSheetText_(resolved.kelas),
+      resolved.nim && resolved.nim !== '-' ? "'" + resolved.nim : "'-",
+      safeSheetText_(resolved.namaFinal || '-'),
+      safeSheetText_(resolved.bidangStudi || '-'),
+      safeSheetText_(resolved.kelas || '-'),
       safeSheetText_(resolved.pisn && resolved.pisn !== '-' ? resolved.pisn : ''),
       safeSheetText_(resolved.noRegister && resolved.noRegister !== '-' ? resolved.noRegister : ''),
       safeSheetText_(resolved.noSeri && resolved.noSeri !== '-' ? resolved.noSeri : ''),
@@ -702,6 +704,7 @@ function handleGenerateSkl_(session, payload) {
       safeSheetText_(resolved.jenisPpg || 'Dalam Jabatan'),
       resolved.noUrutSkl || getNextSklSequence_(ss),
       safeSheetText_(resolved.nomorSuratSkl || ''),
+      safeSheetText_(snapSkl.waliKelas || '-'),
     ];
 
     if (existing && existing.rowIdx) {
@@ -745,11 +748,11 @@ function handleRecordSklDownload_(session, payload) {
   const existing = getSklMap_(ss)[normalizeNoPeserta_(noAkun)];
   if (!existing) return { ok: false, message: 'SKL belum di-generate.' };
   const nextCount = Number(existing.downloadCount || 0) + 1;
-  const now = new Date();
+  const now = nowWibText_();
   sheet.getRange(existing.rowIdx, 16).setValue(nextCount);
   sheet.getRange(existing.rowIdx, 18).setValue(now);
   bumpDataVersion_();
-  return { ok: true, data: { downloadCount: nextCount, lastDownloadedAt: now.toISOString() } };
+  return { ok: true, data: { downloadCount: nextCount, lastDownloadedAt: toWibIso_(now) } };
 }
 
 function handleListSklAdmin_(session) {

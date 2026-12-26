@@ -1461,22 +1461,27 @@ function getCanonicalDatabaseSchemas_() {
       name: SHEETS.RPL,
       headers: [
         'Timestamp', 'No_Peserta', 'Nama_Lengkap', 'Pedagogik', 'Perangkat',
-        'Profesional', 'Administrasi', 'Inovasi', 'Status_Revisi', 'Verif_Status', 'Catatan_Verifikator'
+        'Profesional', 'Administrasi', 'Inovasi', 'Status_Revisi', 'Verif_Status', 'Catatan_Verifikator',
+        'NIM', 'Bidang_Studi', 'Kelas', 'Wali_Kelas'
       ],
       aliases: { noakun: 'nopeserta', nomorakun: 'nopeserta' },
-      textIdHeaders: ['No_Peserta'],
+      textIdHeaders: ['No_Peserta', 'NIM'],
     },
     {
       name: SHEETS.NILAI_RPL,
-      headers: ['No_Akun', 'Scores_JSON', 'Rata_Rata', 'Catatan_Akhir', 'Assessed_By', 'Assessed_At'],
+      headers: [
+        'No_Akun', 'Scores_JSON', 'Rata_Rata', 'Catatan_Akhir', 'Assessed_By', 'Assessed_At',
+        'NIM', 'Nama_Lengkap', 'Bidang_Studi', 'Kelas', 'Wali_Kelas'
+      ],
       aliases: { nopeserta: 'noakun', nomorakun: 'noakun' },
-      textIdHeaders: ['No_Akun'],
+      textIdHeaders: ['No_Akun', 'NIM'],
     },
     {
       name: SHEETS.PRA_UKIN,
       headers: [
         'No_Akun', 'NIM', 'Nama', 'Link_Video', 'Link_Perangkat',
-        'Verif_Video', 'Verif_Perangkat', 'Catatan_Video', 'Catatan_Perangkat', 'Verifikator', 'Updated_At'
+        'Verif_Video', 'Verif_Perangkat', 'Catatan_Video', 'Catatan_Perangkat', 'Verifikator', 'Updated_At',
+        'Bidang_Studi', 'Kelas', 'Wali_Kelas'
       ],
       aliases: { nopeserta: 'noakun', nomorakun: 'noakun' },
       textIdHeaders: ['No_Akun', 'NIM'],
@@ -1690,10 +1695,14 @@ function runDatabaseSchemaMigration_(preserveDefaultModulsAndSettings) {
   lock.waitLock(30000);
   try {
     const ss = getMasterSpreadsheet_();
+    try { ss.setSpreadsheetTimeZone('Asia/Jakarta'); } catch (e) {}
     const schemas = getCanonicalDatabaseSchemas_();
     const results = schemas.map(function(spec) {
       return reconcileSheetSchema_(ss, spec);
     });
+    // Sinkronkan kolom identitas standar (No_Akun, NIM, Nama_Lengkap, Bidang_Studi, Kelas, Wali_Kelas) di seluruh sheet operasional
+    // tanpa menimpa sheet sumber Data_Peserta maupun Data_Lapor_Diri.
+    syncChildSheetsIdentityAll_(ss);
 
     // Pastikan minimal ada 1 admin bila Users_Staff kosong (tidak menimpa staf yang ada)
     const staffSheet = ss.getSheetByName(SHEETS.STAFF);
@@ -1753,6 +1762,109 @@ function runDatabaseSchemaMigration_(preserveDefaultModulsAndSettings) {
   } finally {
     lock.releaseLock();
   }
+}
+
+/**
+ * Mengisi / memperbarui otomatis kolom identitas standar (NIM, Nama_Lengkap, Bidang_Studi, Kelas, Wali_Kelas)
+ * pada sheet-sheet yang diisi peserta maupun petugas. Nilai yang belum ada diisi '-'.
+ * TIDAK PERNAH menimpa Data_Peserta maupun data isi Data_Lapor_Diri.
+ */
+function syncChildSheetsIdentityAll_(ss) {
+  const pSheet = ss.getSheetByName(SHEETS.PESERTA);
+  if (!pSheet || pSheet.getLastRow() < 2) return;
+  const pRows = pSheet.getRange(2, 1, pSheet.getLastRow() - 1, Math.max(pSheet.getLastColumn(), 26)).getValues();
+  const master = {};
+  for (let i = 0; i < pRows.length; i++) {
+    const k = normalizeNoPeserta_(pRows[i][1]);
+    if (!k) continue;
+    master[k] = {
+      nim: cleanNoPeserta_(pRows[i][2]) || '-',
+      nama: String(pRows[i][3] || '').trim() || '-',
+      bidang: String(pRows[i][7] || '').trim() || '-',
+      kelas: String(pRows[i][19] || '').trim() || '-',
+      walas: String(pRows[i][25] || '').trim() || '-',
+    };
+  }
+
+  // Fallback NIM dari Data_Serdik
+  const sdSheet = ss.getSheetByName(SHEETS.SERTIFIKAT_PENDIDIK);
+  if (sdSheet && sdSheet.getLastRow() >= 2) {
+    const sdRows = sdSheet.getRange(2, 1, sdSheet.getLastRow() - 1, 2).getValues();
+    for (let i = 0; i < sdRows.length; i++) {
+      const k = normalizeNoPeserta_(sdRows[i][0]);
+      const nimS = cleanNoPeserta_(sdRows[i][1]);
+      if (k && master[k] && (!master[k].nim || master[k].nim === '-') && nimS) {
+        master[k].nim = nimS;
+      }
+    }
+  }
+
+  // Prioritas Nama: Verifikasi Identitas -> Lapor Diri -> Data_Peserta
+  const lSheet = ss.getSheetByName(SHEETS.LAPOR_DIRI);
+  if (lSheet && lSheet.getLastRow() >= 2) {
+    const lRows = lSheet.getRange(2, 1, lSheet.getLastRow() - 1, 3).getValues();
+    for (let i = 0; i < lRows.length; i++) {
+      const k = normalizeNoPeserta_(lRows[i][1]);
+      const nm = String(lRows[i][2] || '').trim();
+      if (k && master[k] && nm) master[k].nama = nm;
+    }
+  }
+  const vSheet = ss.getSheetByName(SHEETS.VERIFIKASI_IDENTITAS);
+  if (vSheet && vSheet.getLastRow() >= 2) {
+    const vRows = vSheet.getRange(2, 1, vSheet.getLastRow() - 1, 12).getValues();
+    for (let i = 0; i < vRows.length; i++) {
+      const k = normalizeNoPeserta_(vRows[i][0]);
+      const nm = String(vRows[i][11] || '').trim();
+      if (k && master[k] && nm) master[k].nama = nm;
+    }
+  }
+
+  const syncSheetCols = function(sheetName, keyCol1, mapping) {
+    const sh = ss.getSheetByName(sheetName);
+    if (!sh || sh.getLastRow() < 2) return;
+    const totalRows = sh.getLastRow() - 1;
+    const maxCol = Math.max.apply(null, [keyCol1].concat(Object.values(mapping)));
+    if (sh.getLastColumn() < maxCol) {
+      // Pastikan kolom sudah ada (migrasi header sudah jalan sebelumnya)
+      return;
+    }
+    const keys = sh.getRange(2, keyCol1, totalRows, 1).getValues();
+    const colsData = {};
+    Object.keys(mapping).forEach(function(field) {
+      const col = mapping[field];
+      colsData[field] = sh.getRange(2, col, totalRows, 1).getValues();
+    });
+    let changed = false;
+    for (let r = 0; r < totalRows; r++) {
+      const k = normalizeNoPeserta_(keys[r][0]);
+      const m = k ? master[k] : null;
+      if (!m) continue;
+      Object.keys(mapping).forEach(function(field) {
+        const nextVal = field === 'nim' ? ("'" + (m.nim || '-')) : safeSheetText_(m[field] || '-');
+        const curRaw = String(colsData[field][r][0] === null || colsData[field][r][0] === undefined ? '' : colsData[field][r][0]);
+        const compareTarget = field === 'nim' ? (m.nim || '-') : (m[field] || '-');
+        if (curRaw !== compareTarget) {
+          colsData[field][r][0] = nextVal;
+          changed = true;
+        }
+      });
+    }
+    if (changed) {
+      Object.keys(mapping).forEach(function(field) {
+        sh.getRange(2, mapping[field], totalRows, 1).setValues(colsData[field]);
+      });
+    }
+  };
+
+  // Sinkronkan hanya kolom metadata identitas (NIM, Bidang_Studi, Kelas, Wali_Kelas, atau Nama_Lengkap di sheet turunan)
+  syncSheetCols(SHEETS.LAPOR_DIRI, 2, { nim: 71, bidang: 72, kelas: 73, walas: 74 });
+  syncSheetCols(SHEETS.RPL, 2, { nama: 3, nim: 12, bidang: 13, kelas: 14, walas: 15 });
+  syncSheetCols(SHEETS.NILAI_RPL, 1, { nim: 7, nama: 8, bidang: 9, kelas: 10, walas: 11 });
+  syncSheetCols(SHEETS.PRA_UKIN, 1, { nim: 2, nama: 3, bidang: 12, kelas: 13, walas: 14 });
+  syncSheetCols(SHEETS.KELAS_INDUKSI, 1, { nim: 2, nama: 3, bidang: 11, kelas: 12, walas: 13 });
+  syncSheetCols(SHEETS.VERIFIKASI_IDENTITAS, 1, { nim: 2, bidang: 3, kelas: 4, nama: 33, walas: 34 });
+  syncSheetCols(SHEETS.SKL, 1, { nim: 2, nama: 3, bidang: 4, kelas: 5, walas: 23 });
+  syncSheetCols(SHEETS.DISTRIBUSI_SERDIK, 1, { nim: 2, nama: 3, bidang: 4, kelas: 27, walas: 28 });
 }
 
 function handleImportNimBatch_(session, payload) {
@@ -1817,6 +1929,7 @@ function handleImportNimBatch_(session, payload) {
     }
 
     if (!payload.isChunk || payload.isFinalChunk) {
+      try { syncChildSheetsIdentityAll_(ss); } catch (e) {}
       appendAuditLog_({
         actorRole: session.role,
         actorId: session.userId,

@@ -18,7 +18,7 @@ function appendAuditLog_(entry) {
     const logId = 'LOG-' + Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyyyMMddHHmmss') + '-' + Math.floor(Math.random() * 900 + 100);
     sheet.appendRow([
       logId,
-      new Date(),
+      nowWibText_(),
       entry.actorRole || '',
       "'" + String(entry.actorId || ''),
       entry.actorName || '',
@@ -62,7 +62,7 @@ function handleGetAuditLogs_(session, payload) {
 
     logs.push({
       logId: String(r[0]),
-      timestamp: r[1] instanceof Date ? r[1].toISOString() : String(r[1]),
+      timestamp: toWibIso_(r[1]),
       actorRole: String(r[2]),
       actorId: cleanNoPeserta_(r[3]),
       actorName: String(r[4]),

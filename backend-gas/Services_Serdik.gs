@@ -33,7 +33,8 @@ function getDistribusiSerdikHeaders_() {
     'Kode_Pos', 'Nomor_Telepon', 'Edit_Count', 'Tanggal_Distribusi',
     'Status_Distribusi', 'Nomor_Resi', 'Tracking_URL',
     'Konfirmasi_Status', 'Konfirmasi_Kendala', 'Konfirmasi_Catatan',
-    'Konfirmasi_Bukti_URL', 'Updated_At', 'Updated_By'
+    'Konfirmasi_Bukti_URL', 'Updated_At', 'Updated_By',
+    'Kelas', 'Wali_Kelas'
   ];
 }
 
@@ -182,7 +183,7 @@ function mapDistRow_(r, rowIdx) {
     konfirmasiCatatan: String(r[22] || ''),
     konfirmasiBuktiUrl: String(r[23] || ''),
     konfirmasiSubmitted: Boolean(confirmStatus),
-    updatedAt: r[24] instanceof Date ? r[24].toISOString() : String(r[24] || ''),
+    updatedAt: toWibIso_(r[24]),
     updatedBy: String(r[25] || ''),
   };
 }
@@ -585,13 +586,14 @@ function handleSubmitDistribusiMhs_(session, payload) {
     const defaultStatusDist = existing && existing.statusDistribusi && !isEdit
       ? existing.statusDistribusi
       : (method === 'DIAMBIL' ? 'Belum Diambil' : 'Menunggu Pengiriman');
-    const now = new Date();
+    const snapDist = resolvePesertaIdentitySnapshot_(ss, noAkun, peserta.nama);
+    const now = nowWibText_();
 
     const rowValues = [
       "'" + peserta.noAkun,
-      resolvedNim ? "'" + resolvedNim : '',
-      safeSheetText_(peserta.nama),
-      safeSheetText_(peserta.mapel || ''),
+      resolvedNim ? "'" + resolvedNim : "'-",
+      safeSheetText_(snapDist.namaLengkap || peserta.nama || '-'),
+      safeSheetText_(snapDist.bidangStudi || peserta.mapel || '-'),
       method,
       safeSheetText_(pickupSchedule),
       safeSheetText_(addr.street),
@@ -614,6 +616,8 @@ function handleSubmitDistribusiMhs_(session, payload) {
       existing ? (existing.konfirmasiBuktiUrl || '') : '',
       now,
       safeSheetText_(session.nama),
+      safeSheetText_(snapDist.kelas || '-'),
+      safeSheetText_(snapDist.waliKelas || '-'),
     ];
 
     if (existing) {
@@ -718,7 +722,7 @@ function handleConfirmDistribusiReceipt_(session, payload) {
     }
 
     const issueVal = confirmationStatus === SERDIK_CONFIRM_STATUS_ISSUE ? confirmationIssue : '';
-    const now = new Date();
+    const now = nowWibText_();
     sheet.getRange(existing.rowIdx, 21, 1, 6).setValues([[
       safeSheetText_(confirmationStatus),
       safeSheetText_(issueVal),
@@ -862,7 +866,8 @@ function handleSaveDistribusiStatusAdmin_(session, payload) {
     const resolvedNama = (peserta && peserta.nama) || (existing && existing.nama) || '';
     const effectiveMethod = nextMethod || (existing && existing.metode) || '';
     const trackingUrl = buildPosTrackingUrl_(effectiveMethod, trackingNumber);
-    const now = new Date();
+    const now = nowWibText_();
+    const snapAdmDist = resolvePesertaIdentitySnapshot_(ss, noAkun, resolvedNama);
 
     if (existing) {
       if (effectiveMethod && !existing.metode) {
@@ -874,13 +879,17 @@ function handleSaveDistribusiStatusAdmin_(session, payload) {
         safeSheetText_(trackingNumber),
         safeSheetText_(trackingUrl),
       ]]);
-      sheet.getRange(existing.rowIdx, 25, 1, 2).setValues([[now, safeSheetText_(session.nama)]]);
+      sheet.getRange(existing.rowIdx, 25, 1, 4).setValues([[
+        now, safeSheetText_(session.nama),
+        safeSheetText_(snapAdmDist.kelas || '-'),
+        safeSheetText_(snapAdmDist.waliKelas || '-')
+      ]]);
     } else {
-      const row = new Array(26).fill('');
+      const row = new Array(28).fill('');
       row[0] = "'" + noAkun;
-      row[1] = resolvedNim ? "'" + resolvedNim : '';
-      row[2] = safeSheetText_(resolvedNama);
-      row[3] = safeSheetText_(peserta ? peserta.mapel : '');
+      row[1] = resolvedNim ? "'" + resolvedNim : "'-";
+      row[2] = safeSheetText_(snapAdmDist.namaLengkap || resolvedNama || '-');
+      row[3] = safeSheetText_(snapAdmDist.bidangStudi || (peserta ? peserta.mapel : '-'));
       row[4] = effectiveMethod;
       row[15] = 0;
       row[16] = safeSheetText_(dateStr);
@@ -889,6 +898,8 @@ function handleSaveDistribusiStatusAdmin_(session, payload) {
       row[19] = safeSheetText_(trackingUrl);
       row[24] = now;
       row[25] = safeSheetText_(session.nama);
+      row[26] = safeSheetText_(snapAdmDist.kelas || '-');
+      row[27] = safeSheetText_(snapAdmDist.waliKelas || '-');
       sheet.appendRow(row);
     }
 

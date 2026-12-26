@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { callApi } from '../../services/apiClient';
 import { useToast } from '../../context/ToastContext';
+import { formatWibDateTime } from '../../utils/dateUtils';
 import {
   downloadSklMetaTemplateXlsx,
   downloadSklMonitoringExportXlsx,
@@ -789,7 +790,7 @@ export default function AdminSklPage({ forcedTab }) {
                               <Badge tone="success">Sudah Unduh ({r.downloadCount}x)</Badge>
                               {r.lastDownloadedAt && (
                                 <p className="text-[10px] text-slate-500 mt-0.5">
-                                  {new Date(r.lastDownloadedAt).toLocaleString('id-ID')}
+                                  {formatWibDateTime(r.lastDownloadedAt)}
                                 </p>
                               )}
                             </div>

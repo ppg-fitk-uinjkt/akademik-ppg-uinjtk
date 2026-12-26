@@ -83,13 +83,28 @@ export default function ModuleStatusControlCard({ moduleKey, title, onSaved }) {
     ? 'Tutup Form (Lihat Hasil)'
     : 'Tutup Akses';
 
+  const targetRole = String(mod.targetRole || 'peserta').toLowerCase();
+  const roleBadgeLabel =
+    targetRole === 'peserta'
+      ? 'Khusus Peserta'
+      : targetRole === 'penilai'
+      ? 'Verifikator / Penilai / Dosen'
+      : targetRole === 'verifikator'
+      ? 'Verifikator'
+      : targetRole === 'dosen'
+      ? 'Dosen / Wali Kelas'
+      : targetRole === 'petugas'
+      ? 'Petugas'
+      : 'Semua Staf / Dosen';
+  const roleBadgeTone = targetRole === 'peserta' ? 'info' : 'purple';
+
   return (
     <Card
       title={title || `Status Aktif & Pengaturan Tampilan (${mod.namaMenu})`}
-      subtitle="1 kontrol terpusat — otomatis sinkron dua arah dengan Kelola Menu"
       accent={accentTone}
       headerRight={
         <div className="flex flex-wrap items-center gap-2">
+          <Badge tone={roleBadgeTone}>{roleBadgeLabel}</Badge>
           <Badge tone={badgeTone}>{badgeText}</Badge>
           <Badge tone="neutral">{mod.visibilitas || 'Muncul'}</Badge>
           {supportsFormClose ? (

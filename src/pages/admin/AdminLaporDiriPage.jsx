@@ -359,7 +359,10 @@ export default function AdminLaporDiriPage({ onNavigate, viewMode = 'monitoring'
 
       {tab === 'pengaturan' ? (
         <div className="space-y-5">
-          <ModuleStatusControlCard moduleKey="lapor-diri" />
+          <ModuleStatusControlCard
+            moduleKey="lapor-diri"
+            title="Status Aktif & Tampilan Lapor Diri (Khusus Peserta)"
+          />
 
           <form onSubmit={handleSaveLaporLinks} className="space-y-4">
             <StatusBanner tone="info" title="Tautan Referensi Formulir Lapor Diri (Bagian E: Upload Berkas)">

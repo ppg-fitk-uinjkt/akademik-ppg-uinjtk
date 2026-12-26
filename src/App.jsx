@@ -323,10 +323,10 @@ function PortalRouter() {
         return <EmbeddedModuleView moduleKey={route.replace('/embed/', '')} onBack={() => setRoute(fallbackHome)} />;
       }
       if (route === '/staf/data-umum' && perms.includes('lihat_data_umum')) {
-        return checkClosed('staff-data-umum') || <StaffPesertaDataPage mode="umum" />;
+        return checkClosed('staff-data-umum') || <StaffPesertaDataPage mode="umum" onNavigate={setRoute} />;
       }
       if (route === '/staf/data-kelas' && (perms.includes('lihat_data_kelas') || perms.includes('lihat_monitoring'))) {
-        return checkClosed('staff-data-kelas') || <StaffPesertaDataPage mode="kelas" />;
+        return checkClosed('staff-data-kelas') || <StaffPesertaDataPage mode="kelas" onNavigate={setRoute} />;
       }
       if (route === '/staf/kelas-induksi' && perms.includes('lihat_kelas_induksi')) {
         return checkClosed('staff-kelas-induksi') || <StaffKelasInduksiPage />;
@@ -385,10 +385,10 @@ function PortalRouter() {
         return <EmbeddedModuleView moduleKey={route.replace('/embed/', '')} onBack={() => setRoute(fallbackStaff)} />;
       }
       if (route === '/staf/data-umum' && perms.includes('lihat_data_umum')) {
-        return checkClosed('staff-data-umum') || <StaffPesertaDataPage mode="umum" />;
+        return checkClosed('staff-data-umum') || <StaffPesertaDataPage mode="umum" onNavigate={setRoute} />;
       }
       if (route === '/staf/data-kelas' && (perms.includes('lihat_data_kelas') || perms.includes('lihat_monitoring'))) {
-        return checkClosed('staff-data-kelas') || <StaffPesertaDataPage mode="kelas" />;
+        return checkClosed('staff-data-kelas') || <StaffPesertaDataPage mode="kelas" onNavigate={setRoute} />;
       }
       if (route === '/staf/kelas-induksi' && perms.includes('lihat_kelas_induksi')) {
         return checkClosed('staff-kelas-induksi') || <StaffKelasInduksiPage />;

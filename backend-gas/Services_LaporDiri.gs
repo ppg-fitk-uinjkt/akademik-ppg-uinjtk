@@ -253,8 +253,9 @@ function handleSubmitLaporDiri_(session, formData) {
       return formData[key] || (beforeData ? beforeData[key] : '') || '';
     };
 
+    const snapLd = resolvePesertaIdentitySnapshot_(ss, noAkun, formData.namaLengkap || session.nama);
     const rowData = [
-      new Date(),
+      nowWibText_(),
       "'" + cleanNoPeserta_(noAkun),
       safeSheetText_(formData.namaLengkap),
       safeSheetText_(String(formData.namaIjazahS1 || '').toUpperCase()),
@@ -316,6 +317,10 @@ function handleSubmitLaporDiri_(session, formData) {
       safeSheetText_(formData.jenjangPendidikan || 'S1'),
       safeSheetText_(formData.jenisPt || 'Umum'),
       safeSheetText_(newStatus === 0 ? 'Isian Awal' : 'Revisi Ke-' + newStatus),
+      "'" + (snapLd.nim || '-'),
+      safeSheetText_(snapLd.bidangStudi || '-'),
+      safeSheetText_(snapLd.kelas || '-'),
+      safeSheetText_(snapLd.waliKelas || '-'),
     ];
 
     if (targetRow !== -1) {
@@ -426,7 +431,8 @@ function getLaporDiriSheetHeaders_() {
     'PT S2', 'Prodi S2', 'Tahun Lulus S2', 'Nomor Ijazah S2', 'File Ijazah S2',
     'File Ijazah S1', 'Transkrip S1', 'Surat Izin', 'SK Pengangkatan',
     'Pakta Integritas', 'Pas Foto 4x6', 'KTP', 'Surat Keterangan Sehat',
-    'Motivasi', 'Status_Revisi', 'Jenjang_Pendidikan', 'Kategori_PT', 'Status_Lapor_Diri'
+    'Motivasi', 'Status_Revisi', 'Jenjang_Pendidikan', 'Kategori_PT', 'Status_Lapor_Diri',
+    'NIM', 'Bidang_Studi', 'Kelas', 'Wali_Kelas'
   ];
 }
 
@@ -442,7 +448,7 @@ function handleImportLaporDiriBatch_(session, payload) {
     const lSheet = ensureSheet_(ss, SHEETS.LAPOR_DIRI, getLaporDiriSheetHeaders_());
     const pSheet = ensurePesertaSheetColumns_(ss);
 
-    const L_COLS = 70;
+    const L_COLS = 74;
     const lLast = lSheet.getLastRow();
     const lMatrix = lLast >= 2
       ? lSheet.getRange(2, 1, lLast - 1, Math.max(lSheet.getLastColumn(), L_COLS)).getValues().map(function(r) { return padMatrixRow_(r, L_COLS); })
@@ -563,6 +569,10 @@ function handleImportLaporDiriBatch_(session, payload) {
         safeSheetText_(pick('jenjangPendidikan', 67) || 'S1'),
         safeSheetText_(pick('jenisPt', 68) || 'Umum'),
         safeSheetText_(pick('statusLaporDiri', 69) || (revStatus === 0 ? 'Sudah Mengisi' : 'Revisi Ke-' + revStatus)),
+        "'" + ((pMap[norm] !== undefined && pMatrix[pMap[norm]][2] ? cleanNoPeserta_(pMatrix[pMap[norm]][2]) : '') || (prevRow && prevRow[70] ? cleanNoPeserta_(prevRow[70]) : '-')),
+        safeSheetText_((pMap[norm] !== undefined && pMatrix[pMap[norm]][7] ? String(pMatrix[pMap[norm]][7]) : '') || (prevRow && prevRow[71] ? String(prevRow[71]) : '-')),
+        safeSheetText_((pMap[norm] !== undefined && pMatrix[pMap[norm]][19] ? String(pMatrix[pMap[norm]][19]) : '') || (prevRow && prevRow[72] ? String(prevRow[72]) : '-')),
+        safeSheetText_((pMap[norm] !== undefined && pMatrix[pMap[norm]][25] ? String(pMatrix[pMap[norm]][25]) : '') || (prevRow && prevRow[73] ? String(prevRow[73]) : '-')),
       ];
 
       if (existingPos !== undefined) {

@@ -69,20 +69,29 @@ function handleUpdatePraUkinLinks_(session, payload) {
     const ss = getMasterSpreadsheet_();
     const sheet = ensureSheet_(ss, SHEETS.PRA_UKIN, [
       'No_Akun', 'NIM', 'Nama', 'Link_Video', 'Link_Perangkat',
-      'Verif_Video', 'Verif_Perangkat', 'Catatan_Video', 'Catatan_Perangkat', 'Verifikator', 'Updated_At'
+      'Verif_Video', 'Verif_Perangkat', 'Catatan_Video', 'Catatan_Perangkat', 'Verifikator', 'Updated_At',
+      'Bidang_Studi', 'Kelas', 'Wali_Kelas'
     ]);
     const existing = getPraUkinByAkun_(noAkun);
+    const snapUkin = resolvePesertaIdentitySnapshot_(ss, noAkun, payload.nama || session.nama);
     const nextVideo = existing.verifVideo === 'Sesuai' ? existing.linkVideo : videoUrl;
     const nextPerangkat = existing.verifPerangkat === 'Sesuai' ? existing.linkPerangkat : perangkatUrl;
+    const wibNow = nowWibText_();
 
     if (existing.row) {
+      sheet.getRange(existing.row, 2, 1, 2).setValues([["'" + (snapUkin.nim || '-'), safeSheetText_(snapUkin.namaLengkap || '-')]]);
       sheet.getRange(existing.row, 4, 1, 2).setValues([[nextVideo, nextPerangkat]]);
-      sheet.getRange(existing.row, 11).setValue(new Date());
+      sheet.getRange(existing.row, 11, 1, 4).setValues([[
+        wibNow,
+        safeSheetText_(snapUkin.bidangStudi || '-'),
+        safeSheetText_(snapUkin.kelas || '-'),
+        safeSheetText_(snapUkin.waliKelas || '-'),
+      ]]);
     } else {
       sheet.appendRow([
         "'" + cleanNoPeserta_(noAkun),
-        payload.nim || '',
-        payload.nama || session.nama,
+        "'" + (snapUkin.nim || '-'),
+        safeSheetText_(snapUkin.namaLengkap || '-'),
         nextVideo,
         nextPerangkat,
         'Belum Dinilai',
@@ -90,7 +99,10 @@ function handleUpdatePraUkinLinks_(session, payload) {
         '',
         '',
         '',
-        new Date(),
+        wibNow,
+        safeSheetText_(snapUkin.bidangStudi || '-'),
+        safeSheetText_(snapUkin.kelas || '-'),
+        safeSheetText_(snapUkin.waliKelas || '-'),
       ]);
     }
 
@@ -132,22 +144,31 @@ function handleVerifyPraUkin_(session, payload) {
     const ss = getMasterSpreadsheet_();
     const sheet = ensureSheet_(ss, SHEETS.PRA_UKIN, [
       'No_Akun', 'NIM', 'Nama', 'Link_Video', 'Link_Perangkat',
-      'Verif_Video', 'Verif_Perangkat', 'Catatan_Video', 'Catatan_Perangkat', 'Verifikator', 'Updated_At'
+      'Verif_Video', 'Verif_Perangkat', 'Catatan_Video', 'Catatan_Perangkat', 'Verifikator', 'Updated_At',
+      'Bidang_Studi', 'Kelas', 'Wali_Kelas'
     ]);
     const existing = getPraUkinByAkun_(noAkun);
+    const snapV = resolvePesertaIdentitySnapshot_(ss, noAkun, payload.nama || '');
     const verifVideo = payload.verifVideo || existing.verifVideo || 'Belum Dinilai';
     const verifPerangkat = payload.verifPerangkat || existing.verifPerangkat || 'Belum Dinilai';
     const catatanVideo = safeSheetText_(payload.catatanVideo || '');
     const catatanPerangkat = safeSheetText_(payload.catatanPerangkat || '');
+    const wibNowV = nowWibText_();
 
     if (existing.row) {
-      sheet.getRange(existing.row, 6, 1, 6).setValues([[
-        verifVideo, verifPerangkat, catatanVideo, catatanPerangkat, session.nama, new Date()
+      sheet.getRange(existing.row, 6, 1, 9).setValues([[
+        verifVideo, verifPerangkat, catatanVideo, catatanPerangkat, session.nama, wibNowV,
+        safeSheetText_(snapV.bidangStudi || '-'),
+        safeSheetText_(snapV.kelas || '-'),
+        safeSheetText_(snapV.waliKelas || '-')
       ]]);
     } else {
       sheet.appendRow([
-        "'" + noAkun, payload.nim || '', payload.nama || '', '', '',
-        verifVideo, verifPerangkat, catatanVideo, catatanPerangkat, session.nama, new Date()
+        "'" + noAkun, "'" + (snapV.nim || '-'), safeSheetText_(snapV.namaLengkap || '-'), '', '',
+        verifVideo, verifPerangkat, catatanVideo, catatanPerangkat, session.nama, wibNowV,
+        safeSheetText_(snapV.bidangStudi || '-'),
+        safeSheetText_(snapV.kelas || '-'),
+        safeSheetText_(snapV.waliKelas || '-')
       ]);
     }
 
@@ -181,9 +202,10 @@ function handleImportPraUkinBatch_(session, payload) {
     const ss = getMasterSpreadsheet_();
     const sheet = ensureSheet_(ss, SHEETS.PRA_UKIN, [
       'No_Akun', 'NIM', 'Nama', 'Link_Video', 'Link_Perangkat',
-      'Verif_Video', 'Verif_Perangkat', 'Catatan_Video', 'Catatan_Perangkat', 'Verifikator', 'Updated_At'
+      'Verif_Video', 'Verif_Perangkat', 'Catatan_Video', 'Catatan_Perangkat', 'Verifikator', 'Updated_At',
+      'Bidang_Studi', 'Kelas', 'Wali_Kelas'
     ]);
-    const U_COLS = 11;
+    const U_COLS = 14;
     const uLast = sheet.getLastRow();
     const uMatrix = uLast >= 2
       ? sheet.getRange(2, 1, uLast - 1, Math.max(sheet.getLastColumn(), U_COLS)).getValues().map(function(r) { return padMatrixRow_(r, U_COLS); })
@@ -224,21 +246,33 @@ function handleImportPraUkinBatch_(session, payload) {
       }
 
       const uPos = uMap[norm];
+      const pRef = pMap[norm] !== undefined ? pMatrix[pMap[norm]] : null;
       if (uPos !== undefined) {
         const target = uPos < uMatrix.length ? uMatrix[uPos] : newURows[uPos - uMatrix.length];
+        if (pRef && pRef[2]) target[1] = "'" + cleanNoPeserta_(pRef[2]);
         if (item.linkVideo) target[3] = safeSheetText_(item.linkVideo);
         if (item.linkPerangkat) target[4] = safeSheetText_(item.linkPerangkat);
         if (item.verifVideo) target[5] = safeSheetText_(item.verifVideo);
         if (item.verifPerangkat) target[6] = safeSheetText_(item.verifPerangkat);
-        target[10] = now;
+        target[10] = nowWibText_();
+        if (pRef) {
+          target[11] = safeSheetText_(pRef[7] || '-');
+          target[12] = safeSheetText_(pRef[19] || '-');
+          target[13] = safeSheetText_(pRef[25] || '-');
+        }
         if (uPos < uMatrix.length) updatedExisting++;
       } else {
         uMap[norm] = uMatrix.length + newURows.length;
         newURows.push([
-          "'" + noAkun, '', safeSheetText_(item.nama || ''),
+          "'" + noAkun,
+          "'" + ((pRef && pRef[2] ? cleanNoPeserta_(pRef[2]) : '') || '-'),
+          safeSheetText_(item.nama || (pRef ? pRef[3] : '') || '-'),
           safeSheetText_(item.linkVideo || ''), safeSheetText_(item.linkPerangkat || ''),
           safeSheetText_(item.verifVideo || 'Belum Dinilai'), safeSheetText_(item.verifPerangkat || 'Belum Dinilai'),
-          '', '', session.nama, now
+          '', '', session.nama, nowWibText_(),
+          safeSheetText_((pRef && pRef[7] ? String(pRef[7]) : '') || '-'),
+          safeSheetText_((pRef && pRef[19] ? String(pRef[19]) : '') || '-'),
+          safeSheetText_((pRef && pRef[25] ? String(pRef[25]) : '') || '-')
         ]);
       }
 

@@ -19,7 +19,8 @@ function getVerifikasiIdentitasHeaders_() {
     'Tanggal_Lahir_Awal', 'Tanggal_Lahir_Status', 'Tanggal_Lahir_Perbaikan', 'Tanggal_Lahir_Final',
     'Provinsi_Domisili', 'Kabupaten_Domisili', 'Kecamatan_Domisili', 'Kelurahan_Domisili',
     'Ada_Perbaikan', 'Rangkuman_Validasi', 'Link_Ijazah_Perbaikan', 'Folder_Path',
-    'Verified_At', 'Verified_By', 'Updated_At', 'Updated_By'
+    'Verified_At', 'Verified_By', 'Updated_At', 'Updated_By',
+    'Nama_Lengkap', 'Wali_Kelas'
   ];
 }
 
@@ -121,9 +122,9 @@ function mapVerifIdentitasRow_(r, rowIdx, tz) {
     rangkumanValidasi: rangkumanValidasi,
     linkIjazahPerbaikan: String(r[25 + offset] || ''),
     folderPath: String(r[26 + offset] || ''),
-    verifiedAt: r[27 + offset] instanceof Date ? r[27 + offset].toISOString() : String(r[27 + offset] || ''),
+    verifiedAt: toWibIso_(r[27 + offset]),
     verifiedBy: String(r[28 + offset] || ''),
-    updatedAt: r[29 + offset] instanceof Date ? r[29 + offset].toISOString() : String(r[29 + offset] || ''),
+    updatedAt: toWibIso_(r[29 + offset]),
     updatedBy: String(r[30 + offset] || ''),
     sudahVerifikasi: Boolean(nikStatus && namaStatus && tmptStatus && tglStatus),
   };
@@ -350,13 +351,14 @@ function handleSubmitVerifIdentitas_(session, payload) {
     const namaFinal = namaStatus === 'Tidak Sesuai' ? namaPerbaikan : source.nama;
     const tmptFinal = tmptStatus === 'Tidak Sesuai' ? tmptPerbaikan : source.tempatLahir;
     const tglFinal = tglStatus === 'Tidak Sesuai' ? tglPerbaikan : source.tanggalLahir;
-    const now = new Date();
+    const snapVi = resolvePesertaIdentitySnapshot_(ss, source.noAkun, namaFinal);
+    const now = nowWibText_();
 
     const rowValues = [
       "'" + source.noAkun,
-      source.nim ? "'" + source.nim : '',
-      safeSheetText_(source.bidangStudi),
-      safeSheetText_(source.kelas),
+      source.nim ? "'" + source.nim : "'-",
+      safeSheetText_(source.bidangStudi || '-'),
+      safeSheetText_(source.kelas || '-'),
       source.nik ? "'" + source.nik : '',
       nikStatus,
       nikPerbaikan ? "'" + nikPerbaikan : '',
@@ -385,6 +387,8 @@ function handleSubmitVerifIdentitas_(session, payload) {
       safeSheetText_(session.nama),
       now,
       safeSheetText_(session.nama),
+      safeSheetText_(namaFinal || snapVi.namaLengkap || '-'),
+      safeSheetText_(snapVi.waliKelas || '-'),
     ];
 
     if (existing && existing.rowIdx) {

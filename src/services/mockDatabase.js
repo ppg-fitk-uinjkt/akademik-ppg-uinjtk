@@ -60,6 +60,7 @@ const INITIAL_DB = {
       targetUrl: '/lapor-diri',
       pesanTutup: 'Lapor Diri ditutup sementara untuk verifikasi berkas tahap 1.',
       urutan: 1,
+      targetRole: 'peserta',
     },
     {
       moduleKey: 'verifikasi-lapor-diri',
@@ -71,6 +72,7 @@ const INITIAL_DB = {
       targetUrl: '/verifikasi-lapor-diri',
       pesanTutup: 'Hasil verifikasi linieritas belum dipublikasikan.',
       urutan: 2,
+      targetRole: 'peserta',
     },
     {
       moduleKey: 'rpl',
@@ -82,6 +84,7 @@ const INITIAL_DB = {
       targetUrl: '/rpl',
       pesanTutup: 'Portal RPL akan dibuka sesuai jadwal akademik PPG.',
       urutan: 3,
+      targetRole: 'peserta',
     },
     {
       moduleKey: 'pra-ukin',
@@ -93,6 +96,7 @@ const INITIAL_DB = {
       targetUrl: '/pra-ukin',
       pesanTutup: 'Layanan Pra UKIN saat ini sedang ditutup.',
       urutan: 4,
+      targetRole: 'peserta',
     },
     {
       moduleKey: 'pembagian-kelas',
@@ -104,6 +108,7 @@ const INITIAL_DB = {
       targetUrl: '/pembagian-kelas',
       pesanTutup: 'Pengumuman pembagian kelas saat ini sedang ditutup.',
       urutan: 5,
+      targetRole: 'peserta',
     },
     {
       moduleKey: 'kelas-induksi',
@@ -115,6 +120,7 @@ const INITIAL_DB = {
       targetUrl: '/kelas-induksi',
       pesanTutup: 'Informasi Kelas Induksi saat ini sedang ditutup.',
       urutan: 6,
+      targetRole: 'peserta',
     },
     {
       moduleKey: 'verifikasi-identitas',

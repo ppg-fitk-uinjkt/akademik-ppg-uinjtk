@@ -401,6 +401,7 @@ function handleImportPlottingBatch_(session, payload) {
     }
 
     if (!payload.isChunk || payload.isFinalChunk) {
+      try { syncChildSheetsIdentityAll_(ss); } catch (e) {}
       appendAuditLog_({
         actorRole: session.role,
         actorId: session.userId,
