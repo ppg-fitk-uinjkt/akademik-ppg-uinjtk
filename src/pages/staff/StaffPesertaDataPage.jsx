@@ -5,7 +5,6 @@ import {
   ClipboardCheck,
   FileText,
   FolderOpen,
-  Lock,
   PackageCheck,
   RefreshCw,
   Search,
@@ -77,13 +76,13 @@ export default function StaffPesertaDataPage({ mode = 'umum', onNavigate }) {
         setDistMap(m);
       }
     } catch {
-      // Abaikan bila akun tidak diberi akses distribusi
+      // Abaikan bila endpoint distribusi tidak tersedia untuk peran ini
     }
   }, []);
 
   useEffect(() => {
-    if (canViewDist) loadDist();
-  }, [canViewDist, loadDist]);
+    loadDist();
+  }, [loadDist]);
 
   const scopeKelas = useMemo(() => {
     if (mode !== 'kelas') return 'ALL';
@@ -174,7 +173,7 @@ export default function StaffPesertaDataPage({ mode = 'umum', onNavigate }) {
             icon={RefreshCw}
             onClick={() => {
               forceRefresh();
-              if (canViewDist) loadDist();
+              loadDist();
             }}
           >
             Refresh
@@ -241,61 +240,68 @@ export default function StaffPesertaDataPage({ mode = 'umum', onNavigate }) {
                         <p className="text-[11px] text-slate-500">{r.mapel || '-'} • {r.kelas || 'Belum Diplot'}</p>
                       </td>
                       <td className="px-4 py-3 min-w-[160px]">
-                        {!canViewLapor ? (
-                          <Badge tone="neutral" icon={Lock}>Tidak Ditampilkan</Badge>
-                        ) : (
-                          <div className="space-y-1.5">
-                            <Badge tone={r.laporDiri?.filled ? 'success' : 'warning'}>
-                              {r.laporDiri?.filled ? `Sudah (Rev ${r.laporDiri.revisiStatus}/3)` : 'Belum Mengisi'}
-                            </Badge>
-                            {r.laporDiri?.filled && (
-                              <div>
-                                <button
-                                  type="button"
-                                  onClick={() => setSummaryTarget(r)}
-                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-600 hover:text-white text-[11px] font-bold transition"
-                                >
-                                  <FileText className="w-3 h-3" /> Rangkuman
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                        )}
+                        <div className="space-y-1.5">
+                          <Badge tone={r.laporDiri?.filled ? 'success' : 'warning'}>
+                            {r.laporDiri?.filled
+                              ? canViewLapor
+                                ? `Sudah (Rev ${r.laporDiri.revisiStatus}/3)`
+                                : 'Sudah'
+                              : 'Belum'}
+                          </Badge>
+                          {canViewLapor && r.laporDiri?.filled && (
+                            <div>
+                              <button
+                                type="button"
+                                onClick={() => setSummaryTarget(r)}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-600 hover:text-white text-[11px] font-bold transition"
+                              >
+                                <FileText className="w-3 h-3" /> Rangkuman
+                              </button>
+                            </div>
+                          )}
+                        </div>
                       </td>
                       <td className="px-4 py-3 min-w-[180px]">
-                        {!canViewRpl ? (
-                          <Badge tone="neutral" icon={Lock}>Tidak Ditampilkan</Badge>
-                        ) : (
-                          <div className="space-y-1.5">
-                            <Badge tone={r.rpl?.filled ? 'info' : 'neutral'}>
-                              {r.rpl?.filled ? `Sudah (Rev ${r.rpl.revisiStatus}/3)` : 'Belum Mengisi'}
-                            </Badge>
-                            {r.rpl?.filled && (
-                              <div className="flex flex-wrap gap-1">
-                                {RPL_LINK_ITEMS.map((item) => {
-                                  const url = r.rpl?.[item.key];
-                                  if (!url) return null;
-                                  return (
-                                    <button
-                                      key={item.key}
-                                      type="button"
-                                      onClick={() =>
-                                        setPreview({ open: true, url, title: `RPL ${item.label} — ${r.nama}` })
-                                      }
-                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-600 hover:text-white text-[10px] font-bold transition"
-                                    >
-                                      <FolderOpen className="w-3 h-3" /> {item.label}
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            )}
-                          </div>
-                        )}
+                        <div className="space-y-1.5">
+                          <Badge tone={r.rpl?.filled ? 'info' : 'warning'}>
+                            {r.rpl?.filled
+                              ? canViewRpl
+                                ? `Sudah (Rev ${r.rpl.revisiStatus}/3)`
+                                : 'Sudah'
+                              : 'Belum'}
+                          </Badge>
+                          {canViewRpl && r.rpl?.filled && (
+                            <div className="flex flex-wrap gap-1">
+                              {RPL_LINK_ITEMS.map((item) => {
+                                const url = r.rpl?.[item.key];
+                                if (!url) return null;
+                                return (
+                                  <button
+                                    key={item.key}
+                                    type="button"
+                                    onClick={() =>
+                                      setPreview({ open: true, url, title: `RPL ${item.label} — ${r.nama}` })
+                                    }
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-600 hover:text-white text-[10px] font-bold transition"
+                                  >
+                                    <FolderOpen className="w-3 h-3" /> {item.label}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
                       </td>
                       <td className="px-4 py-3 min-w-[170px]">
                         {!canViewUkin ? (
-                          <Badge tone="neutral" icon={Lock}>Tidak Ditampilkan</Badge>
+                          <div className="flex flex-col gap-1 items-start">
+                            <Badge tone={r.praUkin?.linkVideo ? 'success' : 'warning'}>
+                              Video: {r.praUkin?.linkVideo ? 'Sudah' : 'Belum'}
+                            </Badge>
+                            <Badge tone={r.praUkin?.linkPerangkat ? 'success' : 'warning'}>
+                              Perangkat: {r.praUkin?.linkPerangkat ? 'Sudah' : 'Belum'}
+                            </Badge>
+                          </div>
                         ) : (
                           <div className="space-y-1.5">
                             <Badge tone={r.praUkin?.verifVideo === 'Sesuai' ? 'success' : 'warning'}>
@@ -333,7 +339,9 @@ export default function StaffPesertaDataPage({ mode = 'umum', onNavigate }) {
                       </td>
                       <td className="px-4 py-3 min-w-[180px]">
                         {!canViewDist ? (
-                          <Badge tone="neutral" icon={Lock}>Tidak Ditampilkan</Badge>
+                          <Badge tone={dist?.alreadySubmitted ? 'success' : 'warning'}>
+                            {dist?.alreadySubmitted ? 'Sudah' : 'Belum'}
+                          </Badge>
                         ) : dist?.alreadySubmitted ? (
                           <div className="space-y-1">
                             <Badge tone={dist.metode === 'DIKIRIM' ? 'info' : 'success'} icon={PackageCheck}>
