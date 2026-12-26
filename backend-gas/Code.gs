@@ -223,6 +223,7 @@ function isAdminSessionInvalidatingAction_(action) {
     a.indexOf('kelas.') === 0 ||
     a.indexOf('verifIdentitas.') === 0 ||
     a === 'rpl.saveAssessment' ||
+    a === 'rpl.importScoresBatch' ||
     a === 'praUkin.verify'
   );
 }
@@ -476,6 +477,8 @@ function doPost(e) {
         return respond_(handleListRplForAssessor_(session));
       case 'rpl.saveAssessment':
         return respond_(handleSaveRplAssessment_(session, payload));
+      case 'rpl.importScoresBatch':
+        return respond_(handleImportRplScoresBatch_(session, payload));
 
       // Pra UKIN
       case 'praUkin.get':

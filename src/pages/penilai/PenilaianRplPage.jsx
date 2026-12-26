@@ -16,7 +16,7 @@ import { useMonitoringData } from '../../services/monitoringStore';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { downloadPenilaianRplExportXlsx } from '../../utils/excelTemplateUtils';
-import { getRplAssessmentProgress, hasAnyKelasInPeserta, hasRealKelas } from '../../utils/rplUtils';
+import { DEFAULT_RPL_SUB_INDIKATOR, getRplAssessmentProgress, hasAnyKelasInPeserta, hasRealKelas } from '../../utils/rplUtils';
 import Card from '../../components/ui/Card';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
@@ -97,10 +97,17 @@ export default function PenilaianRplPage() {
     const existingScores = row.assessment?.scores || {};
     const init = {};
     (rubrik?.komponen || []).forEach((comp) => {
+      const existingEntry = existingScores[comp.key] || {};
+      const subs = Array.isArray(comp.subIndikator) && comp.subIndikator.length ? comp.subIndikator : DEFAULT_RPL_SUB_INDIKATOR;
+      const subScoresInit = {};
+      subs.forEach((s) => {
+        subScoresInit[s] = existingEntry.subScores?.[s] ?? '';
+      });
       init[comp.key] = {
-        nilai: existingScores[comp.key]?.nilai ?? '',
-        label: existingScores[comp.key]?.label || '',
-        catatan: existingScores[comp.key]?.catatan || '',
+        nilai: existingEntry.nilai ?? '',
+        label: existingEntry.label || '',
+        catatan: existingEntry.catatan || '',
+        subScores: subScoresInit,
       };
     });
     setScores(init);
@@ -426,8 +433,51 @@ export default function PenilaianRplPage() {
                     })}
                   </div>
 
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                    <p className="text-[11px] font-bold text-slate-700">
+                      Penilaian Sub-Indikator (otomatis dihitung rata-rata ke Skor Komponen):
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      {(Array.isArray(comp.subIndikator) && comp.subIndikator.length ? comp.subIndikator : DEFAULT_RPL_SUB_INDIKATOR).map((subTitle) => {
+                        const subVal = cur.subScores?.[subTitle] ?? '';
+                        return (
+                          <FormField key={subTitle} label={subTitle}>
+                            <Input
+                              type="number"
+                              min={0}
+                              max={100}
+                              disabled={isReadOnlyAdmin}
+                              value={subVal}
+                              placeholder="0–100"
+                              onChange={(e) => {
+                                const rawVal = e.target.value;
+                                setScores((p) => {
+                                  const prevComp = p[comp.key] || { subScores: {}, catatan: '', label: '' };
+                                  const nextSub = { ...(prevComp.subScores || {}), [subTitle]: rawVal };
+                                  const nums = Object.values(nextSub)
+                                    .filter((v) => v !== '' && v !== null && v !== undefined && Number.isFinite(Number(v)))
+                                    .map((v) => Number(v));
+                                  const avg = nums.length > 0 ? Number((nums.reduce((a, b) => a + b, 0) / nums.length).toFixed(2)) : '';
+                                  return {
+                                    ...p,
+                                    [comp.key]: {
+                                      ...prevComp,
+                                      subScores: nextSub,
+                                      nilai: avg,
+                                      label: nums.length > 0 ? 'Rubrik Sub-Indikator' : prevComp.label,
+                                    },
+                                  };
+                                });
+                              }}
+                            />
+                          </FormField>
+                        );
+                      })}
+                    </div>
+                  </div>
+
                   <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
-                    <FormField label="Skor Angka">
+                    <FormField label="Skor Angka (Rata-Rata)">
                       <Input
                         type="number"
                         disabled={isReadOnlyAdmin}

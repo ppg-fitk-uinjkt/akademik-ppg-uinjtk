@@ -3,12 +3,18 @@
  * serta deteksi dinamis keberadaan Kelas peserta.
  */
 
+export const DEFAULT_RPL_SUB_INDIKATOR = [
+  'Keterbukaan (Aksesibilitas Dokumen)',
+  'Kelengkapan Dokumen',
+  'Kualitas dan Kesesuaian Dokumen',
+];
+
 export const DEFAULT_RPL_KOMPONEN = [
-  { key: 'pedagogik', label: 'Pedagogik', judul: 'Pengembangan Kompetensi Pedagogik' },
-  { key: 'perangkat', label: 'Perangkat Pembelajaran', judul: 'Penyusunan Perangkat Pembelajaran' },
-  { key: 'profesional', label: 'Profesional', judul: 'Pengembangan Kompetensi Profesional' },
-  { key: 'administrasi', label: 'Administrasi', judul: 'Pengelolaan Administrasi Pembelajaran' },
-  { key: 'inovasi', label: 'Inovasi Pembelajaran', judul: 'Inovasi Pembelajaran' },
+  { key: 'pedagogik', label: 'Pedagogik', judul: 'Pengembangan Kompetensi Pedagogik', subIndikator: [...DEFAULT_RPL_SUB_INDIKATOR] },
+  { key: 'perangkat', label: 'Perangkat Pembelajaran', judul: 'Penyusunan Perangkat Pembelajaran', subIndikator: [...DEFAULT_RPL_SUB_INDIKATOR] },
+  { key: 'profesional', label: 'Profesional', judul: 'Pengembangan Kompetensi Profesional', subIndikator: [...DEFAULT_RPL_SUB_INDIKATOR] },
+  { key: 'administrasi', label: 'Administrasi', judul: 'Pengelolaan Administrasi Pembelajaran', subIndikator: [...DEFAULT_RPL_SUB_INDIKATOR] },
+  { key: 'inovasi', label: 'Inovasi Pembelajaran', judul: 'Inovasi Pembelajaran', subIndikator: [...DEFAULT_RPL_SUB_INDIKATOR] },
 ];
 
 export const RPL_MAX_REVISI = 3;
@@ -22,6 +28,14 @@ export function hasAnyKelasInPeserta(pesertaList = []) {
   return (pesertaList || []).some((p) => hasRealKelas(p?.kelas));
 }
 
+export function normalizeSubIndikator(list) {
+  if (Array.isArray(list)) {
+    const cleaned = list.map((s) => String(s || '').trim()).filter(Boolean);
+    if (cleaned.length > 0) return cleaned;
+  }
+  return [...DEFAULT_RPL_SUB_INDIKATOR];
+}
+
 export function getRplComponents(rubrik) {
   if (rubrik && Array.isArray(rubrik.komponen) && rubrik.komponen.length > 0) {
     return rubrik.komponen.map((comp, idx) => {
@@ -30,16 +44,33 @@ export function getRplComponents(rubrik) {
         key: comp.key || def.key || `komp_${idx + 1}`,
         label: comp.judul || def.label || `Komponen ${idx + 1}`,
         judul: comp.judul || def.judul || `Komponen ${idx + 1}`,
+        subIndikator: normalizeSubIndikator(comp.subIndikator),
       };
     });
   }
-  return DEFAULT_RPL_KOMPONEN;
+  return DEFAULT_RPL_KOMPONEN.map((c) => ({ ...c, subIndikator: [...c.subIndikator] }));
 }
 
 export function isValidRplScoreValue(val) {
   if (val === '' || val === null || val === undefined) return false;
   const num = Number(val);
   return Number.isFinite(num);
+}
+
+export function computeComponentScoreFromEntry(entry) {
+  if (!entry || typeof entry !== 'object') return null;
+  if (entry.subScores && typeof entry.subScores === 'object') {
+    const nums = Object.values(entry.subScores)
+      .filter((v) => isValidRplScoreValue(v))
+      .map((v) => Number(v));
+    if (nums.length > 0) {
+      return Number((nums.reduce((a, b) => a + b, 0) / nums.length).toFixed(2));
+    }
+  }
+  if (isValidRplScoreValue(entry.nilai)) {
+    return Number(entry.nilai);
+  }
+  return null;
 }
 
 /**
@@ -56,10 +87,10 @@ export function getRplAssessmentProgress(rplObj, assessmentObj, rubrik) {
   const completedKeys = {};
 
   comps.forEach((c) => {
-    const rawVal = scores?.[c.key]?.nilai;
-    if (isValidRplScoreValue(rawVal)) {
+    const computed = computeComponentScoreFromEntry(scores?.[c.key]);
+    if (computed !== null && Number.isFinite(computed)) {
       assessedCount++;
-      scoreSum += Number(rawVal);
+      scoreSum += computed;
       completedKeys[c.key] = true;
     } else {
       completedKeys[c.key] = false;

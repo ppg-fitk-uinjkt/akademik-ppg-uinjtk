@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
+  AlertTriangle,
   Award,
   BarChart3,
   BookOpenCheck,
@@ -15,6 +16,7 @@ import {
   Save,
   Search,
   Settings,
+  ShieldCheck,
   Sliders,
   Trash2,
   Users,
@@ -26,12 +28,14 @@ import { useConfig } from '../../context/ConfigContext';
 import { useToast } from '../../context/ToastContext';
 import { downloadRplExportXlsx } from '../../utils/excelTemplateUtils';
 import {
+  DEFAULT_RPL_SUB_INDIKATOR,
   RPL_MAX_REVISI,
   getRplAssessmentProgress,
   getRplComponents,
   hasAnyKelasInPeserta,
   hasRealKelas,
 } from '../../utils/rplUtils';
+import { formatWibDateTime } from '../../utils/dateUtils';
 import Card from '../../components/ui/Card';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
@@ -45,12 +49,13 @@ import DrivePreviewModal from '../../components/shared/DrivePreviewModal';
 import MasterAndPlottingModal from '../../components/shared/MasterAndPlottingModal';
 import QuickPlotModal from '../../components/shared/QuickPlotModal';
 import ModuleStatusControlCard from '../../components/shared/ModuleStatusControlCard';
+import RplMassScoreSection from './RplMassScoreSection';
 
-export default function AdminRplPage({ viewMode = 'monitoring' }) {
+export default function AdminRplPage({ viewMode = 'monitoring', onNavigate }) {
   const { bootstrap, updateSettingsLocal } = useConfig();
   const { showToast } = useToast();
 
-  const [tab, setTab] = useState(viewMode); // 'monitoring' | 'plotting' | 'rubrik' | 'pengaturan'
+  const [tab, setTab] = useState(viewMode); // 'monitoring' | 'plotting' | 'rubrik' | 'input-massal' | 'pengaturan'
   useEffect(() => {
     setTab(viewMode);
   }, [viewMode]);
@@ -94,6 +99,8 @@ export default function AdminRplPage({ viewMode = 'monitoring' }) {
   const [ioModalOpen, setIoModalOpen] = useState(false);
   const [ioModalMode, setIoModalMode] = useState('rpl_io');
   const [quickPlotOpen, setQuickPlotOpen] = useState(false);
+  const [confirmRubrikResetOpen, setConfirmRubrikResetOpen] = useState(false);
+  const [fixingRubrik, setFixingRubrik] = useState(false);
 
   const loadRubrik = useCallback(async () => {
     const rubRes = await callApi('rpl.getRubrik');
@@ -359,17 +366,74 @@ export default function AdminRplPage({ viewMode = 'monitoring' }) {
     });
   };
 
-  const handleSaveRubrik = async () => {
-    setSaving(true);
+  const updateSubIndikator = (compIdx, subIdx, val) => {
+    setRubrik((prev) => {
+      const next = structuredClone(prev);
+      const list = Array.isArray(next.komponen[compIdx].subIndikator)
+        ? [...next.komponen[compIdx].subIndikator]
+        : [...DEFAULT_RPL_SUB_INDIKATOR];
+      list[subIdx] = val;
+      next.komponen[compIdx].subIndikator = list;
+      return next;
+    });
+  };
+
+  const addSubIndikator = (compIdx) => {
+    setRubrik((prev) => {
+      const next = structuredClone(prev);
+      const list = Array.isArray(next.komponen[compIdx].subIndikator)
+        ? [...next.komponen[compIdx].subIndikator]
+        : [...DEFAULT_RPL_SUB_INDIKATOR];
+      list.push('Sub-Indikator Baru');
+      next.komponen[compIdx].subIndikator = list;
+      return next;
+    });
+  };
+
+  const removeSubIndikator = (compIdx, subIdx) => {
+    setRubrik((prev) => {
+      const next = structuredClone(prev);
+      const list = Array.isArray(next.komponen[compIdx].subIndikator)
+        ? [...next.komponen[compIdx].subIndikator]
+        : [...DEFAULT_RPL_SUB_INDIKATOR];
+      if (list.length <= 1) return prev;
+      list.splice(subIdx, 1);
+      next.komponen[compIdx].subIndikator = list;
+      return next;
+    });
+  };
+
+  const executeSaveRubrik = async ({ action = 'save', clearScores = false } = {}) => {
+    if (action === 'fix') setFixingRubrik(true);
+    else setSaving(true);
     try {
-      const res = await callApi('admin.saveRplRubrik', { rubrik });
+      const res = await callApi('admin.saveRplRubrik', { rubrik, action, clearScores });
       if (!res?.ok) throw new Error(res?.message || 'Gagal menyimpan rubrik.');
-      showToast('success', 'Rubrik & redaksi nilai RPL disimpan & langsung berlaku di laman Penilai.');
+      if (res.data) setRubrik(res.data);
+      const cleared = Number(res.meta?.clearedScores || 0);
+      if (action === 'fix') {
+        showToast('success', `Rubrik RPL berhasil difiksasi (v${res.data?.fixedVersion || 1}). Template & upload nilai massal kini terbuka.`);
+      } else if (cleared > 0) {
+        showToast('warning', `Rubrik diubah setelah fixasi. ${cleared} data nilai RPL dikosongkan otomatis oleh sistem.`);
+        refreshMonitoring();
+      } else {
+        showToast('success', 'Rubrik & redaksi nilai RPL disimpan & langsung berlaku di laman Penilai.');
+      }
+      setConfirmRubrikResetOpen(false);
     } catch (err) {
       showToast('error', err?.message || 'Gagal menyimpan rubrik.');
     } finally {
       setSaving(false);
+      setFixingRubrik(false);
     }
+  };
+
+  const handleSaveRubrik = async () => {
+    if (rubrik?.isFixed) {
+      setConfirmRubrikResetOpen(true);
+      return;
+    }
+    await executeSaveRubrik({ action: 'save', clearScores: false });
   };
 
   const handleSaveRplSettings = async (e) => {
@@ -550,23 +614,16 @@ export default function AdminRplPage({ viewMode = 'monitoring' }) {
               ? 'Monitoring RPL'
               : tab === 'rubrik'
               ? 'Rubrik & Redaksi Nilai RPL'
+              : tab === 'input-massal'
+              ? 'Input Massal Penilaian RPL'
               : tab === 'pengaturan'
               ? 'Pengaturan RPL'
               : 'Data & Plotting Penilai RPL'}
           </h2>
-          <p className="text-xs sm:text-sm text-slate-500">
-            {tab === 'monitoring'
-              ? 'Visualisasi data dan filter capaian pengumpulan 5 folder RPL serta progres penilaian (5/5 = 100%).'
-              : tab === 'rubrik'
-              ? 'Atur judul, redaksi aspek penilaian, serta skala skor rubrik RPL untuk Penilai.'
-              : tab === 'pengaturan'
-              ? 'Atur syarat penyelesaian Lapor Diri sebelum peserta dapat mengakses modul RPL beserta redaksi pengumumannya.'
-              : 'Pantau pengumpulan peserta, status 5 penilaian (100%), akses folder sesuai judul, revisi kuota (maks 3x), dan plot Penilai RPL.'}
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 self-start">
-          {tab !== 'pengaturan' && tab !== 'rubrik' && (
+          {tab !== 'pengaturan' && tab !== 'rubrik' && tab !== 'input-massal' && (
             <>
               <Button
                 variant="primary"
@@ -640,6 +697,16 @@ export default function AdminRplPage({ viewMode = 'monitoring' }) {
             >
               <Sliders className="w-3.5 h-3.5" />
               Rubrik Nilai
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('input-massal')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${
+                tab === 'input-massal' ? 'bg-white ppg-text-primary shadow-sm' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" />
+              Input Massal
             </button>
             <button
               type="button"
@@ -1018,13 +1085,42 @@ export default function AdminRplPage({ viewMode = 'monitoring' }) {
 
       {tab === 'rubrik' && rubrik && (
         <div className="space-y-5">
+          {rubrik.isFixed ? (
+            <StatusBanner tone="success" title={`Rubrik Sudah Difiksasi (v${rubrik.fixedVersion || 1})`}>
+              Template &amp; upload nilai pada menu <strong>Input Massal Penilaian RPL</strong> telah aktif
+              {rubrik.fixedAt ? ` (difiksasi pada ${formatWibDateTime(rubrik.fixedAt)})` : ''}.{' '}
+              <strong>Perhatian:</strong> Jika Anda mengubah dan menyimpan rubrik ini setelah difiksasi, seluruh nilai RPL yang telah diisikan akan dikosongkan otomatis oleh sistem.
+            </StatusBanner>
+          ) : (
+            <StatusBanner tone="warning" title="Rubrik Belum Difiksasi">
+              Template Excel pada menu <strong>Input Massal Penilaian RPL</strong> masih terkunci sampai Anda menekan tombol <strong>Fixasi Rubrik</strong> di bawah ini.
+            </StatusBanner>
+          )}
+
           <Card
             title="Header & Redaksi Panduan Penilai RPL"
             accent="cyan"
             headerRight={
-              <Button variant="primary" size="sm" icon={Save} loading={saving} onClick={handleSaveRubrik}>
-                Simpan Rubrik RPL
-              </Button>
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge tone={rubrik.isFixed ? 'success' : 'warning'} icon={rubrik.isFixed ? ShieldCheck : Lock}>
+                  {rubrik.isFixed ? `Fixed v${rubrik.fixedVersion || 1}` : 'Belum Difiksasi'}
+                </Badge>
+                <Button variant="outline" size="sm" icon={Save} loading={saving} onClick={handleSaveRubrik}>
+                  Simpan Perubahan
+                </Button>
+                <Button
+                  variant="emerald"
+                  size="sm"
+                  icon={ShieldCheck}
+                  loading={fixingRubrik}
+                  onClick={() => {
+                    if (rubrik.isFixed) setConfirmRubrikResetOpen(true);
+                    else executeSaveRubrik({ action: 'fix', clearScores: false });
+                  }}
+                >
+                  {rubrik.isFixed ? 'Perbarui Fixasi' : 'Fixasi Rubrik'}
+                </Button>
+              </div>
             }
           >
             <div className="space-y-3">
@@ -1044,77 +1140,134 @@ export default function AdminRplPage({ viewMode = 'monitoring' }) {
             </div>
           </Card>
 
-          {(rubrik.komponen || []).map((comp, cIdx) => (
-            <Card
-              key={comp.key}
-              title={`Komponen ${cIdx + 1}: ${comp.judul}`}
-              headerRight={
-                <Button variant="outline" size="sm" icon={Plus} onClick={() => addLevel(cIdx)}>
-                  Tambah Opsi Nilai
-                </Button>
-              }
-            >
-              <div className="space-y-4">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  <FormField label="Judul Komponen">
-                    <Input
-                      value={comp.judul}
-                      onChange={(e) => updateKomponenField(cIdx, 'judul', e.target.value)}
-                    />
-                  </FormField>
-                  <FormField label="Redaksi / Aspek yang Dinilai">
-                    <Input
-                      value={comp.redaksi}
-                      onChange={(e) => updateKomponenField(cIdx, 'redaksi', e.target.value)}
-                    />
-                  </FormField>
-                </div>
+          {(rubrik.komponen || []).map((comp, cIdx) => {
+            const subList = Array.isArray(comp.subIndikator) && comp.subIndikator.length
+              ? comp.subIndikator
+              : DEFAULT_RPL_SUB_INDIKATOR;
+            return (
+              <Card
+                key={comp.key}
+                title={`Komponen ${cIdx + 1}: ${comp.judul}`}
+                headerRight={
+                  <div className="flex flex-wrap gap-1.5">
+                    <Button variant="outline" size="sm" icon={Plus} onClick={() => addSubIndikator(cIdx)}>
+                      Tambah Sub-Indikator
+                    </Button>
+                    <Button variant="outline" size="sm" icon={Plus} onClick={() => addLevel(cIdx)}>
+                      Tambah Opsi Nilai
+                    </Button>
+                  </div>
+                }
+              >
+                <div className="space-y-4">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <FormField label="Judul Komponen">
+                      <Input
+                        value={comp.judul}
+                        onChange={(e) => updateKomponenField(cIdx, 'judul', e.target.value)}
+                      />
+                    </FormField>
+                    <FormField label="Redaksi / Aspek yang Dinilai">
+                      <Input
+                        value={comp.redaksi}
+                        onChange={(e) => updateKomponenField(cIdx, 'redaksi', e.target.value)}
+                      />
+                    </FormField>
+                  </div>
 
-                <div className="space-y-2">
-                  <p className="text-xs font-bold text-slate-700">Skala Nilai &amp; Redaksi Kriteria:</p>
-                  {comp.levels.map((lvl, lIdx) => (
-                    <div
-                      key={lIdx}
-                      className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center p-2.5 rounded-xl bg-slate-50 border border-slate-200"
-                    >
-                      <div className="sm:col-span-3">
-                        <Input
-                          value={lvl.label}
-                          placeholder="Label (mis. Baik)"
-                          onChange={(e) => updateLevelField(cIdx, lIdx, 'label', e.target.value)}
-                        />
-                      </div>
-                      <div className="sm:col-span-2">
-                        <Input
-                          type="number"
-                          value={lvl.nilai}
-                          placeholder="Nilai"
-                          onChange={(e) => updateLevelField(cIdx, lIdx, 'nilai', e.target.value)}
-                        />
-                      </div>
-                      <div className="sm:col-span-6">
-                        <Input
-                          value={lvl.deskripsi}
-                          placeholder="Redaksi keterangan nilai..."
-                          onChange={(e) => updateLevelField(cIdx, lIdx, 'deskripsi', e.target.value)}
-                        />
-                      </div>
-                      <div className="sm:col-span-1 flex justify-end">
-                        <Button variant="outline" size="sm" icon={Trash2} onClick={() => removeLevel(cIdx, lIdx)} />
-                      </div>
+                  <div className="space-y-2 p-3 rounded-xl bg-cyan-50/50 border border-cyan-200/70">
+                    <p className="text-xs font-bold text-cyan-950">
+                      Sub-Indikator (Header Kolom Merge Excel Penilaian Massal):
+                    </p>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                      {subList.map((subTitle, sIdx) => (
+                        <div key={sIdx} className="flex items-center gap-1.5">
+                          <Input
+                            value={subTitle}
+                            placeholder={`Sub-indikator ${sIdx + 1}`}
+                            onChange={(e) => updateSubIndikator(cIdx, sIdx, e.target.value)}
+                          />
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            icon={Trash2}
+                            disabled={subList.length <= 1}
+                            onClick={() => removeSubIndikator(cIdx, sIdx)}
+                          />
+                        </div>
+                      ))}
                     </div>
-                  ))}
-                </div>
-              </div>
-            </Card>
-          ))}
+                  </div>
 
-          <div className="flex justify-end">
-            <Button variant="primary" size="lg" icon={Save} loading={saving} onClick={handleSaveRubrik}>
-              Simpan Seluruh Perubahan Rubrik RPL
+                  <div className="space-y-2">
+                    <p className="text-xs font-bold text-slate-700">Skala Nilai &amp; Redaksi Kriteria:</p>
+                    {comp.levels.map((lvl, lIdx) => (
+                      <div
+                        key={lIdx}
+                        className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center p-2.5 rounded-xl bg-slate-50 border border-slate-200"
+                      >
+                        <div className="sm:col-span-3">
+                          <Input
+                            value={lvl.label}
+                            placeholder="Label (mis. Baik)"
+                            onChange={(e) => updateLevelField(cIdx, lIdx, 'label', e.target.value)}
+                          />
+                        </div>
+                        <div className="sm:col-span-2">
+                          <Input
+                            type="number"
+                            value={lvl.nilai}
+                            placeholder="Nilai"
+                            onChange={(e) => updateLevelField(cIdx, lIdx, 'nilai', e.target.value)}
+                          />
+                        </div>
+                        <div className="sm:col-span-6">
+                          <Input
+                            value={lvl.deskripsi}
+                            placeholder="Redaksi keterangan nilai..."
+                            onChange={(e) => updateLevelField(cIdx, lIdx, 'deskripsi', e.target.value)}
+                          />
+                        </div>
+                        <div className="sm:col-span-1 flex justify-end">
+                          <Button variant="outline" size="sm" icon={Trash2} onClick={() => removeLevel(cIdx, lIdx)} />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </Card>
+            );
+          })}
+
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="outline" size="lg" icon={Save} loading={saving} onClick={handleSaveRubrik}>
+              Simpan Perubahan Rubrik
+            </Button>
+            <Button
+              variant="emerald"
+              size="lg"
+              icon={ShieldCheck}
+              loading={fixingRubrik}
+              onClick={() => {
+                if (rubrik.isFixed) setConfirmRubrikResetOpen(true);
+                else executeSaveRubrik({ action: 'fix', clearScores: false });
+              }}
+            >
+              {rubrik.isFixed ? 'Perbarui Fixasi Rubrik' : 'Fixasi Rubrik Sekarang'}
             </Button>
           </div>
         </div>
+      )}
+
+      {tab === 'input-massal' && (
+        <RplMassScoreSection
+          peserta={peserta}
+          staff={staff}
+          rubrik={rubrik}
+          onNavigateTab={(nextTab) => setTab(nextTab)}
+          onNavigateRoute={onNavigate}
+          onRefresh={loadData}
+        />
       )}
 
       {tab === 'pengaturan' && (
@@ -1255,6 +1408,43 @@ export default function AdminRplPage({ viewMode = 'monitoring' }) {
         staff={staff}
         onSuccess={loadData}
       />
+
+      <Modal
+        open={confirmRubrikResetOpen}
+        onClose={() => setConfirmRubrikResetOpen(false)}
+        title="Konfirmasi Perubahan Rubrik Setelah Fixasi"
+        size="sm"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setConfirmRubrikResetOpen(false)}>
+              Batal
+            </Button>
+            <Button
+              variant="danger"
+              icon={AlertTriangle}
+              loading={saving}
+              onClick={() => executeSaveRubrik({ action: 'save', clearScores: true })}
+            >
+              Ya, Ubah &amp; Kosongkan Nilai
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3 text-xs text-slate-700 leading-relaxed">
+          <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-900 font-semibold flex items-start gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>
+              Rubrik saat ini sudah dalam status <strong>Fixed (v{rubrik?.fixedVersion || 1})</strong>.
+            </span>
+          </div>
+          <p>
+            Jika Anda mengubah dan menyimpan rubrik di tengah jalan, <strong>seluruh nilai RPL yang telah diisikan sebelumnya (pada tabel Nilai_RPL &amp; status Data_RPL) akan dikosongkan otomatis oleh sistem</strong> agar seluruh penilaian tetap konsisten.
+          </p>
+          <p>
+            Setelah menyimpan perubahan, Anda perlu menekan tombol <strong>Fixasi Rubrik</strong> kembali sebelum mengunduh ulang template Excel Input Massal.
+          </p>
+        </div>
+      </Modal>
     </PageTransition>
   );
 }

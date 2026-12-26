@@ -208,6 +208,7 @@ export default function AppShell({ activeRoute, isNavigating = false, onNavigate
               { key: '/admin/rpl/monitoring', label: 'Monitoring RPL', icon: BarChart3 },
               { key: '/admin/rpl/plotting', label: 'Data & Plotting RPL', icon: UsersRound },
               { key: '/admin/rpl/rubrik', label: 'Rubrik & Redaksi Nilai', icon: Sliders },
+              { key: '/admin/rpl/input-massal', label: 'Input Massal Penilaian RPL', icon: FileSpreadsheet },
               { key: '/admin/rpl/live', label: 'Live Penilaian RPL', icon: ClipboardCheck },
               { key: '/admin/rpl/live-form', label: 'Live Form RPL', icon: Eye },
               { key: '/admin/rpl/pengaturan', label: 'Pengaturan RPL', icon: Settings },

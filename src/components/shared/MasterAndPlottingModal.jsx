@@ -29,6 +29,7 @@ import {
   downloadSerdikTemplateXlsx,
   downloadStatusPesertaTemplateXlsx,
   extractRowLinks,
+  getActiveRplAssessors,
   mapRowsToDistribusiImport,
   mapRowsToInduksiImport,
   mapRowsToLaporDiriImport,
@@ -148,6 +149,7 @@ export default function MasterAndPlottingModal({
     [peserta]
   );
   const nonAktifCount = peserta.length - activeCount;
+  const activeRplAssessors = useMemo(() => getActiveRplAssessors(staff), [staff]);
 
   const sourceRows = useMemo(() => {
     if (parsedRows.length > 0) return parsedRows;
@@ -593,9 +595,15 @@ export default function MasterAndPlottingModal({
             Format template import cukup 6 kolom: <code>Nomor Akun</code>, <code>Link Pedagogik</code>, <code>Link Perangkat</code>, <code>Link Profesional</code>, <code>Link Administrasi</code>, dan <code>Link Inovasi</code>.
           </StatusBanner>
         ) : mode === 'rpl_penilai_io' ? (
-          <StatusBanner tone="success" title="Template Plotting Penilai RPL (Sinkron ke Akun & Petugas)">
-            Template 2 kolom: <code>Nomor Akun</code> &amp; <code>Nama Penilai</code>. Nama Penilai baru otomatis didaftarkan ke menu <strong>Akun &amp; Petugas</strong> agar Admin tinggal melengkapi Username/Password dan mengaktifkannya.
-          </StatusBanner>
+          activeRplAssessors.length === 0 ? (
+            <StatusBanner tone="warning" title="Belum Ada Akun Penilai RPL Aktif">
+              Anda <strong>belum dapat mengunduh template plotting penilai RPL</strong> sebelum membuat minimal 1 akun khusus dengan peran <strong>Penilai RPL</strong> (status <strong>Aktif</strong>) di menu <strong>Akun &amp; Petugas</strong>. Template nantinya memuat kolom <code>No. Akun | ID Penilai | Nama Penilai</code> otomatis agar tidak terjadi nama ganda.
+            </StatusBanner>
+          ) : (
+            <StatusBanner tone="success" title={`Template Plotting Penilai RPL (${activeRplAssessors.length} Penilai Aktif Siap Dipilih)`}>
+              Template memuat 3 kolom: <code>No. Akun | ID Penilai | Nama Penilai</code>. Pilih <strong>ID Penilai</strong> dari dropdown (bersumber dari sheet <code>Referensi_Penilai</code>) agar <strong>Nama Penilai</strong> muncul otomatis lewat rumus Excel dan terhindar dari nama ganda.
+            </StatusBanner>
+          )
         ) : mode === 'ukin_io' ? (
           <StatusBanner tone="info" title="Export & Import Pra UKIN + Plotting Penilai UKIN (.XLSX)">
             Kolom: <code>Nomor Akun, Nama Lengkap, Kelas, Link Video, Link Perangkat, Hasil Verifikasi Link 1 &amp; 2, Penilai Pra UKIN</code>.
@@ -826,17 +834,19 @@ export default function MasterAndPlottingModal({
                   variant="outline"
                   size="sm"
                   icon={Download}
+                  disabled={activeRplAssessors.length === 0}
                   onClick={async () => {
-                    await downloadRplPenilaiTemplateXlsx();
-                    showToast('success', 'Template Plotting Penilai RPL 2 Kolom (1 Baris Contoh) diunduh.');
+                    await downloadRplPenilaiTemplateXlsx(peserta, staff, true);
+                    showToast('success', 'Template Plotting Penilai RPL (No. Akun | ID Penilai | Nama Penilai) diunduh.');
                   }}
                 >
-                  Unduh Template Import (1 Contoh)
+                  Unduh Template Plotting (.xlsx)
                 </Button>
                 <Button
                   variant="emerald"
                   size="sm"
                   icon={Download}
+                  disabled={activeRplAssessors.length === 0}
                   onClick={async () => {
                     const total = await downloadRplPenilaiExportXlsx(peserta, staff);
                     showToast('success', `Ekspor Plotting Penilai RPL (.xlsx) selesai (${total} peserta aktif).`);
@@ -1132,6 +1142,7 @@ export default function MasterAndPlottingModal({
                     )}
                     {mode === 'rpl_penilai_io' && (
                       <>
+                        <th className="px-3 py-2">ID Penilai</th>
                         <th className="px-3 py-2">Nama Penilai RPL</th>
                         <th className="px-3 py-2">Status di Akun &amp; Petugas</th>
                       </>
@@ -1247,12 +1258,15 @@ export default function MasterAndPlottingModal({
                       )}
                       {mode === 'rpl_penilai_io' && (
                         <>
+                          <td className="px-3 py-1.5 font-mono font-bold text-cyan-800">{row.staffId || '-'}</td>
                           <td className="px-3 py-1.5 font-semibold text-slate-900">{row.namaPenilai || '-'}</td>
                           <td className="px-3 py-1.5">
                             {row.isNewStaff ? (
                               <Badge tone="warning">Baru · Masuk ke Akun &amp; Petugas</Badge>
+                            ) : row.matchedStaffId ? (
+                              <Badge tone="success">Terpetakan ({row.matchedStaffId})</Badge>
                             ) : (
-                              <Badge tone="success">Akun Ada ({row.matchedStaffId})</Badge>
+                              <Badge tone="danger">ID Tidak Ditemukan</Badge>
                             )}
                           </td>
                         </>

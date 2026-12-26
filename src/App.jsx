@@ -162,16 +162,19 @@ function PortalRouter() {
         );
       }
       if (route === '/admin/rpl/monitoring' || route === '/admin/rpl') {
-        return <AdminRplPage viewMode="monitoring" />;
+        return <AdminRplPage viewMode="monitoring" onNavigate={setRoute} />;
       }
       if (route === '/admin/rpl/plotting') {
-        return <AdminRplPage viewMode="plotting" />;
+        return <AdminRplPage viewMode="plotting" onNavigate={setRoute} />;
       }
       if (route === '/admin/rpl/rubrik') {
-        return <AdminRplPage viewMode="rubrik" />;
+        return <AdminRplPage viewMode="rubrik" onNavigate={setRoute} />;
+      }
+      if (route === '/admin/rpl/input-massal') {
+        return <AdminRplPage viewMode="input-massal" onNavigate={setRoute} />;
       }
       if (route === '/admin/rpl/pengaturan') {
-        return <AdminRplPage viewMode="pengaturan" />;
+        return <AdminRplPage viewMode="pengaturan" onNavigate={setRoute} />;
       }
       if (route === '/admin/rpl/live' || route === '/admin/penilaian-rpl') {
         return <PenilaianRplPage />;
