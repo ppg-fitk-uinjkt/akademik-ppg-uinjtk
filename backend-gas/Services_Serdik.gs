@@ -464,7 +464,7 @@ function handleSaveDistribusiConfig_(session, payload) {
         if (closedMsgStr.trim()) {
           mSheet.getRange(i + 1, 8).setValue(safeSheetText_(closedMsgStr));
         }
-        mSheet.getRange(i + 1, 10).setValue(new Date());
+        mSheet.getRange(i + 1, 10).setValue(nowWibText_());
         break;
       }
     }
@@ -498,7 +498,11 @@ function handleGetDistribusiMhs_(session, payload) {
       config: config,
       student: {
         noAkun: peserta.noAkun,
-        nim: (existing && existing.nim) || serdikRec.nim || peserta.nim || '',
+        nim:
+          (existing && existing.nim && existing.nim !== '-' ? existing.nim : '') ||
+          (serdikRec.nim && serdikRec.nim !== '-' ? serdikRec.nim : '') ||
+          (peserta.nim && peserta.nim !== '-' ? peserta.nim : '') ||
+          '-',
         nama: (verifId && verifId.sudahVerifikasi && verifId.namaFinal)
           ? verifId.namaFinal
           : ((lapor && lapor.namaLengkap) ? lapor.namaLengkap : peserta.nama),

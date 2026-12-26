@@ -150,11 +150,15 @@ export default function DistribusiSerdikPage({ onBack }) {
           setEditing(true);
           setPhoneNumber(activePeserta.telp || '');
         }
+      } else {
+        showToast('error', res?.message || 'Gagal memuat data Distribusi Sertifikat Pendidik.');
       }
+    } catch (err) {
+      showToast('error', err?.message || 'Gagal memuat data Distribusi Sertifikat Pendidik.');
     } finally {
       setLoading(false);
     }
-  }, [activePeserta?.noAkun, activePeserta?.telp]);
+  }, [activePeserta?.noAkun, activePeserta?.telp, showToast]);
 
   useEffect(() => {
     fetchDistribusi();
@@ -295,22 +299,26 @@ export default function DistribusiSerdikPage({ onBack }) {
 
       {/* Identitas Singkat */}
       <Card bodyClassName="p-4">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
           <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
             <span className="font-bold uppercase text-slate-400 block">Nomor Akun</span>
-            <strong className="font-mono text-sm text-slate-900">{student.noAkun || activePeserta?.noAkun}</strong>
+            <strong className="font-mono text-sm text-slate-900">{student.noAkun || activePeserta?.noAkun || '-'}</strong>
           </div>
           <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
             <span className="font-bold uppercase text-slate-400 block">NIM PPG</span>
-            <strong className="font-mono text-sm ppg-text-primary">{student.nim || '-'}</strong>
+            <strong className="font-mono text-sm ppg-text-primary">{student.nim || (activePeserta?.nim && activePeserta.nim !== '-' ? activePeserta.nim : '-')}</strong>
           </div>
           <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
             <span className="font-bold uppercase text-slate-400 block">Nama Lengkap</span>
-            <strong className="text-sm text-slate-900">{student.nama || activePeserta?.nama}</strong>
+            <strong className="text-sm text-slate-900">{student.nama || activePeserta?.nama || '-'}</strong>
           </div>
           <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
             <span className="font-bold uppercase text-slate-400 block">Bidang Studi</span>
-            <strong className="text-sm text-slate-900">{student.bidangStudi || '-'}</strong>
+            <strong className="text-sm text-slate-900">{(student.bidangStudi && student.bidangStudi !== '-' ? student.bidangStudi : '') || activePeserta?.mapel || '-'}</strong>
+          </div>
+          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+            <span className="font-bold uppercase text-slate-400 block">Kelas</span>
+            <strong className="text-sm text-slate-900">{(student.kelas && student.kelas !== '-' ? student.kelas : '') || activePeserta?.kelas || '-'}</strong>
           </div>
         </div>
       </Card>

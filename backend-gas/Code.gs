@@ -62,6 +62,16 @@ function toWibIso_(val) {
   return s;
 }
 
+function findPesertaByNoAkun_(ss, noAkun) {
+  const targetSs = ss || getMasterSpreadsheet_();
+  const pSheet = targetSs.getSheetByName(SHEETS.PESERTA);
+  if (!pSheet || pSheet.getLastRow() < 2) return null;
+  const rowIdx = findUniqueNoPesertaRow_(pSheet, noAkun);
+  if (rowIdx === -1) return null;
+  const row = pSheet.getRange(rowIdx, 1, 1, Math.max(pSheet.getLastColumn(), 48)).getValues()[0];
+  return mapPesertaRowToProfile_(row, targetSs.getSpreadsheetTimeZone());
+}
+
 /**
  * Mengambil snapshot identitas standar peserta (No_Akun, NIM, Nama_Lengkap, Bidang_Studi, Kelas, Wali_Kelas)
  * tanpa menimpa sheet sumber Data_Peserta / Data_Lapor_Diri. Nilai kosong otomatis '-'.
