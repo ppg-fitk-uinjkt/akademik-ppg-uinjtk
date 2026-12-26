@@ -218,6 +218,9 @@ function PortalRouter() {
       if (route === '/admin/pembagian-kelas/plotting') {
         return <PembagianKelasAdminPage viewMode="plotting" />;
       }
+      if (route === '/admin/pembagian-kelas/konfirmasi') {
+        return <PembagianKelasAdminPage viewMode="konfirmasi" />;
+      }
       if (route === '/admin/pembagian-kelas/live') {
         return <PembagianKelasAdminPage viewMode="live" />;
       }

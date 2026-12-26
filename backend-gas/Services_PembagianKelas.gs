@@ -419,3 +419,81 @@ function handleImportPlottingBatch_(session, payload) {
     lock.releaseLock();
   }
 }
+
+function handleImportKonfirmasiWalasBatch_(session, payload) {
+  if (session.role !== 'admin') {
+    return { ok: false, message: 'Hanya Admin yang dapat mengimpor Data Konfirmasi Walas.' };
+  }
+  const rowsInput = Array.isArray(payload && payload.rows) ? payload.rows : [];
+  if (!rowsInput.length) return { ok: false, message: 'Data import kosong.' };
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const ss = getMasterSpreadsheet_();
+    const pSheet = ss.getSheetByName(SHEETS.PESERTA);
+    if (!pSheet || pSheet.getLastRow() < 2) {
+      return { ok: false, message: 'Data_Peserta masih kosong.' };
+    }
+    const lastRow = pSheet.getLastRow();
+    const pRows = pSheet.getRange(2, 1, lastRow - 1, Math.max(pSheet.getLastColumn(), 29)).getValues();
+    const indexByNorm = {};
+    for (let i = 0; i < pRows.length; i++) {
+      const k = normalizeNoPeserta_(pRows[i][1]);
+      if (k) indexByNorm[k] = i;
+    }
+
+    let updated = 0;
+    let skipped = 0;
+
+    for (let idx = 0; idx < rowsInput.length; idx++) {
+      const item = rowsInput[idx];
+      const norm = normalizeNoPeserta_(item && item.noAkun || '');
+      if (!norm || indexByNorm[norm] === undefined) {
+        skipped++;
+        continue;
+      }
+      const pos = indexByNorm[norm];
+      const statusAktif = String(pRows[pos][20] || 'Aktif').trim().toLowerCase();
+      if (statusAktif === 'non-aktif') {
+        skipped++;
+        continue;
+      }
+      const rawKet = String((item && item.keterangan) || '').trim();
+      let normalizedVal = rawKet;
+      if (/^sudah(\s+masuk\s+grup)?$/i.test(rawKet)) {
+        normalizedVal = 'Sudah Masuk Grup';
+      } else if (/^belum(\s+masuk\s+grup)?$/i.test(rawKet)) {
+        normalizedVal = 'Belum masuk grup';
+      } else if (/^belum\s+masuk\s+grup\s*[,:-]?\s*(.+)$/i.test(rawKet)) {
+        const m = rawKet.match(/^belum\s+masuk\s+grup\s*[,:-]?\s*(.+)$/i);
+        normalizedVal = 'Belum masuk grup, ' + m[1].trim();
+      }
+      pRows[pos][28] = safeSheetText_(normalizedVal);
+      updated++;
+    }
+
+    if (updated > 0) {
+      const col29 = pRows.map(function(r) { return [r[28]]; });
+      pSheet.getRange(2, 29, col29.length, 1).setValues(col29);
+    }
+
+    if (!payload.isChunk || payload.isFinalChunk) {
+      appendAuditLog_({
+        actorRole: session.role,
+        actorId: session.userId,
+        actorName: session.nama,
+        targetSheet: SHEETS.PESERTA,
+        actionType: 'GROUP_STATUS_IMPORT',
+        summary: 'Import Batch Konfirmasi Walas: ' + updated + ' diperbarui' + (skipped ? ', ' + skipped + ' dilewati' : ''),
+        afterData: { updated: updated, skipped: skipped },
+      });
+    } else {
+      bumpDataVersion_();
+    }
+
+    return { ok: true, data: { updated: updated, skipped: skipped } };
+  } finally {
+    lock.releaseLock();
+  }
+}

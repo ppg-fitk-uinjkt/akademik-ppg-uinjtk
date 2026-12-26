@@ -7,7 +7,7 @@
  * ============================================================================
  */
 
-import { loadXlsx } from './externalLibs';
+import { loadExcelJs, loadXlsx } from './externalLibs';
 import { getRplAssessmentProgress, getRplComponents, hasAnyKelasInPeserta, hasRealKelas } from './rplUtils';
 
 export const MASTER_COLUMNS_35 = [
@@ -2317,4 +2317,156 @@ export async function parseSklMetaImportFile(file) {
     });
   }
   return out;
+}
+
+export async function downloadKonfirmasiWalasTemplateXlsx(students = []) {
+  const ExcelJS = await loadExcelJs();
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Konfirmasi_Walas');
+
+  ws.columns = [
+    { header: 'Nomor Akun', key: 'noAkun', width: 22 },
+    { header: 'Keterangan', key: 'keterangan', width: 36 },
+  ];
+
+  // Gaya header
+  const headerRow = ws.getRow(1);
+  headerRow.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+  headerRow.fill = {
+    type: 'pattern',
+    pattern: 'solid',
+    fgColor: { argb: 'FF1E3A8A' },
+  };
+  headerRow.alignment = { vertical: 'middle', horizontal: 'center' };
+  headerRow.height = 24;
+
+  const list = Array.isArray(students) && students.length > 0
+    ? students
+    : [{ noAkun: '20618103186001', statusGrup: 'Sudah Masuk Grup' }];
+
+  list.forEach((s) => {
+    const row = ws.addRow({
+      noAkun: String(s.noAkun || '').trim(),
+      keterangan: String(s.statusGrup || '').trim(),
+    });
+    row.getCell(1).numFmt = '@';
+    row.getCell(2).numFmt = '@';
+  });
+
+  // Tanamkan Data Validation Dropdown Excel pada kolom Keterangan (B2..B{maxRow})
+  const maxRow = Math.max(list.length + 50, 200);
+  for (let r = 2; r <= maxRow; r++) {
+    ws.getCell(r, 2).dataValidation = {
+      type: 'list',
+      allowBlank: true,
+      formulae: ['"Sudah Masuk Grup,Belum Masuk Grup"'],
+      showErrorMessage: false,
+      promptTitle: 'Pilihan Keterangan',
+      prompt: 'Pilih "Sudah Masuk Grup", "Belum Masuk Grup", atau ketik alasan (mis: Belum masuk grup, nomor tidak aktif).',
+    };
+  }
+
+  ws.views = [{ state: 'frozen', ySplit: 1 }];
+
+  const buffer = await wb.xlsx.writeBuffer();
+  const blob = new Blob([buffer], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  a.href = url;
+  a.download = `Template_Import_Konfirmasi_Walas_${stamp}.xlsx`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  return list.length;
+}
+
+export async function parseKonfirmasiWalasImportFile(file) {
+  const XLSX = await loadXlsx();
+  const buf = await file.arrayBuffer();
+  const wb = XLSX.read(buf, { type: 'array' });
+  const ws = wb.Sheets[wb.SheetNames[0]];
+  const matrix = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+  if (!matrix.length) return [];
+
+  let headerRowIdx = 0;
+  for (let i = 0; i < Math.min(matrix.length, 5); i++) {
+    const joined = (matrix[i] || []).map((c) => String(c || '').toLowerCase()).join(' ');
+    if (joined.includes('nomor akun') || joined.includes('no akun') || joined.includes('no_akun') || joined.includes('nomor peserta')) {
+      headerRowIdx = i;
+      break;
+    }
+  }
+  const headers = (matrix[headerRowIdx] || []).map((h) => String(h || '').trim().toLowerCase());
+  const iAkun = headers.findIndex((h) => h.includes('nomor akun') || h.includes('no akun') || h.includes('no_akun') || h.includes('nomor peserta'));
+  const iKet = headers.findIndex((h) => h.includes('keterangan') || h.includes('status'));
+  if (iAkun === -1) {
+    throw new Error('Kolom "Nomor Akun" tidak ditemukan pada file Excel.');
+  }
+  if (iKet === -1) {
+    throw new Error('Kolom "Keterangan" tidak ditemukan pada file Excel.');
+  }
+
+  const out = [];
+  for (let r = headerRowIdx + 1; r < matrix.length; r++) {
+    const row = matrix[r] || [];
+    const noAkun = cleanAkunImport(row[iAkun]);
+    if (!noAkun) continue;
+    out.push({
+      noAkun,
+      keterangan: String(row[iKet] || '').trim(),
+    });
+  }
+  return out;
+}
+
+export async function downloadKonfirmasiWalasExportXlsx(students = []) {
+  const headers = [
+    'No',
+    'Nomor Akun',
+    'Nama Lengkap',
+    'Bidang Studi',
+    'Kelas',
+    'Nama Wali Kelas',
+    'Status',
+    'Keterangan',
+  ];
+  const dataRows = (students || []).map((s, idx) => {
+    const raw = String(s.statusGrup || '').trim();
+    const low = raw.toLowerCase();
+    let status = 'Belum Diisi';
+    let ket = '-';
+    if (low.includes('sudah masuk grup')) {
+      status = 'Sudah Masuk Grup';
+      ket = raw;
+    } else if (low.includes('belum masuk grup')) {
+      status = 'Belum Masuk Grup';
+      const parts = raw.split(',');
+      ket = parts.length > 1 ? parts.slice(1).join(',').trim() : raw;
+    } else if (raw) {
+      status = raw;
+      ket = raw;
+    }
+    return [
+      String(idx + 1),
+      s.noAkun || '',
+      s.nama || '',
+      s.bidang || '',
+      s.kelas || '',
+      s.dosen || '',
+      status,
+      ket,
+    ];
+  });
+  const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  await triggerXlsxDownload(
+    `Export_Data_Konfirmasi_Walas_${stamp}.xlsx`,
+    'Data_Konfirmasi_Walas',
+    headers,
+    dataRows
+  );
+  return dataRows.length;
 }

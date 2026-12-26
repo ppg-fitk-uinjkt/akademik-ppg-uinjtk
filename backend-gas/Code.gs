@@ -305,6 +305,8 @@ function doPost(e) {
         return jsonOut_(handleUpdateKelasGroupLink_(session, payload));
       case 'kelas.updateMhsGroupStatus':
         return jsonOut_(handleUpdateKelasMhsStatus_(session, payload));
+      case 'kelas.importKonfirmasiWalasBatch':
+        return jsonOut_(handleImportKonfirmasiWalasBatch_(session, payload));
       case 'kelas.getResume':
         return jsonOut_(handleGetKelasResume_(session));
 

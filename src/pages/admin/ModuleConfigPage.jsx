@@ -103,6 +103,7 @@ const INTERNAL_URL_GROUPS = [
       { value: '/admin/pra-ukin/pengaturan', label: 'Pra UKIN — Pengaturan (/admin/pra-ukin/pengaturan)' },
       { value: '/admin/pembagian-kelas/monitoring', label: 'Pembagian Kelas — Monitoring (/admin/pembagian-kelas/monitoring)' },
       { value: '/admin/pembagian-kelas/plotting', label: 'Pembagian Kelas — Plotting (/admin/pembagian-kelas/plotting)' },
+      { value: '/admin/pembagian-kelas/konfirmasi', label: 'Pembagian Kelas — Data Konfirmasi Walas (/admin/pembagian-kelas/konfirmasi)' },
       { value: '/admin/pembagian-kelas/live', label: 'Pembagian Kelas — Live Walas (/admin/pembagian-kelas/live)' },
       { value: '/admin/pembagian-kelas/live-peserta', label: 'Pembagian Kelas — Live Peserta (/admin/pembagian-kelas/live-peserta)' },
       { value: '/admin/pembagian-kelas/pengaturan', label: 'Pembagian Kelas — Pengaturan (/admin/pembagian-kelas/pengaturan)' },

@@ -3749,5 +3749,28 @@ export async function mockCall(action, payload = {}, token = '') {
     return { ok: true, data: db.driveLogs || [] };
   }
 
+  if (action === 'kelas.importKonfirmasiWalasBatch') {
+    if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+    const rows = Array.isArray(payload.rows) ? payload.rows : [];
+    let updated = 0; let skipped = 0;
+    rows.forEach((item) => {
+      const ak = String(item.noAkun || '').trim();
+      const target = db.peserta.find((p) => p.noAkun === ak && p.statusAktif !== 'Non-Aktif');
+      if (!target) { skipped++; return; }
+      const rawKet = String(item.keterangan || '').trim();
+      let val = rawKet;
+      if (/^sudah(\s+masuk\s+grup)?$/i.test(rawKet)) val = 'Sudah Masuk Grup';
+      else if (/^belum(\s+masuk\s+grup)?$/i.test(rawKet)) val = 'Belum masuk grup';
+      else if (/^belum\s+masuk\s+grup\s*[,:-]?\s*(.+)$/i.test(rawKet)) {
+        const m = rawKet.match(/^belum\s+masuk\s+grup\s*[,:-]?\s*(.+)$/i);
+        val = `Belum masuk grup, ${m[1].trim()}`;
+      }
+      target.statusGrupWa = val;
+      updated++;
+    });
+    writeDb(db);
+    return { ok: true, data: { updated, skipped } };
+  }
+
   return { ok: false, message: `Action mock tidak dikenal: ${action}` };
 }

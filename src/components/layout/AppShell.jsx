@@ -233,6 +233,7 @@ export default function AppShell({ activeRoute, isNavigating = false, onNavigate
             children: [
               { key: '/admin/pembagian-kelas/monitoring', label: 'Monitoring Kelas', icon: BarChart3 },
               { key: '/admin/pembagian-kelas/plotting', label: 'Data & Plotting Kelas', icon: FileSpreadsheet },
+              { key: '/admin/pembagian-kelas/konfirmasi', label: 'Data Konfirmasi Walas', icon: ClipboardCheck },
               { key: '/admin/pembagian-kelas/live', label: 'Live Konfirmasi Walas', icon: GraduationCap },
               { key: '/admin/pembagian-kelas/live-peserta', label: 'Live Kelas Peserta', icon: Eye },
               { key: '/admin/pembagian-kelas/pengaturan', label: 'Pengaturan Pembagian Kelas', icon: Settings },

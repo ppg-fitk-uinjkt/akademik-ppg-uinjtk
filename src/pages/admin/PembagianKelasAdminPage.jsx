@@ -8,13 +8,19 @@ import {
   FileSpreadsheet,
   GraduationCap,
   Search,
+  UploadCloud,
   UsersRound,
   XCircle,
 } from 'lucide-react';
 import { callApi } from '../../services/apiClient';
 import { useMonitoringData } from '../../services/monitoringStore';
 import { useToast } from '../../context/ToastContext';
-import { downloadActivePlottingExportXlsx } from '../../utils/excelTemplateUtils';
+import {
+  downloadActivePlottingExportXlsx,
+  downloadKonfirmasiWalasExportXlsx,
+  downloadKonfirmasiWalasTemplateXlsx,
+  parseKonfirmasiWalasImportFile,
+} from '../../utils/excelTemplateUtils';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import Badge from '../../components/ui/Badge';
@@ -41,6 +47,9 @@ export default function PembagianKelasAdminPage({ viewMode = 'monitoring' }) {
   const [page, setPage] = useState(1);
   const pageSize = 25;
   const [plottingOpen, setPlottingOpen] = useState(false);
+  const [importingKonf, setImportingKonf] = useState(false);
+  const [konfStatusFilter, setKonfStatusFilter] = useState('ALL');
+  const konfFileRef = React.useRef(null);
 
   const hasLoadedResumeRef = React.useRef(false);
   const loadResume = useCallback(async () => {
@@ -124,9 +133,95 @@ export default function PembagianKelasAdminPage({ viewMode = 'monitoring' }) {
     [activePesertaList, safePage]
   );
 
+  const konfRows = useMemo(() => {
+    const q = plotSearch.trim().toLowerCase();
+    return peserta
+      .filter((p) => p.statusAktif !== 'Non-Aktif')
+      .map((p) => {
+        const ld = p.laporDiri || {};
+        const raw = String(p.statusGrupWa || p.statusGrup || '').trim();
+        const low = raw.toLowerCase();
+        let status = 'Belum Diisi';
+        let ket = '-';
+        if (low.includes('sudah masuk grup')) {
+          status = 'Sudah Masuk Grup';
+          ket = raw;
+        } else if (low.includes('belum masuk grup')) {
+          status = 'Belum Masuk Grup';
+          const parts = raw.split(',');
+          ket = parts.length > 1 ? parts.slice(1).join(',').trim() : raw;
+        } else if (raw) {
+          status = raw;
+          ket = raw;
+        }
+        return {
+          noAkun: p.noAkun,
+          nama: ld.namaLengkap || p.nama || '',
+          bidang: p.mapel || '',
+          kelas: p.kelas || 'Belum Diplot',
+          dosen: p.waliKelas || '-',
+          statusGrup: raw,
+          statusLabel: status,
+          keteranganLabel: ket,
+        };
+      })
+      .filter((r) => {
+        if (selectedKelas !== 'ALL' && r.kelas !== selectedKelas) return false;
+        if (konfStatusFilter === 'SUDAH' && r.statusLabel !== 'Sudah Masuk Grup') return false;
+        if (konfStatusFilter === 'BELUM' && r.statusLabel !== 'Belum Masuk Grup') return false;
+        if (konfStatusFilter === 'KOSONG' && r.statusLabel !== 'Belum Diisi') return false;
+        if (q) {
+          const hay = `${r.noAkun} ${r.nama} ${r.bidang} ${r.kelas} ${r.dosen} ${r.statusLabel} ${r.keteranganLabel}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+  }, [peserta, plotSearch, selectedKelas, konfStatusFilter]);
+
+  const konfTotalPages = Math.max(1, Math.ceil(konfRows.length / pageSize));
+  const konfSafePage = Math.min(page, konfTotalPages);
+  const pagedKonfRows = useMemo(
+    () => konfRows.slice((konfSafePage - 1) * pageSize, konfSafePage * pageSize),
+    [konfRows, konfSafePage]
+  );
+
+  const handleImportKonfFile = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setImportingKonf(true);
+    try {
+      const parsed = await parseKonfirmasiWalasImportFile(file);
+      if (!parsed.length) {
+        showToast('warning', 'Tidak ada baris valid yang terbaca dari file Excel.');
+        return;
+      }
+      const chunkSize = 250;
+      let totalUpd = 0;
+      let totalSkip = 0;
+      for (let i = 0; i < parsed.length; i += chunkSize) {
+        const chunk = parsed.slice(i, i + chunkSize);
+        const res = await callApi('kelas.importKonfirmasiWalasBatch', {
+          rows: chunk,
+          isChunk: parsed.length > chunkSize,
+          isFinalChunk: i + chunkSize >= parsed.length,
+        });
+        if (!res?.ok) throw new Error(res?.message || 'Gagal mengimpor Data Konfirmasi Walas.');
+        totalUpd += Number(res.data?.updated || 0);
+        totalSkip += Number(res.data?.skipped || 0);
+      }
+      showToast('success', `Import Konfirmasi Walas selesai: ${totalUpd} diperbarui, ${totalSkip} dilewati.`);
+      await loadData();
+    } catch (err) {
+      showToast('error', err?.message || 'Gagal membaca file Excel.');
+    } finally {
+      setImportingKonf(false);
+    }
+  };
+
   useEffect(() => {
     setPage(1);
-  }, [plotSearch, selectedKelas]);
+  }, [plotSearch, selectedKelas, konfStatusFilter]);
 
   return (
     <PageTransition className="space-y-5">
@@ -138,25 +233,19 @@ export default function PembagianKelasAdminPage({ viewMode = 'monitoring' }) {
               ? 'Monitoring Pembagian Kelas'
               : tab === 'plotting'
               ? 'Data & Plotting Kelas (Peserta Aktif)'
+              : tab === 'konfirmasi'
+              ? 'Data Konfirmasi Walas'
               : tab === 'pengaturan'
               ? 'Pengaturan Pembagian Kelas'
               : 'Live Konfirmasi oleh Wali Kelas'}
           </h2>
-          <p className="text-xs sm:text-sm text-slate-500">
-            {tab === 'monitoring'
-              ? 'Analitik keikutsertaan grup kelas peserta aktif secara keseluruhan.'
-              : tab === 'plotting'
-              ? 'Wilayah tugas & nomor kontak disinkronkan dari Lapor Diri; ekspor/impor plotting Wali Kelas khusus peserta Aktif.'
-              : tab === 'pengaturan'
-              ? 'Kontrol buka/tutup modul Pembagian Kelas & Wali Kelas yang tersinkronisasi dengan Kelola Menu.'
-              : 'Pantauan live konfirmasi status masuk Grup WA mahasiswa oleh masing-masing Wali Kelas.'}
-          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex flex-wrap p-1 bg-slate-200/70 rounded-xl gap-1">
             {[
               { id: 'monitoring', label: 'Monitoring Kelas' },
               { id: 'plotting', label: 'Data & Plotting' },
+              { id: 'konfirmasi', label: 'Data Konfirmasi Walas' },
               { id: 'live', label: 'Live Konfirmasi Walas' },
               { id: 'pengaturan', label: 'Pengaturan Kelas' },
             ].map((item) => (
@@ -172,7 +261,7 @@ export default function PembagianKelasAdminPage({ viewMode = 'monitoring' }) {
               </button>
             ))}
           </div>
-          {tab !== 'pengaturan' && (
+          {(tab === 'monitoring' || tab === 'plotting') && (
             <Button
               variant="primary"
               size="sm"
@@ -190,6 +279,48 @@ export default function PembagianKelasAdminPage({ viewMode = 'monitoring' }) {
               Export / Import Plotting Kelas
             </Button>
           )}
+          {tab === 'konfirmasi' && (
+            <>
+              <input
+                ref={konfFileRef}
+                type="file"
+                accept=".xlsx,.xls,.csv"
+                className="hidden"
+                onChange={handleImportKonfFile}
+              />
+              <Button
+                variant="outline"
+                size="sm"
+                icon={Download}
+                onClick={async () => {
+                  const total = await downloadKonfirmasiWalasTemplateXlsx(konfRows);
+                  showToast('success', `Template Import Konfirmasi Walas (.xlsx) diunduh (${total} baris, dropdown tertanam).`);
+                }}
+              >
+                Template Import (.xlsx)
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                icon={UploadCloud}
+                loading={importingKonf}
+                onClick={() => konfFileRef.current?.click()}
+              >
+                Import Keterangan (.xlsx)
+              </Button>
+              <Button
+                variant="emerald"
+                size="sm"
+                icon={FileSpreadsheet}
+                onClick={async () => {
+                  const total = await downloadKonfirmasiWalasExportXlsx(konfRows);
+                  showToast('success', `Export Lengkap Konfirmasi Walas (.xlsx) diunduh (${total} baris).`);
+                }}
+              >
+                Export Lengkap (.xlsx)
+              </Button>
+            </>
+          )}
         </div>
       </div>
 
@@ -206,6 +337,93 @@ export default function PembagianKelasAdminPage({ viewMode = 'monitoring' }) {
             moduleKey="pembagian-kelas"
             title="Status Aktif & Tampilan Pembagian Kelas (Laman Peserta)"
           />
+        </div>
+      ) : tab === 'konfirmasi' ? (
+        <div className="space-y-4">
+          <Card>
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+              <div className="relative md:col-span-2">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <Input
+                  value={plotSearch}
+                  onChange={(e) => setPlotSearch(e.target.value)}
+                  placeholder="Cari Nomor Akun, nama, bidang studi, kelas, wali kelas, atau keterangan..."
+                  className="pl-9"
+                />
+              </div>
+              <Select value={selectedKelas} onChange={(e) => setSelectedKelas(e.target.value)}>
+                <option value="ALL">Semua Kelas Aktif</option>
+                {resume.map((r) => (
+                  <option key={r.kelas} value={r.kelas}>{r.kelas} — {r.dosen}</option>
+                ))}
+              </Select>
+              <Select value={konfStatusFilter} onChange={(e) => setKonfStatusFilter(e.target.value)}>
+                <option value="ALL">Semua Status</option>
+                <option value="SUDAH">Sudah Masuk Grup</option>
+                <option value="BELUM">Belum Masuk Grup</option>
+                <option value="KOSONG">Belum Diisi</option>
+              </Select>
+            </div>
+          </Card>
+
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
+                  <tr>
+                    <th className="px-4 py-3">No</th>
+                    <th className="px-4 py-3">Nomor Akun</th>
+                    <th className="px-4 py-3">Nama Lengkap</th>
+                    <th className="px-4 py-3">Bidang Studi</th>
+                    <th className="px-4 py-3">Kelas</th>
+                    <th className="px-4 py-3">Nama Wali Kelas</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3">Keterangan</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {loading ? (
+                    <tr><td colSpan={8} className="px-4 py-8 text-center text-slate-500">Memuat data konfirmasi walas...</td></tr>
+                  ) : pagedKonfRows.length === 0 ? (
+                    <tr><td colSpan={8} className="px-4 py-8 text-center text-slate-500">Tidak ada data sesuai filter.</td></tr>
+                  ) : (
+                    pagedKonfRows.map((r, idx) => (
+                      <tr key={r.noAkun} className="hover:bg-slate-50">
+                        <td className="px-4 py-3 text-slate-500">{(konfSafePage - 1) * pageSize + idx + 1}</td>
+                        <td className="px-4 py-3 font-mono font-bold text-slate-800">{r.noAkun}</td>
+                        <td className="px-4 py-3 font-bold text-slate-900">{r.nama}</td>
+                        <td className="px-4 py-3 text-slate-700">{r.bidang || '-'}</td>
+                        <td className="px-4 py-3"><Badge tone="info">{r.kelas}</Badge></td>
+                        <td className="px-4 py-3 font-semibold text-slate-700">{r.dosen}</td>
+                        <td className="px-4 py-3">
+                          <Badge
+                            tone={
+                              r.statusLabel === 'Sudah Masuk Grup'
+                                ? 'success'
+                                : r.statusLabel === 'Belum Masuk Grup'
+                                ? 'danger'
+                                : 'warning'
+                            }
+                          >
+                            {r.statusLabel}
+                          </Badge>
+                        </td>
+                        <td className="px-4 py-3 text-slate-600">{r.keteranganLabel}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+            <PaginationBar
+              page={konfSafePage}
+              totalPages={konfTotalPages}
+              totalItems={konfRows.length}
+              pageSize={pageSize}
+              onPageChange={setPage}
+              label="peserta aktif"
+            />
+          </div>
         </div>
       ) : tab === 'live' ? (
         <PembagianKelasDosenPage readOnly={true} />
