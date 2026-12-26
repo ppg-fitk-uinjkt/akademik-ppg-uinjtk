@@ -18,6 +18,7 @@ import {
   Sliders,
   Trash2,
   Users,
+  Zap,
 } from 'lucide-react';
 import { callApi } from '../../services/apiClient';
 import { useMonitoringData } from '../../services/monitoringStore';
@@ -42,6 +43,7 @@ import LoadingBanner from '../../components/ui/LoadingBanner';
 import { FormField, Input, Select, Textarea } from '../../components/ui/Input';
 import DrivePreviewModal from '../../components/shared/DrivePreviewModal';
 import MasterAndPlottingModal from '../../components/shared/MasterAndPlottingModal';
+import QuickPlotModal from '../../components/shared/QuickPlotModal';
 import ModuleStatusControlCard from '../../components/shared/ModuleStatusControlCard';
 
 export default function AdminRplPage({ viewMode = 'monitoring' }) {
@@ -91,6 +93,7 @@ export default function AdminRplPage({ viewMode = 'monitoring' }) {
   const [saving, setSaving] = useState(false);
   const [ioModalOpen, setIoModalOpen] = useState(false);
   const [ioModalMode, setIoModalMode] = useState('rpl_io');
+  const [quickPlotOpen, setQuickPlotOpen] = useState(false);
 
   const loadRubrik = useCallback(async () => {
     const rubRes = await callApi('rpl.getRubrik');
@@ -598,6 +601,14 @@ export default function AdminRplPage({ viewMode = 'monitoring' }) {
                 }}
               >
                 Plot Penilai RPL (.xlsx)
+              </Button>
+              <Button
+                variant="cyan"
+                size="sm"
+                icon={Zap}
+                onClick={() => setQuickPlotOpen(true)}
+              >
+                Plotting Cepat
               </Button>
             </>
           )}
@@ -1233,6 +1244,15 @@ export default function AdminRplPage({ viewMode = 'monitoring' }) {
         peserta={peserta}
         staff={staff}
         onClose={() => setIoModalOpen(false)}
+        onSuccess={loadData}
+      />
+
+      <QuickPlotModal
+        open={quickPlotOpen}
+        onClose={() => setQuickPlotOpen(false)}
+        type="rpl"
+        peserta={peserta}
+        staff={staff}
         onSuccess={loadData}
       />
     </PageTransition>

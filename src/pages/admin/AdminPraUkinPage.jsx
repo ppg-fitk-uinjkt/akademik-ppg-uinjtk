@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, ClipboardCheck, Clock, Download, Eye, FileSpreadsheet, Search, Settings, Users, Video } from 'lucide-react';
+import { CheckCircle2, ClipboardCheck, Clock, Download, Eye, FileSpreadsheet, Search, Settings, Users, Video, Zap } from 'lucide-react';
 import { callApi } from '../../services/apiClient';
 import { useMonitoringData } from '../../services/monitoringStore';
 import { useAuth } from '../../context/AuthContext';
@@ -16,6 +16,7 @@ import { Input, Select } from '../../components/ui/Input';
 import DrivePreviewModal from '../../components/shared/DrivePreviewModal';
 import VerifyPraUkinModal from '../../components/shared/VerifyPraUkinModal';
 import MasterAndPlottingModal from '../../components/shared/MasterAndPlottingModal';
+import QuickPlotModal from '../../components/shared/QuickPlotModal';
 import ModuleStatusControlCard from '../../components/shared/ModuleStatusControlCard';
 
 export default function AdminPraUkinPage({ viewMode = 'live' }) {
@@ -35,6 +36,7 @@ export default function AdminPraUkinPage({ viewMode = 'live' }) {
   const [verifTarget, setVerifTarget] = useState(null);
   const [preview, setPreview] = useState({ open: false, url: '', title: '' });
   const [ioModalOpen, setIoModalOpen] = useState(false);
+  const [quickPlotOpen, setQuickPlotOpen] = useState(false);
 
   const ukinAssessors = useMemo(
     () =>
@@ -156,9 +158,14 @@ export default function AdminPraUkinPage({ viewMode = 'live' }) {
                 Export Pra UKIN (.xlsx)
               </Button>
               {role === 'admin' && (
-                <Button variant="emerald" size="sm" icon={FileSpreadsheet} onClick={() => setIoModalOpen(true)}>
-                  Export / Import Pra UKIN
-                </Button>
+                <>
+                  <Button variant="emerald" size="sm" icon={FileSpreadsheet} onClick={() => setIoModalOpen(true)}>
+                    Export / Import Pra UKIN
+                  </Button>
+                  <Button variant="orange" size="sm" icon={Zap} onClick={() => setQuickPlotOpen(true)}>
+                    Plotting Cepat
+                  </Button>
+                </>
               )}
             </>
           )}
@@ -446,6 +453,15 @@ export default function AdminPraUkinPage({ viewMode = 'live' }) {
         peserta={peserta}
         staff={staff}
         onClose={() => setIoModalOpen(false)}
+        onSuccess={loadData}
+      />
+
+      <QuickPlotModal
+        open={quickPlotOpen}
+        onClose={() => setQuickPlotOpen(false)}
+        type="ukin"
+        peserta={peserta}
+        staff={staff}
         onSuccess={loadData}
       />
     </PageTransition>
