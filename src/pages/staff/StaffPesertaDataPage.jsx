@@ -21,7 +21,7 @@ import Modal from '../../components/ui/Modal';
 import PageTransition from '../../components/ui/PageTransition';
 import PaginationBar from '../../components/ui/PaginationBar';
 import LoadingBanner from '../../components/ui/LoadingBanner';
-import { Input, Select } from '../../components/ui/Input';
+import { FormField, Input, Select } from '../../components/ui/Input';
 import DrivePreviewModal from '../../components/shared/DrivePreviewModal';
 import LaporDiriSummary from '../modules/lapor-diri/LaporDiriSummary';
 
@@ -59,6 +59,11 @@ export default function StaffPesertaDataPage({ mode = 'umum', onNavigate }) {
   const [distMap, setDistMap] = useState({});
   const [search, setSearch] = useState('');
   const [kelasFilter, setKelasFilter] = useState('ALL');
+  const [bidangFilter, setBidangFilter] = useState('ALL');
+  const [laporFilter, setLaporFilter] = useState('ALL'); // ALL | SUDAH | BELUM
+  const [rplFilter, setRplFilter] = useState('ALL'); // ALL | SUDAH | BELUM
+  const [ukinFilter, setUkinFilter] = useState('ALL'); // ALL | SUDAH | SEBAGIAN | BELUM | VIDEO_OK | PERANGKAT_OK | REVISI
+  const [distFilter, setDistFilter] = useState('ALL'); // ALL | SUDAH | BELUM | DIKIRIM | DIAMBIL
   const [page, setPage] = useState(1);
   const pageSize = 25;
 
@@ -100,18 +105,100 @@ export default function StaffPesertaDataPage({ mode = 'umum', onNavigate }) {
     [activeRows]
   );
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
+  const scopedRows = useMemo(() => {
     return activeRows.filter((p) => {
       if (scopeKelas !== 'ALL' && (p.kelas || 'Belum Diplot') !== scopeKelas) return false;
       if (mode === 'umum' && kelasFilter !== 'ALL' && (p.kelas || 'Belum Diplot') !== kelasFilter) return false;
+      return true;
+    });
+  }, [activeRows, scopeKelas, mode, kelasFilter]);
+
+  const bidangOptions = useMemo(
+    () => ['ALL', ...Array.from(new Set(scopedRows.map((p) => p.mapel).filter((m) => m && m !== '-'))).sort()],
+    [scopedRows]
+  );
+
+  const summary = useMemo(() => {
+    const base = bidangFilter === 'ALL' ? scopedRows : scopedRows.filter((p) => p.mapel === bidangFilter);
+    const total = base.length;
+    const laporSudah = base.filter((p) => Boolean(p.laporDiri?.filled)).length;
+    const rplSudah = base.filter((p) => Boolean(p.rpl?.filled)).length;
+    const ukinSudah = base.filter((p) => Boolean(p.praUkin?.linkVideo && p.praUkin?.linkPerangkat)).length;
+    const distSudah = base.filter((p) => Boolean(distMap[p.noAkun]?.alreadySubmitted)).length;
+    return {
+      total,
+      laporSudah,
+      laporBelum: total - laporSudah,
+      rplSudah,
+      rplBelum: total - rplSudah,
+      ukinSudah,
+      ukinBelum: total - ukinSudah,
+      distSudah,
+      distBelum: total - distSudah,
+    };
+  }, [scopedRows, bidangFilter, distMap]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return scopedRows.filter((p) => {
+      if (bidangFilter !== 'ALL' && p.mapel !== bidangFilter) return false;
+
+      const laporOk = Boolean(p.laporDiri?.filled);
+      if (laporFilter === 'SUDAH' && !laporOk) return false;
+      if (laporFilter === 'BELUM' && laporOk) return false;
+
+      const rplOk = Boolean(p.rpl?.filled);
+      if (rplFilter === 'SUDAH' && !rplOk) return false;
+      if (rplFilter === 'BELUM' && rplOk) return false;
+
+      const hasVid = Boolean(p.praUkin?.linkVideo);
+      const hasPer = Boolean(p.praUkin?.linkPerangkat);
+      if (ukinFilter === 'SUDAH' && !(hasVid && hasPer)) return false;
+      if (ukinFilter === 'SEBAGIAN' && !((hasVid && !hasPer) || (!hasVid && hasPer))) return false;
+      if (ukinFilter === 'BELUM' && (hasVid || hasPer)) return false;
+      if (ukinFilter === 'VIDEO_OK' && p.praUkin?.verifVideo !== 'Sesuai') return false;
+      if (ukinFilter === 'PERANGKAT_OK' && p.praUkin?.verifPerangkat !== 'Sesuai') return false;
+      if (
+        ukinFilter === 'REVISI' &&
+        p.praUkin?.verifVideo !== 'Perlu Revisi' &&
+        p.praUkin?.verifPerangkat !== 'Perlu Revisi'
+      ) {
+        return false;
+      }
+
+      const dist = distMap[p.noAkun];
+      const distOk = Boolean(dist?.alreadySubmitted);
+      if (distFilter === 'SUDAH' && !distOk) return false;
+      if (distFilter === 'BELUM' && distOk) return false;
+      if (distFilter === 'DIKIRIM' && dist?.metode !== 'DIKIRIM') return false;
+      if (distFilter === 'DIAMBIL' && dist?.metode !== 'DIAMBIL') return false;
+
       if (q) {
         const hay = `${p.noAkun} ${p.nim || ''} ${p.nama} ${p.mapel || ''} ${p.kelas || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [activeRows, scopeKelas, mode, kelasFilter, search]);
+  }, [scopedRows, bidangFilter, laporFilter, rplFilter, ukinFilter, distFilter, distMap, search]);
+
+  const hasActiveFilters =
+    Boolean(search.trim()) ||
+    kelasFilter !== 'ALL' ||
+    bidangFilter !== 'ALL' ||
+    laporFilter !== 'ALL' ||
+    rplFilter !== 'ALL' ||
+    ukinFilter !== 'ALL' ||
+    distFilter !== 'ALL';
+
+  const resetFilters = () => {
+    setSearch('');
+    setKelasFilter('ALL');
+    setBidangFilter('ALL');
+    setLaporFilter('ALL');
+    setRplFilter('ALL');
+    setUkinFilter('ALL');
+    setDistFilter('ALL');
+  };
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const safePage = Math.min(page, totalPages);
@@ -119,7 +206,7 @@ export default function StaffPesertaDataPage({ mode = 'umum', onNavigate }) {
 
   useEffect(() => {
     setPage(1);
-  }, [search, kelasFilter, mode]);
+  }, [search, kelasFilter, bidangFilter, laporFilter, rplFilter, ukinFilter, distFilter, mode]);
 
   const canPickKelas = isAdmin || user?.kelasBinaan === 'ALL' || !user?.kelasBinaan || mode === 'umum';
 
@@ -188,24 +275,136 @@ export default function StaffPesertaDataPage({ mode = 'umum', onNavigate }) {
         />
       )}
 
+      {/* Ringkasan Cepat Progres Sudah / Belum */}
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+        <Card bodyClassName="p-3.5">
+          <p className="text-[11px] font-bold text-slate-500">Total Peserta</p>
+          <p className="text-xl font-extrabold text-slate-900 mt-0.5">{summary.total}</p>
+        </Card>
+        <Card bodyClassName="p-3.5">
+          <p className="text-[11px] font-bold text-slate-500">Lapor Diri</p>
+          <p className="text-xs font-extrabold mt-1 flex flex-wrap gap-1.5">
+            <span className="text-emerald-700">Sudah: {summary.laporSudah}</span>
+            <span className="text-amber-700">Belum: {summary.laporBelum}</span>
+          </p>
+        </Card>
+        <Card bodyClassName="p-3.5">
+          <p className="text-[11px] font-bold text-slate-500">RPL</p>
+          <p className="text-xs font-extrabold mt-1 flex flex-wrap gap-1.5">
+            <span className="text-blue-700">Sudah: {summary.rplSudah}</span>
+            <span className="text-amber-700">Belum: {summary.rplBelum}</span>
+          </p>
+        </Card>
+        <Card bodyClassName="p-3.5">
+          <p className="text-[11px] font-bold text-slate-500">Pra UKIN (Lengkap)</p>
+          <p className="text-xs font-extrabold mt-1 flex flex-wrap gap-1.5">
+            <span className="text-emerald-700">Sudah: {summary.ukinSudah}</span>
+            <span className="text-amber-700">Belum: {summary.ukinBelum}</span>
+          </p>
+        </Card>
+        <Card bodyClassName="p-3.5 col-span-2 lg:col-span-1">
+          <p className="text-[11px] font-bold text-slate-500">Distribusi Serdik</p>
+          <p className="text-xs font-extrabold mt-1 flex flex-wrap gap-1.5">
+            <span className="text-emerald-700">Sudah: {summary.distSudah}</span>
+            <span className="text-amber-700">Belum: {summary.distBelum}</span>
+          </p>
+        </Card>
+      </div>
+
       <Card>
-        <div className={`grid grid-cols-1 ${canPickKelas ? 'md:grid-cols-3' : 'md:grid-cols-2'} gap-3`}>
-          <div className="relative md:col-span-2">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <Input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cari Nomor Akun, NIM, nama, bidang studi, atau kelas..."
-              className="pl-9"
-            />
+        <div className="space-y-3">
+          <div className={`grid grid-cols-1 ${canPickKelas ? 'md:grid-cols-12' : 'md:grid-cols-12'} gap-3 items-end`}>
+            <div className={canPickKelas ? 'md:col-span-6' : 'md:col-span-8'}>
+              <FormField label="Cari Peserta">
+                <div className="relative">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Input
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Nomor Akun, NIM, nama, bidang studi, atau kelas..."
+                    className="pl-9"
+                  />
+                </div>
+              </FormField>
+            </div>
+            {canPickKelas && (
+              <div className="md:col-span-3">
+                <FormField label="Kelas">
+                  <Select value={kelasFilter} onChange={(e) => setKelasFilter(e.target.value)}>
+                    <option value="ALL">Semua Kelas</option>
+                    {kelasOptions.filter((k) => k !== 'ALL').map((k) => (
+                      <option key={k} value={k}>Kelas {k}</option>
+                    ))}
+                  </Select>
+                </FormField>
+              </div>
+            )}
+            <div className={canPickKelas ? 'md:col-span-3' : 'md:col-span-4'}>
+              <FormField label="Bidang Studi">
+                <Select value={bidangFilter} onChange={(e) => setBidangFilter(e.target.value)}>
+                  <option value="ALL">Semua Bidang Studi</option>
+                  {bidangOptions.filter((b) => b !== 'ALL').map((b) => (
+                    <option key={b} value={b}>{b}</option>
+                  ))}
+                </Select>
+              </FormField>
+            </div>
           </div>
-          {canPickKelas && (
-            <Select value={kelasFilter} onChange={(e) => setKelasFilter(e.target.value)}>
-              <option value="ALL">Semua Kelas</option>
-              {kelasOptions.filter((k) => k !== 'ALL').map((k) => (
-                <option key={k} value={k}>Kelas {k}</option>
-              ))}
-            </Select>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2 border-t border-slate-100">
+            <FormField label="Lapor Diri">
+              <Select value={laporFilter} onChange={(e) => setLaporFilter(e.target.value)}>
+                <option value="ALL">Semua Status</option>
+                <option value="SUDAH">Sudah ({summary.laporSudah})</option>
+                <option value="BELUM">Belum ({summary.laporBelum})</option>
+              </Select>
+            </FormField>
+            <FormField label="RPL">
+              <Select value={rplFilter} onChange={(e) => setRplFilter(e.target.value)}>
+                <option value="ALL">Semua Status</option>
+                <option value="SUDAH">Sudah ({summary.rplSudah})</option>
+                <option value="BELUM">Belum ({summary.rplBelum})</option>
+              </Select>
+            </FormField>
+            <FormField label="Pra UKIN">
+              <Select value={ukinFilter} onChange={(e) => setUkinFilter(e.target.value)}>
+                <option value="ALL">Semua Status</option>
+                <option value="SUDAH">Sudah Lengkap (Video &amp; Perangkat)</option>
+                <option value="SEBAGIAN">Sebagian (1 Komponen)</option>
+                <option value="BELUM">Belum Mengunggah</option>
+                {canViewUkin && (
+                  <>
+                    <option value="VIDEO_OK">Video: Sesuai</option>
+                    <option value="PERANGKAT_OK">Perangkat: Sesuai</option>
+                    <option value="REVISI">Perlu Revisi</option>
+                  </>
+                )}
+              </Select>
+            </FormField>
+            <FormField label="Konfirmasi Distribusi Serdik">
+              <Select value={distFilter} onChange={(e) => setDistFilter(e.target.value)}>
+                <option value="ALL">Semua Status</option>
+                <option value="SUDAH">Sudah ({summary.distSudah})</option>
+                <option value="BELUM">Belum ({summary.distBelum})</option>
+                {canViewDist && (
+                  <>
+                    <option value="DIKIRIM">Metode: DIKIRIM</option>
+                    <option value="DIAMBIL">Metode: DIAMBIL</option>
+                  </>
+                )}
+              </Select>
+            </FormField>
+          </div>
+
+          {hasActiveFilters && (
+            <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="text-slate-600 font-semibold">
+                Menampilkan <strong>{filtered.length}</strong> dari <strong>{scopedRows.length}</strong> peserta aktif
+              </span>
+              <Button variant="outline" size="sm" onClick={resetFilters}>
+                Reset Filter
+              </Button>
+            </div>
           )}
         </div>
       </Card>
