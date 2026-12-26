@@ -573,7 +573,72 @@ export function resetMockDatabase() {
   return structuredClone(INITIAL_DB);
 }
 
+const ADMIN_READ_ONLY_ACTIONS = new Set([
+  'auth.me',
+  'auth.bypassInspect',
+  'admin.getMonitoring',
+  'admin.getAuditLogs',
+  'admin.exportBackup',
+  'admin.listPeriods',
+  'admin.exportMultiPeriodBackup',
+  'verifikasi.list',
+  'verifikasi.getResult',
+  'rpl.getRubrik',
+  'rpl.listForAssessor',
+  'linieritas.getMaster',
+  'kelas.getMhs',
+  'kelas.getDosenStudents',
+  'kelas.getResume',
+  'induksi.getMhs',
+  'induksi.getResume',
+  'verifIdentitas.getMhs',
+  'verifIdentitas.listAdmin',
+  'skl.getConfig',
+  'skl.getMhs',
+  'skl.listAdmin',
+  'skl.getDriveLogs',
+  'serdik.getMhs',
+  'serdik.listAdmin',
+  'distribusi.getConfig',
+  'distribusi.getMhs',
+  'distribusi.listAdmin',
+  'laporDiri.get',
+  'rpl.get',
+  'praUkin.get',
+  'skl.recordDownload',
+]);
+
+function isMockAdminMutation(action) {
+  const a = String(action || '');
+  if (!a || ADMIN_READ_ONLY_ACTIONS.has(a)) return false;
+  return (
+    a.startsWith('admin.') ||
+    a.startsWith('verifikasi.') ||
+    a.startsWith('skl.') ||
+    a.startsWith('serdik.') ||
+    a.startsWith('distribusi.') ||
+    a.startsWith('induksi.') ||
+    a.startsWith('kelas.') ||
+    a.startsWith('verifIdentitas.') ||
+    a === 'rpl.saveAssessment' ||
+    a === 'praUkin.verify'
+  );
+}
+
 export async function mockCall(action, payload = {}, token = '') {
+  const res = await mockCallInner(action, payload, token);
+  if (res?.ok && isMockAdminMutation(action)) {
+    const sess = parseSession(token);
+    if (sess?.role === 'admin') {
+      const latestDb = readDb();
+      latestDb.sessionEpoch = String(Date.now());
+      writeDb(latestDb);
+    }
+  }
+  return res;
+}
+
+async function mockCallInner(action, payload = {}, token = '') {
   await new Promise((r) => setTimeout(r, 180)); // Simulasi network latency realistis
   const db = readDb();
 
@@ -652,7 +717,13 @@ export async function mockCall(action, payload = {}, token = '') {
       writeDb(db);
     }
     const mergedUser = mergeLaporDiriProfile(db, p);
-    const newToken = makeSession({ role: 'user', userId: p.noAkun, nama: mergedUser.nama, kelas: p.kelas });
+    const newToken = makeSession({
+      role: 'user',
+      userId: p.noAkun,
+      nama: mergedUser.nama,
+      kelas: p.kelas,
+      epoch: String(db.sessionEpoch || '1'),
+    });
     return {
       ok: true,
       data: {
@@ -692,6 +763,7 @@ export async function mockCall(action, payload = {}, token = '') {
       kelasBinaan: s.kelasBinaan,
       scopeBidang: s.scopeBidang || 'ALL',
       permissions,
+      epoch: String(db.sessionEpoch || '1'),
     });
     return {
       ok: true,
@@ -845,6 +917,13 @@ export async function mockCall(action, payload = {}, token = '') {
   }
 
   if (action === 'auth.me') {
+    if (String(session.epoch || '') !== String(db.sessionEpoch || '1')) {
+      return {
+        ok: false,
+        code: 'SESSION_INVALIDATED',
+        message: 'Terdapat perubahan terbaru dari Admin. Silakan masuk kembali.',
+      };
+    }
     if (session.role === 'user') {
       const p = db.peserta.find((x) => x.noAkun === session.userId);
       if (!p) return { ok: false, message: 'Peserta tidak ditemukan.' };

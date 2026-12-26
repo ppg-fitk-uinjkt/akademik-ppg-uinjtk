@@ -145,6 +145,78 @@ function getProp_(key, fallback) {
   return val || fallback || '';
 }
 
+function getSessionEpoch_() {
+  try {
+    const cached = CacheService.getScriptCache().get('SESSION_EPOCH');
+    if (cached) return String(cached);
+  } catch {}
+  return String(getProp_('SESSION_EPOCH', '1'));
+}
+
+function bumpSessionEpoch_() {
+  const next = String(Date.now());
+  try {
+    PropertiesService.getScriptProperties().setProperty('SESSION_EPOCH', next);
+  } catch {}
+  try {
+    CacheService.getScriptCache().put('SESSION_EPOCH', next, 21600);
+  } catch {}
+  return next;
+}
+
+function isAdminSessionInvalidatingAction_(action) {
+  const a = String(action || '').trim();
+  if (!a) return false;
+  // Aksi baca / ekspor Admin tidak memicu logout ulang saat reload
+  const readOnly = [
+    'auth.me',
+    'auth.bypassInspect',
+    'admin.getMonitoring',
+    'admin.getAuditLogs',
+    'admin.exportBackup',
+    'admin.listPeriods',
+    'admin.exportMultiPeriodBackup',
+    'verifikasi.list',
+    'verifikasi.getResult',
+    'rpl.getRubrik',
+    'rpl.listForAssessor',
+    'linieritas.getMaster',
+    'kelas.getMhs',
+    'kelas.getDosenStudents',
+    'kelas.getResume',
+    'induksi.getMhs',
+    'induksi.getResume',
+    'verifIdentitas.getMhs',
+    'verifIdentitas.listAdmin',
+    'skl.getConfig',
+    'skl.getMhs',
+    'skl.listAdmin',
+    'skl.getDriveLogs',
+    'serdik.getMhs',
+    'serdik.listAdmin',
+    'distribusi.getConfig',
+    'distribusi.getMhs',
+    'distribusi.listAdmin',
+    'laporDiri.get',
+    'rpl.get',
+    'praUkin.get',
+    'skl.recordDownload',
+  ];
+  if (readOnly.indexOf(a) !== -1) return false;
+  return (
+    a.indexOf('admin.') === 0 ||
+    a.indexOf('verifikasi.') === 0 ||
+    a.indexOf('skl.') === 0 ||
+    a.indexOf('serdik.') === 0 ||
+    a.indexOf('distribusi.') === 0 ||
+    a.indexOf('induksi.') === 0 ||
+    a.indexOf('kelas.') === 0 ||
+    a.indexOf('verifIdentitas.') === 0 ||
+    a === 'rpl.saveAssessment' ||
+    a === 'praUkin.verify'
+  );
+}
+
 function getDataVersion_() {
   try {
     const cached = CacheService.getScriptCache().get('DATA_VERSION');
@@ -357,201 +429,213 @@ function doPost(e) {
       }
     }
 
+    const respond_ = function(res) {
+      if (
+        res &&
+        res.ok === true &&
+        session.role === 'admin' &&
+        isAdminSessionInvalidatingAction_(action)
+      ) {
+        bumpSessionEpoch_();
+      }
+      return jsonOut_(res);
+    };
+
     switch (action) {
       case 'auth.me':
-        return jsonOut_(handleGetMe_(session));
+        return respond_(handleGetMe_(session));
       case 'auth.bypassInspect':
-        return jsonOut_(handleBypassInspect_(session, payload));
+        return respond_(handleBypassInspect_(session, payload));
 
       // Lapor Diri
       case 'laporDiri.get':
-        return jsonOut_(handleGetLaporDiri_(session, payload));
+        return respond_(handleGetLaporDiri_(session, payload));
       case 'laporDiri.uploadFile':
-        return jsonOut_(handleUploadLaporFile_(session, payload));
+        return respond_(handleUploadLaporFile_(session, payload));
       case 'laporDiri.submit':
-        return jsonOut_(handleSubmitLaporDiri_(session, payload));
+        return respond_(handleSubmitLaporDiri_(session, payload));
 
       // RPL
       case 'rpl.get':
-        return jsonOut_(handleGetRpl_(session, payload));
+        return respond_(handleGetRpl_(session, payload));
       case 'rpl.submit':
-        return jsonOut_(handleSubmitRpl_(session, payload));
+        return respond_(handleSubmitRpl_(session, payload));
       case 'rpl.getRubrik':
-        return jsonOut_(handleGetRplRubrik_());
+        return respond_(handleGetRplRubrik_());
       case 'rpl.listForAssessor':
-        return jsonOut_(handleListRplForAssessor_(session));
+        return respond_(handleListRplForAssessor_(session));
       case 'rpl.saveAssessment':
-        return jsonOut_(handleSaveRplAssessment_(session, payload));
+        return respond_(handleSaveRplAssessment_(session, payload));
 
       // Pra UKIN
       case 'praUkin.get':
-        return jsonOut_(handleGetPraUkin_(session, payload));
+        return respond_(handleGetPraUkin_(session, payload));
       case 'praUkin.updateLinks':
-        return jsonOut_(handleUpdatePraUkinLinks_(session, payload));
+        return respond_(handleUpdatePraUkinLinks_(session, payload));
       case 'praUkin.verify':
-        return jsonOut_(handleVerifyPraUkin_(session, payload));
+        return respond_(handleVerifyPraUkin_(session, payload));
 
       // Hasil Verifikasi Lapor Diri
       case 'verifikasi.getResult':
-        return jsonOut_(handleGetVerifikasiResult_(session, payload));
+        return respond_(handleGetVerifikasiResult_(session, payload));
       case 'verifikasi.list':
-        return jsonOut_(handleListVerifikasiAdmin_(session, payload));
+        return respond_(handleListVerifikasiAdmin_(session, payload));
       case 'verifikasi.save':
-        return jsonOut_(handleSaveVerifikasiAdmin_(session, payload));
+        return respond_(handleSaveVerifikasiAdmin_(session, payload));
       case 'verifikasi.saveBatch':
-        return jsonOut_(handleSaveVerifikasiBatchAdmin_(session, payload));
+        return respond_(handleSaveVerifikasiBatchAdmin_(session, payload));
       case 'linieritas.getMaster':
-        return jsonOut_(handleGetLinieritasMaster_());
+        return respond_(handleGetLinieritasMaster_());
       case 'admin.saveLinieritasMaster':
-        return jsonOut_(handleSaveLinieritasMaster_(session, payload));
+        return respond_(handleSaveLinieritasMaster_(session, payload));
 
       // Pembagian Kelas & Wali Kelas
       case 'kelas.getMhs':
-        return jsonOut_(handleGetKelasMhs_(session, payload));
+        return respond_(handleGetKelasMhs_(session, payload));
       case 'kelas.getDosenStudents':
-        return jsonOut_(handleGetKelasDosenStudents_(session));
+        return respond_(handleGetKelasDosenStudents_(session));
       case 'kelas.updateGroupLink':
-        return jsonOut_(handleUpdateKelasGroupLink_(session, payload));
+        return respond_(handleUpdateKelasGroupLink_(session, payload));
       case 'kelas.updateMhsGroupStatus':
-        return jsonOut_(handleUpdateKelasMhsStatus_(session, payload));
+        return respond_(handleUpdateKelasMhsStatus_(session, payload));
       case 'kelas.importKonfirmasiWalasBatch':
-        return jsonOut_(handleImportKonfirmasiWalasBatch_(session, payload));
+        return respond_(handleImportKonfirmasiWalasBatch_(session, payload));
       case 'kelas.getResume':
-        return jsonOut_(handleGetKelasResume_(session));
+        return respond_(handleGetKelasResume_(session));
 
       // Kelas Induksi
       case 'induksi.getMhs':
-        return jsonOut_(handleGetInduksiMhs_(session, payload));
+        return respond_(handleGetInduksiMhs_(session, payload));
       case 'induksi.updateMhsGroupStatus':
-        return jsonOut_(handleUpdateInduksiMhsStatus_(session, payload));
+        return respond_(handleUpdateInduksiMhsStatus_(session, payload));
       case 'induksi.getResume':
-        return jsonOut_(handleGetInduksiResume_(session));
+        return respond_(handleGetInduksiResume_(session));
       case 'induksi.updateGroupLink':
-        return jsonOut_(handleUpdateInduksiGroupLink_(session, payload));
+        return respond_(handleUpdateInduksiGroupLink_(session, payload));
       case 'induksi.importBatch':
-        return jsonOut_(handleImportInduksiBatch_(session, payload));
+        return respond_(handleImportInduksiBatch_(session, payload));
 
       // Verifikasi Identitas Serdik
       case 'verifIdentitas.getMhs':
-        return jsonOut_(handleGetVerifIdentitasMhs_(session, payload));
+        return respond_(handleGetVerifIdentitasMhs_(session, payload));
       case 'verifIdentitas.submit':
-        return jsonOut_(handleSubmitVerifIdentitas_(session, payload));
+        return respond_(handleSubmitVerifIdentitas_(session, payload));
       case 'verifIdentitas.listAdmin':
-        return jsonOut_(handleListVerifIdentitasAdmin_(session, payload));
+        return respond_(handleListVerifIdentitasAdmin_(session, payload));
       case 'verifIdentitas.reset':
-        return jsonOut_(handleResetVerifIdentitas_(session, payload));
+        return respond_(handleResetVerifIdentitas_(session, payload));
 
       // Generate SKL
       case 'skl.getConfig':
-        return jsonOut_(handleGetSklConfig_(session));
+        return respond_(handleGetSklConfig_(session));
       case 'skl.saveConfig':
-        return jsonOut_(handleSaveSklConfig_(session, payload));
+        return respond_(handleSaveSklConfig_(session, payload));
       case 'skl.uploadTemplate':
-        return jsonOut_(handleUploadSklTemplate_(session, payload));
+        return respond_(handleUploadSklTemplate_(session, payload));
       case 'skl.scanTemplate':
-        return jsonOut_(handleScanSklTemplate_(session, payload));
+        return respond_(handleScanSklTemplate_(session, payload));
       case 'skl.getMhs':
-        return jsonOut_(handleGetSklMhs_(session, payload));
+        return respond_(handleGetSklMhs_(session, payload));
       case 'skl.generate':
-        return jsonOut_(handleGenerateSkl_(session, payload));
+        return respond_(handleGenerateSkl_(session, payload));
       case 'skl.recordDownload':
-        return jsonOut_(handleRecordSklDownload_(session, payload));
+        return respond_(handleRecordSklDownload_(session, payload));
       case 'skl.listAdmin':
-        return jsonOut_(handleListSklAdmin_(session));
+        return respond_(handleListSklAdmin_(session));
       case 'skl.saveMeta':
-        return jsonOut_(handleSaveSklMeta_(session, payload));
+        return respond_(handleSaveSklMeta_(session, payload));
       case 'skl.importMetaBatch':
-        return jsonOut_(handleImportSklMetaBatch_(session, payload));
+        return respond_(handleImportSklMetaBatch_(session, payload));
       case 'skl.getDriveLogs':
-        return jsonOut_(handleGetDriveLogs_(session));
+        return respond_(handleGetDriveLogs_(session));
 
       // Sertifikat Pendidik
       case 'serdik.getMhs':
-        return jsonOut_(handleGetSerdikMhs_(session, payload));
+        return respond_(handleGetSerdikMhs_(session, payload));
       case 'serdik.listAdmin':
-        return jsonOut_(handleListSerdikAdmin_(session));
+        return respond_(handleListSerdikAdmin_(session));
       case 'serdik.upsert':
-        return jsonOut_(handleUpsertSerdik_(session, payload));
+        return respond_(handleUpsertSerdik_(session, payload));
       case 'serdik.importBatch':
-        return jsonOut_(handleImportSerdikBatch_(session, payload));
+        return respond_(handleImportSerdikBatch_(session, payload));
 
       // Distribusi Sertifikat Pendidik
       case 'distribusi.getConfig':
-        return jsonOut_(handleGetDistribusiConfig_(session));
+        return respond_(handleGetDistribusiConfig_(session));
       case 'distribusi.saveConfig':
-        return jsonOut_(handleSaveDistribusiConfig_(session, payload));
+        return respond_(handleSaveDistribusiConfig_(session, payload));
       case 'distribusi.getMhs':
-        return jsonOut_(handleGetDistribusiMhs_(session, payload));
+        return respond_(handleGetDistribusiMhs_(session, payload));
       case 'distribusi.submitMhs':
-        return jsonOut_(handleSubmitDistribusiMhs_(session, payload));
+        return respond_(handleSubmitDistribusiMhs_(session, payload));
       case 'distribusi.confirmReceipt':
-        return jsonOut_(handleConfirmDistribusiReceipt_(session, payload));
+        return respond_(handleConfirmDistribusiReceipt_(session, payload));
       case 'distribusi.listAdmin':
-        return jsonOut_(handleListDistribusiAdmin_(session));
+        return respond_(handleListDistribusiAdmin_(session));
       case 'distribusi.saveStatusAdmin':
-        return jsonOut_(handleSaveDistribusiStatusAdmin_(session, payload));
+        return respond_(handleSaveDistribusiStatusAdmin_(session, payload));
       case 'distribusi.importStatusBatch':
-        return jsonOut_(handleImportDistribusiStatusBatch_(session, payload));
+        return respond_(handleImportDistribusiStatusBatch_(session, payload));
 
       // Admin & Wali Kelas
       case 'admin.getMonitoring':
-        return jsonOut_(handleGetMonitoring_(session, payload));
+        return respond_(handleGetMonitoring_(session, payload));
       case 'admin.updatePesertaStatus':
-        return jsonOut_(handleUpdatePesertaStatus_(session, payload));
+        return respond_(handleUpdatePesertaStatus_(session, payload));
       case 'admin.uploadStatusBuktiFile':
-        return jsonOut_(handleUploadStatusBuktiFile_(session, payload));
+        return respond_(handleUploadStatusBuktiFile_(session, payload));
       case 'admin.importStatusPesertaBatch':
-        return jsonOut_(handleImportStatusPesertaBatch_(session, payload));
+        return respond_(handleImportStatusPesertaBatch_(session, payload));
       case 'admin.upsertPeserta':
-        return jsonOut_(handleUpsertPeserta_(session, payload));
+        return respond_(handleUpsertPeserta_(session, payload));
       case 'admin.upsertModulConfig':
-        return jsonOut_(handleUpsertModulConfig_(session, payload));
+        return respond_(handleUpsertModulConfig_(session, payload));
       case 'admin.resetDefaultModuls':
-        return jsonOut_(handleResetDefaultModuls_(session));
+        return respond_(handleResetDefaultModuls_(session));
       case 'admin.deleteModulConfig':
-        return jsonOut_(handleDeleteModulConfig_(session, payload));
+        return respond_(handleDeleteModulConfig_(session, payload));
       case 'admin.upsertStaff':
-        return jsonOut_(handleUpsertStaff_(session, payload));
+        return respond_(handleUpsertStaff_(session, payload));
       case 'admin.importStaffBatch':
-        return jsonOut_(handleImportStaffBatch_(session, payload));
+        return respond_(handleImportStaffBatch_(session, payload));
       case 'admin.updateSettings':
-        return jsonOut_(handleUpdateSystemSettings_(session, payload));
+        return respond_(handleUpdateSystemSettings_(session, payload));
       case 'admin.resetRevisi':
-        return jsonOut_(handleResetRevisi_(session, payload));
+        return respond_(handleResetRevisi_(session, payload));
       case 'admin.getAuditLogs':
-        return jsonOut_(handleGetAuditLogs_(session, payload));
+        return respond_(handleGetAuditLogs_(session, payload));
       case 'admin.importPesertaBatch':
-        return jsonOut_(handleImportPesertaBatch_(session, payload));
+        return respond_(handleImportPesertaBatch_(session, payload));
       case 'admin.importNimBatch':
-        return jsonOut_(handleImportNimBatch_(session, payload));
+        return respond_(handleImportNimBatch_(session, payload));
       case 'admin.importLaporDiriBatch':
-        return jsonOut_(handleImportLaporDiriBatch_(session, payload));
+        return respond_(handleImportLaporDiriBatch_(session, payload));
       case 'admin.importPlottingBatch':
-        return jsonOut_(handleImportPlottingBatch_(session, payload));
+        return respond_(handleImportPlottingBatch_(session, payload));
       case 'admin.importRplBatch':
-        return jsonOut_(handleImportRplBatch_(session, payload));
+        return respond_(handleImportRplBatch_(session, payload));
       case 'admin.importRplPenilaiBatch':
-        return jsonOut_(handleImportRplPenilaiBatch_(session, payload));
+        return respond_(handleImportRplPenilaiBatch_(session, payload));
       case 'admin.importPraUkinBatch':
-        return jsonOut_(handleImportPraUkinBatch_(session, payload));
+        return respond_(handleImportPraUkinBatch_(session, payload));
       case 'admin.plotVerifikator':
-        return jsonOut_(handlePlotVerifikator_(session, payload));
+        return respond_(handlePlotVerifikator_(session, payload));
       case 'admin.verifyRpl':
-        return jsonOut_(handleVerifyRpl_(session, payload));
+        return respond_(handleVerifyRpl_(session, payload));
       case 'admin.saveRplRubrik':
-        return jsonOut_(handleSaveRplRubrik_(session, payload));
+        return respond_(handleSaveRplRubrik_(session, payload));
       case 'admin.exportBackup':
-        return jsonOut_(handleExportBackup_(session));
+        return respond_(handleExportBackup_(session));
       case 'admin.restoreDatabase':
-        return jsonOut_(handleRestoreDatabase_(session, payload));
+        return respond_(handleRestoreDatabase_(session, payload));
       case 'admin.resetDatabase':
-        return jsonOut_(handleResetDatabase_(session, payload));
+        return respond_(handleResetDatabase_(session, payload));
       case 'admin.listPeriods':
-        return jsonOut_(handleListPeriods_(session));
+        return respond_(handleListPeriods_(session));
       case 'admin.exportMultiPeriodBackup':
-        return jsonOut_(handleExportMultiPeriodBackup_(session, payload));
+        return respond_(handleExportMultiPeriodBackup_(session, payload));
       case 'admin.createPeriod':
-        return jsonOut_(handleCreatePeriod_(session, payload));
+        return respond_(handleCreatePeriod_(session, payload));
 
       default:
         return jsonOut_({ ok: false, message: 'Action tidak dikenal: ' + action });

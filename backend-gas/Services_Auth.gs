@@ -105,6 +105,7 @@ function handleLoginPeserta_(payload) {
     userId: profile.noAkun,
     nama: profile.nama,
     kelas: profile.kelas,
+    epoch: getSessionEpoch_(),
   });
 
   return {
@@ -176,6 +177,7 @@ function handleLoginStaff_(payload) {
         kelasBinaan: staff.kelasBinaan,
         scopeBidang: staff.scopeBidang,
         permissions: staff.permissions,
+        epoch: getSessionEpoch_(),
       });
       return {
         ok: true,
@@ -192,6 +194,14 @@ function handleLoginStaff_(payload) {
 }
 
 function handleGetMe_(session) {
+  const currentEpoch = getSessionEpoch_();
+  if (String(session.epoch || '') !== String(currentEpoch)) {
+    return {
+      ok: false,
+      code: 'SESSION_INVALIDATED',
+      message: 'Terdapat perubahan terbaru dari Admin. Silakan masuk kembali.',
+    };
+  }
   const ss = getMasterSpreadsheet_();
   if (session.role === 'user') {
     const sheet = ss.getSheetByName(SHEETS.PESERTA);

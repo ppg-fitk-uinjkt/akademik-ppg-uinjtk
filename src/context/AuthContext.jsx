@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { callApi, getStoredToken, setStoredToken } from '../services/apiClient';
+import { useToast } from './ToastContext';
 
 export const AuthContext = createContext(null);
 
@@ -19,6 +20,7 @@ function detectInitialDevMode() {
 }
 
 export function AuthProvider({ children }) {
+  const { showToast } = useToast();
   const [devPreviewMode, setDevPreviewMode] = useState(detectInitialDevMode);
   const [authState, setAuthState] = useState({
     initializing: true,
@@ -57,12 +59,15 @@ export function AuthProvider({ children }) {
       } else {
         setStoredToken('');
         setAuthState({ initializing: false, isAuthenticated: false, role: null, user: null, bypassPeserta: null });
+        if (res?.code === 'SESSION_INVALIDATED') {
+          showToast('warning', res.message || 'Terdapat perubahan terbaru dari Admin. Silakan masuk kembali.');
+        }
       }
     } catch {
       setStoredToken('');
       setAuthState({ initializing: false, isAuthenticated: false, role: null, user: null, bypassPeserta: null });
     }
-  }, []);
+  }, [showToast]);
 
   useEffect(() => {
     restoreSession();
