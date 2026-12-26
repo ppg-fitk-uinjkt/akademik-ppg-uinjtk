@@ -189,6 +189,8 @@ function isAdminSessionInvalidatingAction_(action) {
     'verifikasi.list',
     'verifikasi.getResult',
     'rpl.getRubrik',
+    'rpl.getRubrikPusat',
+    'rpl.listPusatScores',
     'rpl.listForAssessor',
     'linieritas.getMaster',
     'kelas.getMhs',
@@ -224,6 +226,7 @@ function isAdminSessionInvalidatingAction_(action) {
     a.indexOf('verifIdentitas.') === 0 ||
     a === 'rpl.saveAssessment' ||
     a === 'rpl.importScoresBatch' ||
+    a === 'rpl.importScoresPusatBatch' ||
     a === 'praUkin.verify'
   );
 }
@@ -473,12 +476,18 @@ function doPost(e) {
         return respond_(handleSubmitRpl_(session, payload));
       case 'rpl.getRubrik':
         return respond_(handleGetRplRubrik_());
+      case 'rpl.getRubrikPusat':
+        return respond_(handleGetRplRubrikPusat_());
+      case 'rpl.listPusatScores':
+        return respond_(handleListRplPusatScores_(session));
       case 'rpl.listForAssessor':
-        return respond_(handleListRplForAssessor_(session));
+        return respond_(handleListRplForAssessor_(session, payload));
       case 'rpl.saveAssessment':
         return respond_(handleSaveRplAssessment_(session, payload));
       case 'rpl.importScoresBatch':
         return respond_(handleImportRplScoresBatch_(session, payload));
+      case 'rpl.importScoresPusatBatch':
+        return respond_(handleImportRplScoresPusatBatch_(session, payload));
 
       // Pra UKIN
       case 'praUkin.get':
@@ -637,6 +646,8 @@ function doPost(e) {
         return respond_(handleVerifyRpl_(session, payload));
       case 'admin.saveRplRubrik':
         return respond_(handleSaveRplRubrik_(session, payload));
+      case 'admin.saveRplRubrikPusat':
+        return respond_(handleSaveRplRubrikPusat_(session, payload));
       case 'admin.exportBackup':
         return respond_(handleExportBackup_(session));
       case 'admin.restoreDatabase':

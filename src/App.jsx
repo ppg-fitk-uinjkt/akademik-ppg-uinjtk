@@ -170,8 +170,14 @@ function PortalRouter() {
       if (route === '/admin/rpl/rubrik') {
         return <AdminRplPage viewMode="rubrik" onNavigate={setRoute} />;
       }
+      if (route === '/admin/rpl/rubrik-pusat') {
+        return <AdminRplPage viewMode="rubrik-pusat" onNavigate={setRoute} />;
+      }
       if (route === '/admin/rpl/input-massal') {
         return <AdminRplPage viewMode="input-massal" onNavigate={setRoute} />;
+      }
+      if (route === '/admin/rpl/input-massal-pusat') {
+        return <AdminRplPage viewMode="input-massal-pusat" onNavigate={setRoute} />;
       }
       if (route === '/admin/rpl/pengaturan') {
         return <AdminRplPage viewMode="pengaturan" onNavigate={setRoute} />;

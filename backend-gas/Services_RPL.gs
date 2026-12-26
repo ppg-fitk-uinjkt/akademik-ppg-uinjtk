@@ -333,14 +333,23 @@ function handleSaveRplRubrik_(session, payload) {
   return { ok: true, data: normalized, meta: { clearedScores: clearedScores } };
 }
 
-function handleListRplForAssessor_(session) {
+function handleListRplForAssessor_(session, payload) {
   if (session.role !== 'admin' && !hasPermission_(session, 'penilaian_rpl')) {
     return { ok: false, message: 'Akses ditolak. Diperlukan izin Penilaian RPL dari Admin.' };
   }
+  const sysSettings = getSystemSettingsMap_();
+  const reqType = payload && payload.rubrikType ? String(payload.rubrikType).toLowerCase() : String(sysSettings['rplActiveRubrikType'] || 'lptk').toLowerCase();
+  const isPusat = reqType === 'pusat';
+
   const ss = getMasterSpreadsheet_();
   const pSheet = ss.getSheetByName(SHEETS.PESERTA);
   const rSheet = ss.getSheetByName(SHEETS.RPL);
-  const nSheet = ensureSheet_(ss, 'Nilai_RPL', ['No_Akun', 'Scores_JSON', 'Rata_Rata', 'Catatan_Akhir', 'Assessed_By', 'Assessed_At']);
+  const nSheet = isPusat
+    ? ensureSheet_(ss, 'Nilai_RPL_Pusat', [
+        'No_Akun', 'Scores_JSON', 'Rata_Rata', 'Bobot_Rata_Rata', 'Catatan_Akhir', 'Assessed_By', 'Assessed_At',
+        'NIM', 'Nama_Lengkap', 'Bidang_Studi', 'Kelas', 'Wali_Kelas'
+      ])
+    : ensureSheet_(ss, 'Nilai_RPL', ['No_Akun', 'Scores_JSON', 'Rata_Rata', 'Catatan_Akhir', 'Assessed_By', 'Assessed_At']);
 
   const rplMap = {};
   if (rSheet && rSheet.getLastRow() >= 2) {
@@ -355,17 +364,30 @@ function handleListRplForAssessor_(session) {
 
   const scoreMap = {};
   if (nSheet.getLastRow() >= 2) {
-    nSheet.getRange(2, 1, nSheet.getLastRow() - 1, 6).getValues().forEach(function(r, idx) {
+    const readCols = isPusat ? 7 : 6;
+    nSheet.getRange(2, 1, nSheet.getLastRow() - 1, readCols).getValues().forEach(function(r, idx) {
       const akun = cleanNoPeserta_(r[0]);
       if (!akun) return;
-      scoreMap[akun] = {
-        rowIdx: idx + 2,
-        scores: tryParseJsonSafe_(r[1]) || {},
-        rataRata: Number(r[2] || 0),
-        catatanAkhir: String(r[3] || ''),
-        assessedBy: String(r[4] || ''),
-        assessedAt: toWibIso_(r[5]),
-      };
+      if (isPusat) {
+        scoreMap[akun] = {
+          rowIdx: idx + 2,
+          scores: tryParseJsonSafe_(r[1]) || {},
+          rataRata: Number(r[2] || 0),
+          bobotRataRata: Number(r[3] || 0),
+          catatanAkhir: String(r[4] || ''),
+          assessedBy: String(r[5] || ''),
+          assessedAt: toWibIso_(r[6]),
+        };
+      } else {
+        scoreMap[akun] = {
+          rowIdx: idx + 2,
+          scores: tryParseJsonSafe_(r[1]) || {},
+          rataRata: Number(r[2] || 0),
+          catatanAkhir: String(r[3] || ''),
+          assessedBy: String(r[4] || ''),
+          assessedAt: toWibIso_(r[5]),
+        };
+      }
     });
   }
 
@@ -410,6 +432,12 @@ function handleSaveRplAssessment_(session, payload) {
   }
   const noAkun = cleanNoPeserta_(payload.noAkun || '');
   if (!noAkun) return { ok: false, message: 'No Akun wajib diisi.' };
+
+  const sysSettings = getSystemSettingsMap_();
+  const reqType = payload && payload.rubrikType ? String(payload.rubrikType).toLowerCase() : String(sysSettings['rplActiveRubrikType'] || 'lptk').toLowerCase();
+  if (reqType === 'pusat') {
+    return handleSaveRplAssessmentPusat_(session, payload);
+  }
 
   const scoresObj = payload.scores || {};
   const rubrikRes = handleGetRplRubrik_();
@@ -1010,6 +1038,402 @@ function handleImportRplScoresBatch_(session, payload) {
       bumpDataVersion_();
     }
 
+    return { ok: true, data: { inserted: inserted, updated: updated, skipped: skipped } };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * ============================================================================
+ *  RUBRIK & PENILAIAN RPL PANITIA NASIONAL (PUSAT)
+ *  - Default kosongan (Admin mengisi Skor bulat, Bobot, TS, Mata Kuliah, Deskripsi)
+ *  - Tersimpan terpisah di Rpl_Rubrik_Pusat_JSON & sheet Nilai_RPL_Pusat
+ * ============================================================================
+ */
+function getDefaultRplRubrikPusat_() {
+  const cols = [];
+  for (let i = 1; i <= 6; i++) {
+    cols.push({ id: 'col_' + i, skor: '', bobot: '', ts: '' });
+  }
+  const keys = ['pedagogik', 'perangkat', 'profesional', 'administrasi', 'inovasi'];
+  const rows = keys.map(function(k) {
+    const desk = {};
+    cols.forEach(function(c) { desk[c.id] = ''; });
+    return { key: k, kode: '', mataKuliah: '', sks: '', deskripsi: desk };
+  });
+  return {
+    judul: 'Rubrik Penilaian RPL Panitia Nasional (Pusat)',
+    deskripsi: '',
+    isFixed: false,
+    fixedAt: '',
+    fixedVersion: 0,
+    columns: cols,
+    rows: rows,
+  };
+}
+
+function normalizeRplRubrikPusat_(rawObj) {
+  const def = getDefaultRplRubrikPusat_();
+  const base = rawObj && typeof rawObj === 'object' ? rawObj : def;
+  const cols = Array.isArray(base.columns) && base.columns.length > 0
+    ? base.columns.map(function(c, idx) {
+        return {
+          id: String(c.id || ('col_' + (idx + 1))),
+          skor: c.skor === null || c.skor === undefined ? '' : String(c.skor).trim(),
+          bobot: c.bobot === null || c.bobot === undefined ? '' : String(c.bobot).trim(),
+          ts: c.ts === null || c.ts === undefined ? '' : String(c.ts).trim(),
+        };
+      })
+    : def.columns;
+  const rows = Array.isArray(base.rows) && base.rows.length > 0
+    ? base.rows.map(function(r, idx) {
+        const desk = {};
+        const srcDesk = r && r.deskripsi && typeof r.deskripsi === 'object' ? r.deskripsi : {};
+        cols.forEach(function(c) {
+          desk[c.id] = srcDesk[c.id] === null || srcDesk[c.id] === undefined ? '' : String(srcDesk[c.id]);
+        });
+        return {
+          key: String(r.key || ('row_' + (idx + 1))),
+          kode: String(r.kode || ''),
+          mataKuliah: String(r.mataKuliah || ''),
+          sks: String(r.sks || ''),
+          deskripsi: desk,
+        };
+      })
+    : def.rows;
+  return {
+    judul: String(base.judul || def.judul),
+    deskripsi: String(base.deskripsi || ''),
+    isFixed: Boolean(base.isFixed),
+    fixedAt: String(base.fixedAt || ''),
+    fixedVersion: Number(base.fixedVersion || 0),
+    columns: cols,
+    rows: rows,
+  };
+}
+
+function clearAllRplScoresPusat_(ss) {
+  let clearedCount = 0;
+  const nSheet = ss.getSheetByName('Nilai_RPL_Pusat');
+  if (nSheet && nSheet.getLastRow() >= 2) {
+    clearedCount = nSheet.getLastRow() - 1;
+    nSheet.getRange(2, 1, clearedCount, Math.max(nSheet.getLastColumn(), 12)).clearContent();
+  }
+  return clearedCount;
+}
+
+function parseBobotNumber_(val) {
+  if (val === '' || val === null || val === undefined) return NaN;
+  return Number(String(val).trim().replace(',', '.'));
+}
+
+function handleGetRplRubrikPusat_() {
+  const settings = getSystemSettingsMap_();
+  const raw = settings['Rpl_Rubrik_Pusat_JSON'];
+  if (raw) {
+    try {
+      return { ok: true, data: normalizeRplRubrikPusat_(JSON.parse(raw)) };
+    } catch {}
+  }
+  return { ok: true, data: getDefaultRplRubrikPusat_() };
+}
+
+function handleSaveRplRubrikPusat_(session, payload) {
+  if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin yang dapat mengubah rubrik RPL Pusat.' };
+  const currentRes = handleGetRplRubrikPusat_();
+  const current = currentRes && currentRes.data ? currentRes.data : getDefaultRplRubrikPusat_();
+  const inputRubrik = payload && payload.rubrik ? payload.rubrik : current;
+  const normalized = normalizeRplRubrikPusat_(inputRubrik);
+  const isFixAction = payload && payload.action === 'fix';
+  const shouldClearScores = Boolean(payload && payload.clearScores);
+  let clearedScores = 0;
+
+  if (isFixAction) {
+    const validCols = normalized.columns.filter(function(c) { return c.skor !== '' && !isNaN(Number(c.skor)); });
+    if (!validCols.length) {
+      return { ok: false, message: 'Isi minimal 1 nilai Skor bulat pada kolom rubrik sebelum memfixasi.' };
+    }
+    normalized.isFixed = true;
+    normalized.fixedAt = nowWibText_();
+    normalized.fixedVersion = Number(current.fixedVersion || 0) + 1;
+    if (shouldClearScores) {
+      clearedScores = clearAllRplScoresPusat_(getMasterSpreadsheet_());
+    }
+  } else {
+    if (current.isFixed) {
+      clearedScores = clearAllRplScoresPusat_(getMasterSpreadsheet_());
+      normalized.isFixed = false;
+      normalized.fixedAt = '';
+      normalized.fixedVersion = Number(current.fixedVersion || 0);
+    } else {
+      normalized.isFixed = false;
+      normalized.fixedAt = '';
+      normalized.fixedVersion = Number(current.fixedVersion || 0);
+    }
+  }
+
+  handleUpdateSystemSettings_(session, { settings: { Rpl_Rubrik_Pusat_JSON: JSON.stringify(normalized) } });
+
+  if (clearedScores > 0 || isFixAction) {
+    appendAuditLog_({
+      actorRole: session.role,
+      actorId: session.userId,
+      actorName: session.nama,
+      targetSheet: isFixAction ? 'System_Settings' : 'Nilai_RPL_Pusat',
+      actionType: isFixAction ? 'RPL_RUBRIK_PUSAT_FIXED' : 'RPL_RUBRIK_PUSAT_RESET_SCORES',
+      summary: isFixAction
+        ? 'Fixasi Rubrik RPL Pusat versi ' + normalized.fixedVersion
+        : 'Rubrik RPL Pusat diubah setelah fixasi — ' + clearedScores + ' nilai Pusat dikosongkan otomatis',
+      afterData: { isFixed: normalized.isFixed, fixedVersion: normalized.fixedVersion, clearedScores: clearedScores },
+    });
+  }
+  return { ok: true, data: normalized, meta: { clearedScores: clearedScores } };
+}
+
+function handleListRplPusatScores_(session) {
+  if (session.role !== 'admin' && !hasPermission_(session, 'penilaian_rpl')) {
+    return { ok: false, message: 'Akses ditolak.' };
+  }
+  const ss = getMasterSpreadsheet_();
+  const nSheet = ensureSheet_(ss, 'Nilai_RPL_Pusat', [
+    'No_Akun', 'Scores_JSON', 'Rata_Rata', 'Bobot_Rata_Rata', 'Catatan_Akhir', 'Assessed_By', 'Assessed_At',
+    'NIM', 'Nama_Lengkap', 'Bidang_Studi', 'Kelas', 'Wali_Kelas'
+  ]);
+  const map = {};
+  if (nSheet.getLastRow() >= 2) {
+    nSheet.getRange(2, 1, nSheet.getLastRow() - 1, 7).getValues().forEach(function(r) {
+      const ak = cleanNoPeserta_(r[0]);
+      if (!ak) return;
+      map[ak] = {
+        scores: tryParseJsonSafe_(r[1]) || {},
+        rataRata: Number(r[2] || 0),
+        bobotRataRata: Number(r[3] || 0),
+        catatanAkhir: String(r[4] || ''),
+        assessedBy: String(r[5] || ''),
+        assessedAt: toWibIso_(r[6]),
+      };
+    });
+  }
+  return { ok: true, data: map };
+}
+
+function handleSaveRplAssessmentPusat_(session, payload) {
+  const noAkun = cleanNoPeserta_(payload.noAkun || '');
+  const rubrik = handleGetRplRubrikPusat_().data;
+  const rowsDef = Array.isArray(rubrik.rows) ? rubrik.rows : [];
+  const colsDef = Array.isArray(rubrik.columns) ? rubrik.columns : [];
+  const bobotBySkor = {};
+  colsDef.forEach(function(c) {
+    if (c.skor !== '' && !isNaN(Number(c.skor))) {
+      bobotBySkor[String(Math.round(Number(c.skor)))] = parseBobotNumber_(c.bobot);
+    }
+  });
+
+  const rawScores = payload.scores || {};
+  let cnt = 0; let sumSkor = 0; let sumBobot = 0; let bobotCnt = 0;
+  const cleanScores = {};
+  rowsDef.forEach(function(rd) {
+    const entry = rawScores[rd.key];
+    if (!entry || entry.nilai === '' || entry.nilai === null || entry.nilai === undefined || isNaN(Number(entry.nilai))) return;
+    const skorNum = Math.round(Number(entry.nilai));
+    const bobotVal = entry.bobot !== undefined && entry.bobot !== '' && !isNaN(parseBobotNumber_(entry.bobot))
+      ? parseBobotNumber_(entry.bobot)
+      : bobotBySkor[String(skorNum)];
+    cleanScores[rd.key] = {
+      nilai: skorNum,
+      bobot: isFinite(bobotVal) ? bobotVal : '',
+      colId: String(entry.colId || ''),
+      catatan: String(entry.catatan || ''),
+    };
+    cnt++;
+    sumSkor += skorNum;
+    if (isFinite(bobotVal)) { sumBobot += bobotVal; bobotCnt++; }
+  });
+
+  const avgSkor = cnt > 0 ? Number((sumSkor / cnt).toFixed(2)) : 0;
+  const avgBobot = bobotCnt > 0 ? Number((sumBobot / bobotCnt).toFixed(2)) : 0;
+
+  const ss = getMasterSpreadsheet_();
+  const nSheet = ensureSheet_(ss, 'Nilai_RPL_Pusat', [
+    'No_Akun', 'Scores_JSON', 'Rata_Rata', 'Bobot_Rata_Rata', 'Catatan_Akhir', 'Assessed_By', 'Assessed_At',
+    'NIM', 'Nama_Lengkap', 'Bidang_Studi', 'Kelas', 'Wali_Kelas'
+  ]);
+  const data = nSheet.getDataRange().getValues();
+  let targetRow = -1;
+  for (let i = 1; i < data.length; i++) {
+    if (cleanNoPeserta_(data[i][0]) === noAkun) { targetRow = i + 1; break; }
+  }
+  const snapNr = resolvePesertaIdentitySnapshot_(ss, noAkun, payload.nama || noAkun);
+  const rowVals = [
+    "'" + noAkun,
+    JSON.stringify(cleanScores),
+    avgSkor,
+    avgBobot,
+    safeSheetText_(payload.catatanAkhir || ''),
+    session.nama,
+    nowWibText_(),
+    "'" + (snapNr.nim || '-'),
+    safeSheetText_(snapNr.namaLengkap || '-'),
+    safeSheetText_(snapNr.bidangStudi || '-'),
+    safeSheetText_(snapNr.kelas || '-'),
+    safeSheetText_(snapNr.waliKelas || '-'),
+  ];
+  if (targetRow !== -1) nSheet.getRange(targetRow, 1, 1, rowVals.length).setValues([rowVals]);
+  else nSheet.appendRow(rowVals);
+
+  appendAuditLog_({
+    actorRole: session.role, actorId: session.userId, actorName: session.nama,
+    targetNoAkun: noAkun, targetNama: payload.nama || noAkun,
+    targetSheet: 'Nilai_RPL_Pusat', actionType: 'PENILAIAN_RPL_PUSAT',
+    summary: 'Simpan Nilai RPL Pusat ' + cnt + '/' + rowsDef.length + ' (Skor: ' + avgSkor.toFixed(1) + ', Bobot: ' + avgBobot.toFixed(2) + ')',
+    afterData: { cnt: cnt, avgSkor: avgSkor, avgBobot: avgBobot },
+    catatan: payload.catatanAkhir || '',
+  });
+  return { ok: true, data: { rataRata: avgSkor, bobotRataRata: avgBobot } };
+}
+
+function handleImportRplScoresPusatBatch_(session, payload) {
+  if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+  const rubrik = handleGetRplRubrikPusat_().data;
+  if (!rubrik.isFixed) {
+    return { ok: false, message: 'Rubrik RPL (Pusat) belum difiksasi. Silakan fixasi terlebih dahulu.' };
+  }
+  const rows = Array.isArray(payload && payload.rows) ? payload.rows : [];
+  if (!rows.length) return { ok: false, message: 'Tidak ada baris nilai Pusat.' };
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const ss = getMasterSpreadsheet_();
+    const rowsDef = Array.isArray(rubrik.rows) ? rubrik.rows : [];
+    const bobotBySkor = {};
+    (rubrik.columns || []).forEach(function(c) {
+      if (c.skor !== '' && !isNaN(Number(c.skor))) {
+        bobotBySkor[String(Math.round(Number(c.skor)))] = parseBobotNumber_(c.bobot);
+      }
+    });
+
+    const N_COLS = 12;
+    const nSheet = ensureSheet_(ss, 'Nilai_RPL_Pusat', [
+      'No_Akun', 'Scores_JSON', 'Rata_Rata', 'Bobot_Rata_Rata', 'Catatan_Akhir', 'Assessed_By', 'Assessed_At',
+      'NIM', 'Nama_Lengkap', 'Bidang_Studi', 'Kelas', 'Wali_Kelas'
+    ]);
+    const nLast = nSheet.getLastRow();
+    const nMatrix = nLast >= 2
+      ? nSheet.getRange(2, 1, nLast - 1, Math.max(nSheet.getLastColumn(), N_COLS)).getValues().map(function(r) { return padMatrixRow_(r, N_COLS); })
+      : [];
+    const nMap = {};
+    for (let i = 0; i < nMatrix.length; i++) {
+      const k = normalizeNoPeserta_(nMatrix[i][0]);
+      if (k) nMap[k] = i;
+    }
+
+    const pSheet = ss.getSheetByName(SHEETS.PESERTA);
+    const P_COLS = 32;
+    const pLast = pSheet ? pSheet.getLastRow() : 0;
+    const pMatrix = pSheet && pLast >= 2
+      ? pSheet.getRange(2, 1, pLast - 1, Math.max(pSheet.getLastColumn(), P_COLS)).getValues().map(function(r) { return padMatrixRow_(r, P_COLS); })
+      : [];
+    const pMap = {};
+    for (let i = 0; i < pMatrix.length; i++) {
+      const k = normalizeNoPeserta_(pMatrix[i][1]);
+      if (k) pMap[k] = i;
+    }
+
+    const staffNameById = {};
+    const sSheet = ss.getSheetByName(SHEETS.STAFF);
+    if (sSheet && sSheet.getLastRow() >= 2) {
+      sSheet.getRange(2, 1, sSheet.getLastRow() - 1, 4).getValues().forEach(function(sr) {
+        const sid = String(sr[0] || '').trim();
+        if (sid) staffNameById[sid.toLowerCase()] = { staffId: sid, nama: String(sr[3] || sid) };
+      });
+    }
+
+    const newNRows = [];
+    let nUpdated = 0; let pUpdated = 0; let inserted = 0; let updated = 0; let skipped = 0;
+    const nowText = nowWibText_();
+
+    for (let i = 0; i < rows.length; i++) {
+      const item = rows[i];
+      const noAkun = cleanNoPeserta_(item.noAkun || '');
+      const norm = normalizeNoPeserta_(noAkun);
+      if (!norm) { skipped++; continue; }
+      const pRef = pMap[norm] !== undefined ? pMatrix[pMap[norm]] : null;
+      if (pRef && String(pRef[20] || 'Aktif').trim().toLowerCase() === 'non-aktif') { skipped++; continue; }
+
+      const rawScores = item.scores && typeof item.scores === 'object' ? item.scores : {};
+      const cleanScores = {};
+      let cnt = 0; let sumSkor = 0; let sumBobot = 0; let bobotCnt = 0;
+      rowsDef.forEach(function(rd) {
+        const entry = rawScores[rd.key];
+        if (!entry || entry.nilai === '' || entry.nilai === null || entry.nilai === undefined || isNaN(Number(entry.nilai))) return;
+        const skorNum = Math.round(Number(entry.nilai));
+        const bobotVal = entry.bobot !== undefined && entry.bobot !== '' && !isNaN(parseBobotNumber_(entry.bobot))
+          ? parseBobotNumber_(entry.bobot)
+          : bobotBySkor[String(skorNum)];
+        cleanScores[rd.key] = {
+          nilai: skorNum,
+          bobot: isFinite(bobotVal) ? bobotVal : '',
+          catatan: String(entry.catatan || ''),
+        };
+        cnt++;
+        sumSkor += skorNum;
+        if (isFinite(bobotVal)) { sumBobot += bobotVal; bobotCnt++; }
+      });
+      if (cnt === 0) { skipped++; continue; }
+
+      const avgSkor = Number((sumSkor / cnt).toFixed(2));
+      const avgBobot = bobotCnt > 0 ? Number((sumBobot / bobotCnt).toFixed(2)) : 0;
+      const stKey = String(item.staffId || item.idPenilai || '').trim().toLowerCase();
+      const matchedStaff = stKey ? staffNameById[stKey] : null;
+      const assessedByLabel = matchedStaff ? matchedStaff.nama + ' (' + matchedStaff.staffId + ')' : (item.staffId || session.nama);
+      const snapNr = pRef
+        ? { nim: cleanNoPeserta_(pRef[2] || '') || '-', namaLengkap: String(pRef[3] || '-'), bidangStudi: String(pRef[7] || '-'), kelas: String(pRef[19] || '-'), waliKelas: String(pRef[25] || '-') }
+        : resolvePesertaIdentitySnapshot_(ss, noAkun, noAkun);
+
+      const rowVals = [
+        "'" + noAkun,
+        JSON.stringify(cleanScores),
+        avgSkor,
+        avgBobot,
+        safeSheetText_(item.catatanAkhir || ''),
+        safeSheetText_(assessedByLabel),
+        nowText,
+        "'" + (snapNr.nim || '-'),
+        safeSheetText_(snapNr.namaLengkap || '-'),
+        safeSheetText_(snapNr.bidangStudi || '-'),
+        safeSheetText_(snapNr.kelas || '-'),
+        safeSheetText_(snapNr.waliKelas || '-'),
+      ];
+
+      if (nMap[norm] !== undefined) {
+        const nPos = nMap[norm];
+        if (nPos < nMatrix.length) { nMatrix[nPos] = rowVals; nUpdated++; }
+        else { newNRows[nPos - nMatrix.length] = rowVals; }
+        updated++;
+      } else {
+        nMap[norm] = nMatrix.length + newNRows.length;
+        newNRows.push(rowVals);
+        inserted++;
+      }
+      if (matchedStaff && pRef) { pRef[31] = safeSheetText_(matchedStaff.staffId); pUpdated++; }
+    }
+
+    if (nUpdated > 0 && nMatrix.length > 0) nSheet.getRange(2, 1, nMatrix.length, N_COLS).setValues(nMatrix);
+    if (newNRows.length > 0) nSheet.getRange(2 + nMatrix.length, 1, newNRows.length, N_COLS).setValues(newNRows);
+    if (pUpdated > 0 && pSheet && pMatrix.length > 0) pSheet.getRange(2, 1, pMatrix.length, P_COLS).setValues(pMatrix);
+
+    if (!payload.isChunk || payload.isFinalChunk) {
+      appendAuditLog_({
+        actorRole: session.role, actorId: session.userId, actorName: session.nama,
+        targetSheet: 'Nilai_RPL_Pusat', actionType: 'RPL_PUSAT_SCORES_IMPORT_BATCH',
+        summary: 'Input Massal Nilai RPL (Pusat): ' + inserted + ' baru, ' + updated + ' diperbarui, ' + skipped + ' dilewati',
+        afterData: { inserted: inserted, updated: updated, skipped: skipped },
+      });
+    } else {
+      bumpDataVersion_();
+    }
     return { ok: true, data: { inserted: inserted, updated: updated, skipped: skipped } };
   } finally {
     lock.releaseLock();

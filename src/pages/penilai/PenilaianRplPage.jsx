@@ -14,6 +14,7 @@ import {
 import { callApi } from '../../services/apiClient';
 import { useMonitoringData } from '../../services/monitoringStore';
 import { useAuth } from '../../context/AuthContext';
+import { useConfig } from '../../context/ConfigContext';
 import { useToast } from '../../context/ToastContext';
 import { downloadPenilaianRplExportXlsx } from '../../utils/excelTemplateUtils';
 import { DEFAULT_RPL_SUB_INDIKATOR, getRplAssessmentProgress, hasAnyKelasInPeserta, hasRealKelas } from '../../utils/rplUtils';
@@ -28,11 +29,16 @@ import DrivePreviewModal from '../../components/shared/DrivePreviewModal';
 
 export default function PenilaianRplPage() {
   const { role } = useAuth();
+  const { bootstrap } = useConfig();
   const { showToast } = useToast();
   const { peserta } = useMonitoringData({ intervalMs: 0, enabled: role === 'admin' });
 
+  const activeRubrikType = bootstrap?.settings?.rplActiveRubrikType === 'pusat' ? 'pusat' : 'lptk';
+  const isPusat = activeRubrikType === 'pusat';
+
   const [list, setList] = useState([]);
   const [rubrik, setRubrik] = useState(null);
+  const [rubrikPusat, setRubrikPusat] = useState(null);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(null);
@@ -44,18 +50,20 @@ export default function PenilaianRplPage() {
   const loadData = useCallback(async ({ silent = false } = {}) => {
     if (!silent) setLoading(true);
     try {
-      const [listRes, rubRes] = await Promise.all([
-        callApi('rpl.listForAssessor'),
+      const [listRes, rubRes, pusatRes] = await Promise.all([
+        callApi('rpl.listForAssessor', { rubrikType: activeRubrikType }),
         callApi('rpl.getRubrik'),
+        callApi('rpl.getRubrikPusat'),
       ]);
       if (listRes?.ok && Array.isArray(listRes.data)) setList(listRes.data);
       if (rubRes?.ok && rubRes.data) setRubrik(rubRes.data);
+      if (pusatRes?.ok && pusatRes.data) setRubrikPusat(pusatRes.data);
     } catch (err) {
       if (!silent) showToast('error', err?.message || 'Gagal memuat daftar penilaian RPL.');
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [showToast]);
+  }, [showToast, activeRubrikType]);
 
   useEffect(() => {
     loadData();
@@ -96,27 +104,62 @@ export default function PenilaianRplPage() {
     setSelected(row);
     const existingScores = row.assessment?.scores || {};
     const init = {};
-    (rubrik?.komponen || []).forEach((comp) => {
-      const existingEntry = existingScores[comp.key] || {};
-      const subs = Array.isArray(comp.subIndikator) && comp.subIndikator.length ? comp.subIndikator : DEFAULT_RPL_SUB_INDIKATOR;
-      const subScoresInit = {};
-      subs.forEach((s) => {
-        subScoresInit[s] = existingEntry.subScores?.[s] ?? '';
+    if (isPusat) {
+      (rubrikPusat?.rows || []).forEach((rd) => {
+        const ex = existingScores[rd.key] || {};
+        init[rd.key] = {
+          nilai: ex.nilai ?? '',
+          bobot: ex.bobot ?? '',
+          colId: ex.colId || '',
+          catatan: ex.catatan || '',
+        };
       });
-      init[comp.key] = {
-        nilai: existingEntry.nilai ?? '',
-        label: existingEntry.label || '',
-        catatan: existingEntry.catatan || '',
-        subScores: subScoresInit,
-      };
-    });
+    } else {
+      (rubrik?.komponen || []).forEach((comp) => {
+        const existingEntry = existingScores[comp.key] || {};
+        const subs = Array.isArray(comp.subIndikator) && comp.subIndikator.length ? comp.subIndikator : DEFAULT_RPL_SUB_INDIKATOR;
+        const subScoresInit = {};
+        subs.forEach((s) => {
+          subScoresInit[s] = existingEntry.subScores?.[s] ?? '';
+        });
+        init[comp.key] = {
+          nilai: existingEntry.nilai ?? '',
+          label: existingEntry.label || '',
+          catatan: existingEntry.catatan || '',
+          subScores: subScoresInit,
+        };
+      });
+    }
     setScores(init);
     setCatatanAkhir(row.assessment?.catatanAkhir || '');
   };
 
+  const livePusatStats = useMemo(() => {
+    if (!isPusat) return { assessedCount: 0, total: 0, pct: 0, rataRata: 0, bobotAvg: 0 };
+    const rowsDef = Array.isArray(rubrikPusat?.rows) ? rubrikPusat.rows : [];
+    const total = rowsDef.length;
+    let cnt = 0; let sumSkor = 0; let sumBobot = 0; let bCnt = 0;
+    rowsDef.forEach((rd) => {
+      const e = scores[rd.key];
+      if (e && e.nilai !== '' && e.nilai !== null && e.nilai !== undefined && Number.isFinite(Number(e.nilai))) {
+        cnt++;
+        sumSkor += Number(e.nilai);
+        const bv = Number(String(e.bobot ?? '').replace(',', '.'));
+        if (Number.isFinite(bv)) { sumBobot += bv; bCnt++; }
+      }
+    });
+    return {
+      assessedCount: cnt,
+      total,
+      pct: total > 0 ? Math.min(100, Math.round((cnt / total) * 100)) : 0,
+      rataRata: cnt > 0 ? Number((sumSkor / cnt).toFixed(2)) : 0,
+      bobotAvg: bCnt > 0 ? Number((sumBobot / bCnt).toFixed(2)) : 0,
+    };
+  }, [isPusat, rubrikPusat, scores]);
+
   const liveProgress = useMemo(
-    () => getRplAssessmentProgress({ filled: true }, { scores }, rubrik),
-    [rubrik, scores]
+    () => (isPusat ? livePusatStats : getRplAssessmentProgress({ filled: true }, { scores }, rubrik)),
+    [isPusat, livePusatStats, rubrik, scores]
   );
   const liveRataRata = liveProgress.rataRata;
 
@@ -131,6 +174,7 @@ export default function PenilaianRplPage() {
     setSaving(true);
     try {
       const res = await callApi('rpl.saveAssessment', {
+        rubrikType: activeRubrikType,
         noAkun: selected.noAkun,
         nama: selected.nama,
         scores,
@@ -140,7 +184,7 @@ export default function PenilaianRplPage() {
       if (!res?.ok) throw new Error(res?.message || 'Gagal menyimpan penilaian.');
       showToast(
         'success',
-        `Penilaian RPL ${selected.nama} disimpan (${liveProgress.assessedCount}/${liveProgress.total} • ${liveProgress.pct}%, Rata-rata: ${liveRataRata.toFixed(1)}).`
+        `Penilaian RPL ${isPusat ? '(Pusat)' : '(LPTK)'} ${selected.nama} disimpan (${liveProgress.assessedCount}/${liveProgress.total} • ${liveProgress.pct}%, Rata-rata: ${liveRataRata.toFixed(1)}).`
       );
       setSelected(null);
       loadData();
@@ -164,24 +208,37 @@ export default function PenilaianRplPage() {
               : 'Daftar peserta yang diplot kepada Anda beserta folder Drive & rubrik penilaian dari Admin.'}
           </p>
         </div>
-        <Button
-          variant="emerald"
-          size="sm"
-          icon={Download}
-          disabled={!filtered.length}
-          onClick={async () => {
-            const total = await downloadPenilaianRplExportXlsx(filtered, peserta, rubrik);
-            showToast('success', `Export Nilai RPL (.xlsx) diunduh (${total} peserta).`);
-          }}
-        >
-          Export Nilai RPL (.xlsx)
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge tone={isPusat ? 'purple' : 'info'}>
+            Rubrik Aktif: {isPusat ? 'Pusat (Panitia Nasional)' : 'LPTK (UIN)'}
+          </Badge>
+          <Button
+            variant="emerald"
+            size="sm"
+            icon={Download}
+            disabled={!filtered.length}
+            onClick={async () => {
+              const total = await downloadPenilaianRplExportXlsx(filtered, peserta, rubrik);
+              showToast('success', `Export Nilai RPL (.xlsx) diunduh (${total} peserta).`);
+            }}
+          >
+            Export Nilai RPL (.xlsx)
+          </Button>
+        </div>
       </div>
 
-      {rubrik && (
-        <StatusBanner tone="info" title={rubrik.judul}>
-          {rubrik.deskripsi}
-        </StatusBanner>
+      {isPusat ? (
+        rubrikPusat && (
+          <StatusBanner tone="info" title={rubrikPusat.judul || 'Rubrik RPL Panitia Nasional (Pusat)'}>
+            {rubrikPusat.deskripsi || 'Pilih skor bulat pada tabel matriks rubrik Panitia Nasional saat menilai setiap mata kuliah RPL.'}
+          </StatusBanner>
+        )
+      ) : (
+        rubrik && (
+          <StatusBanner tone="info" title={rubrik.judul}>
+            {rubrik.deskripsi}
+          </StatusBanner>
+        )
       )}
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
@@ -314,7 +371,7 @@ export default function PenilaianRplPage() {
       <Modal
         open={Boolean(selected)}
         onClose={() => setSelected(null)}
-        title="Lembar Penilaian Rubrik RPL"
+        title={`Lembar Penilaian Rubrik RPL ${isPusat ? '(Pusat)' : '(LPTK)'}`}
         subtitle={
           selected
             ? `${selected.namaLaporDiri || selected.nama} • Akun: ${selected.noAkun}${selected.nim && selected.nim !== '-' ? ` • NIM: ${selected.nim}` : ''} • ${selected.mapel}`
@@ -327,8 +384,14 @@ export default function PenilaianRplPage() {
               <Badge tone={liveProgress.pct === 100 ? 'success' : 'info'}>
                 Progres: {liveProgress.assessedCount}/{liveProgress.total} ({liveProgress.pct}%)
               </Badge>
-              <span className="text-xs font-bold text-slate-500">Rata-rata Nilai:</span>
+              <span className="text-xs font-bold text-slate-500">Rata-rata Skor:</span>
               <Badge tone="purple" className="text-sm">{liveRataRata.toFixed(1)}</Badge>
+              {isPusat && (
+                <>
+                  <span className="text-xs font-bold text-slate-500">Bobot:</span>
+                  <Badge tone="success" className="text-sm">{livePusatStats.bobotAvg.toFixed(2)}</Badge>
+                </>
+              )}
             </div>
             <div className="flex gap-2">
               <Button variant="outline" onClick={() => setSelected(null)}>
@@ -343,7 +406,119 @@ export default function PenilaianRplPage() {
           </div>
         }
       >
-        {selected && rubrik && (
+        {selected && isPusat && rubrikPusat && (
+          <div className="space-y-4">
+            <div className="border border-slate-300 rounded-xl overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-xs min-w-[820px]">
+                  <thead>
+                    <tr>
+                      <th rowSpan={3} className="border border-slate-300 bg-slate-50 px-3 py-2 text-center font-extrabold text-slate-900 align-middle w-[190px]">
+                        Mata kuliah RPL
+                      </th>
+                      <th className="border border-slate-300 bg-[#3B2F63] text-white px-2 py-1.5 text-center font-bold w-[82px]">Skor</th>
+                      {(rubrikPusat.columns || []).map((col) => (
+                        <th key={col.id} className="border border-slate-300 bg-[#3B2F63] text-white px-2 py-1.5 text-center font-extrabold">
+                          {col.skor || '-'}
+                        </th>
+                      ))}
+                    </tr>
+                    <tr>
+                      <th className="border border-slate-300 bg-slate-100 text-slate-800 px-2 py-1 text-center font-bold">Bobot</th>
+                      {(rubrikPusat.columns || []).map((col) => (
+                        <th key={col.id} className="border border-slate-300 bg-white px-2 py-1 text-center font-semibold text-slate-800">
+                          {col.bobot || '-'}
+                        </th>
+                      ))}
+                    </tr>
+                    <tr>
+                      <th className="border border-slate-300 bg-slate-100 text-slate-800 px-2 py-1 text-center font-bold leading-tight">Tahun Studi (TS)</th>
+                      {(rubrikPusat.columns || []).map((col) => (
+                        <th key={col.id} className="border border-slate-300 bg-white px-2 py-1 text-center font-semibold text-slate-800">
+                          {col.ts || '-'}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(rubrikPusat.rows || []).map((rd) => {
+                      const cur = scores[rd.key] || {};
+                      return (
+                        <tr key={rd.key} className="align-top">
+                          <td className="border border-slate-300 p-2.5 bg-slate-50/70 space-y-1.5">
+                            <p className="font-extrabold text-slate-900 leading-snug">
+                              {[rd.kode, rd.mataKuliah].filter(Boolean).join(' ') || rd.key}
+                            </p>
+                            {rd.sks && <p className="text-[11px] text-slate-600">({rd.sks})</p>}
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              icon={FolderOpen}
+                              disabled={!selected.rpl?.[rd.key]}
+                              onClick={() =>
+                                setPreview({
+                                  open: true,
+                                  url: selected.rpl[rd.key],
+                                  title: `${rd.mataKuliah || rd.key} — ${selected.nama}`,
+                                })
+                              }
+                            >
+                              Folder Drive
+                            </Button>
+                            {cur.nilai !== '' && cur.nilai !== undefined && (
+                              <Badge tone="purple">Skor: {cur.nilai}{cur.bobot ? ` (Bobot ${cur.bobot})` : ''}</Badge>
+                            )}
+                          </td>
+                          <td className="border border-slate-300 px-2 py-3 text-center font-bold text-slate-700 bg-slate-50/40 align-middle">
+                            Deskripsi
+                          </td>
+                          {(rubrikPusat.columns || []).map((col) => {
+                            const isSelected = cur.colId === col.id || (col.skor !== '' && String(cur.nilai) === String(col.skor));
+                            const disabledCol = isReadOnlyAdmin || col.skor === '';
+                            return (
+                              <td
+                                key={col.id}
+                                onClick={() => {
+                                  if (disabledCol) return;
+                                  setScores((p) => ({
+                                    ...p,
+                                    [rd.key]: {
+                                      ...p[rd.key],
+                                      nilai: Number(col.skor),
+                                      bobot: col.bobot,
+                                      colId: col.id,
+                                    },
+                                  }));
+                                }}
+                                className={`border border-slate-300 p-2 text-[11px] leading-snug transition ${
+                                  disabledCol ? 'bg-slate-50/50 cursor-default' : 'cursor-pointer hover:bg-purple-50'
+                                } ${isSelected ? 'bg-purple-100 ring-2 ring-inset ring-purple-600 font-semibold text-purple-950' : 'text-slate-700'}`}
+                              >
+                                {rd.deskripsi?.[col.id] || <span className="text-slate-400 italic">-</span>}
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <FormField label="Catatan Akhir Penilaian RPL (opsional)">
+              <Textarea
+                rows={2}
+                disabled={isReadOnlyAdmin}
+                value={catatanAkhir}
+                onChange={(e) => setCatatanAkhir(e.target.value)}
+                placeholder="Ringkasan masukan penilai..."
+              />
+            </FormField>
+          </div>
+        )}
+
+        {selected && !isPusat && rubrik && (
           <div className="space-y-4">
             {/* Quick Drive Links */}
             <div className="p-3.5 rounded-xl bg-cyan-50 border border-cyan-200 flex flex-wrap items-center justify-between gap-2">

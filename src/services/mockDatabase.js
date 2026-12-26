@@ -352,6 +352,29 @@ const INITIAL_DB = {
     ],
   },
   rplScores: {},
+  rplScoresPusat: {},
+  rplRubrikPusat: {
+    judul: 'Rubrik Penilaian RPL Panitia Nasional (Pusat)',
+    deskripsi: '',
+    isFixed: false,
+    fixedAt: '',
+    fixedVersion: 0,
+    columns: [
+      { id: 'col_1', skor: '', bobot: '', ts: '' },
+      { id: 'col_2', skor: '', bobot: '', ts: '' },
+      { id: 'col_3', skor: '', bobot: '', ts: '' },
+      { id: 'col_4', skor: '', bobot: '', ts: '' },
+      { id: 'col_5', skor: '', bobot: '', ts: '' },
+      { id: 'col_6', skor: '', bobot: '', ts: '' },
+    ],
+    rows: [
+      { key: 'pedagogik', kode: '', mataKuliah: '', sks: '', deskripsi: { col_1: '', col_2: '', col_3: '', col_4: '', col_5: '', col_6: '' } },
+      { key: 'perangkat', kode: '', mataKuliah: '', sks: '', deskripsi: { col_1: '', col_2: '', col_3: '', col_4: '', col_5: '', col_6: '' } },
+      { key: 'profesional', kode: '', mataKuliah: '', sks: '', deskripsi: { col_1: '', col_2: '', col_3: '', col_4: '', col_5: '', col_6: '' } },
+      { key: 'administrasi', kode: '', mataKuliah: '', sks: '', deskripsi: { col_1: '', col_2: '', col_3: '', col_4: '', col_5: '', col_6: '' } },
+      { key: 'inovasi', kode: '', mataKuliah: '', sks: '', deskripsi: { col_1: '', col_2: '', col_3: '', col_4: '', col_5: '', col_6: '' } },
+    ],
+  },
   praUkin: {},
   verifikasiLaporDiri: {},
   laporDiriExtraMeta: {},
@@ -592,6 +615,8 @@ const ADMIN_READ_ONLY_ACTIONS = new Set([
   'verifikasi.list',
   'verifikasi.getResult',
   'rpl.getRubrik',
+  'rpl.getRubrikPusat',
+  'rpl.listPusatScores',
   'rpl.listForAssessor',
   'linieritas.getMaster',
   'kelas.getMhs',
@@ -630,6 +655,7 @@ function isMockAdminMutation(action) {
     a.startsWith('verifIdentitas.') ||
     a === 'rpl.saveAssessment' ||
     a === 'rpl.importScoresBatch' ||
+    a === 'rpl.importScoresPusatBatch' ||
     a === 'praUkin.verify'
   );
 }
@@ -1501,10 +1527,98 @@ async function mockCallInner(action, payload = {}, token = '') {
     return { ok: true, data: { inserted, updated, skipped } };
   }
 
+  if (action === 'rpl.getRubrikPusat') {
+    const defPusat = INITIAL_DB.rplRubrikPusat;
+    return { ok: true, data: db.rplRubrikPusat ? { ...defPusat, ...db.rplRubrikPusat } : structuredClone(defPusat) };
+  }
+
+  if (action === 'admin.saveRplRubrikPusat') {
+    if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+    const prev = db.rplRubrikPusat ? { ...INITIAL_DB.rplRubrikPusat, ...db.rplRubrikPusat } : structuredClone(INITIAL_DB.rplRubrikPusat);
+    const next = structuredClone(payload.rubrik || prev);
+    let clearedScores = 0;
+    if (payload.action === 'fix') {
+      const validCols = (next.columns || []).filter((c) => String(c.skor || '').trim() !== '' && Number.isFinite(Number(c.skor)));
+      if (!validCols.length) {
+        return { ok: false, message: 'Isi minimal 1 nilai Skor bulat pada kolom rubrik sebelum memfixasi.' };
+      }
+      next.isFixed = true;
+      next.fixedAt = new Date().toISOString();
+      next.fixedVersion = Number(prev.fixedVersion || 0) + 1;
+      if (payload.clearScores) {
+        clearedScores = Object.keys(db.rplScoresPusat || {}).length;
+        db.rplScoresPusat = {};
+      }
+    } else if (prev.isFixed) {
+      clearedScores = Object.keys(db.rplScoresPusat || {}).length;
+      db.rplScoresPusat = {};
+      next.isFixed = false;
+      next.fixedAt = '';
+      next.fixedVersion = Number(prev.fixedVersion || 0);
+    }
+    db.rplRubrikPusat = next;
+    writeDb(db);
+    return { ok: true, data: db.rplRubrikPusat, meta: { clearedScores } };
+  }
+
+  if (action === 'rpl.listPusatScores') {
+    if (session.role !== 'admin' && !hasPermission(session, 'penilaian_rpl')) return { ok: false, message: 'Akses ditolak.' };
+    return { ok: true, data: db.rplScoresPusat || {} };
+  }
+
+  if (action === 'rpl.importScoresPusatBatch') {
+    if (session.role !== 'admin') return { ok: false, message: 'Hanya Admin.' };
+    const rubP = db.rplRubrikPusat || INITIAL_DB.rplRubrikPusat;
+    if (!rubP.isFixed) return { ok: false, message: 'Rubrik RPL (Pusat) belum difiksasi.' };
+    if (!db.rplScoresPusat) db.rplScoresPusat = {};
+    const rowsIn = Array.isArray(payload.rows) ? payload.rows : [];
+    const bobotBySkor = {};
+    (rubP.columns || []).forEach((c) => {
+      if (String(c.skor || '').trim() !== '' && Number.isFinite(Number(c.skor))) {
+        bobotBySkor[String(Math.round(Number(c.skor)))] = Number(String(c.bobot || '').replace(',', '.'));
+      }
+    });
+    let inserted = 0; let updated = 0; let skipped = 0;
+    const nowIso = new Date().toISOString();
+    rowsIn.forEach((item) => {
+      const noAkun = String(item.noAkun || '').trim();
+      if (!noAkun) { skipped++; return; }
+      const p = db.peserta.find((x) => x.noAkun === noAkun);
+      if (p && p.statusAktif === 'Non-Aktif') { skipped++; return; }
+      const cleanScores = {};
+      let cnt = 0; let sumSkor = 0; let sumBobot = 0; let bCnt = 0;
+      (rubP.rows || []).forEach((rd) => {
+        const entry = item.scores?.[rd.key];
+        if (!entry || entry.nilai === '' || entry.nilai === null || entry.nilai === undefined || !Number.isFinite(Number(entry.nilai))) return;
+        const skorNum = Math.round(Number(entry.nilai));
+        const bVal = bobotBySkor[String(skorNum)];
+        cleanScores[rd.key] = { nilai: skorNum, bobot: Number.isFinite(bVal) ? bVal : '', catatan: entry.catatan || '' };
+        cnt++; sumSkor += skorNum;
+        if (Number.isFinite(bVal)) { sumBobot += bVal; bCnt++; }
+      });
+      if (cnt === 0) { skipped++; return; }
+      const existed = Boolean(db.rplScoresPusat[noAkun]);
+      db.rplScoresPusat[noAkun] = {
+        scores: cleanScores,
+        rataRata: Number((sumSkor / cnt).toFixed(2)),
+        bobotRataRata: bCnt > 0 ? Number((sumBobot / bCnt).toFixed(2)) : 0,
+        catatanAkhir: item.catatanAkhir || '',
+        assessedBy: item.staffId || session.nama,
+        assessedAt: nowIso,
+      };
+      if (item.staffId && p) p.verifikatorRpl = item.staffId;
+      if (existed) updated++; else inserted++;
+    });
+    writeDb(db);
+    return { ok: true, data: { inserted, updated, skipped } };
+  }
+
   if (action === 'rpl.listForAssessor') {
     if (session.role !== 'admin' && !hasPermission(session, 'penilaian_rpl')) {
       return { ok: false, message: 'Akses ditolak. Diperlukan izin Penilaian RPL dari Admin.' };
     }
+    const rType = String(payload?.rubrikType || db.settings?.rplActiveRubrikType || 'lptk').toLowerCase();
+    const scoreStore = rType === 'pusat' ? (db.rplScoresPusat || {}) : (db.rplScores || {});
     const list = db.peserta
       .filter((p) => db.rpl[p.noAkun])
       .filter((p) => session.role === 'admin' || p.verifikatorRpl === session.userId)
@@ -1517,7 +1631,7 @@ async function mockCallInner(action, payload = {}, token = '') {
         kelas: p.kelas,
         verifikatorRpl: p.verifikatorRpl || '',
         rpl: db.rpl[p.noAkun],
-        assessment: db.rplScores?.[p.noAkun] || null,
+        assessment: scoreStore[p.noAkun] || null,
       }));
     return { ok: true, data: list };
   }
@@ -1530,6 +1644,33 @@ async function mockCallInner(action, payload = {}, token = '') {
     if (!p || !db.rpl[payload.noAkun]) return { ok: false, message: 'Data RPL peserta tidak ditemukan.' };
     if (session.role !== 'admin' && p.verifikatorRpl !== session.userId) {
       return { ok: false, message: 'Peserta ini bukan bagian plot Penilaian RPL Anda.' };
+    }
+    const rType = String(payload?.rubrikType || db.settings?.rplActiveRubrikType || 'lptk').toLowerCase();
+    if (rType === 'pusat') {
+      if (!db.rplScoresPusat) db.rplScoresPusat = {};
+      const rubP = db.rplRubrikPusat || INITIAL_DB.rplRubrikPusat;
+      let cnt = 0; let sumSkor = 0; let sumBobot = 0; let bCnt = 0;
+      const cleanScores = {};
+      (rubP.rows || []).forEach((rd) => {
+        const entry = payload.scores?.[rd.key];
+        if (!entry || entry.nilai === '' || entry.nilai === null || entry.nilai === undefined || !Number.isFinite(Number(entry.nilai))) return;
+        const skorNum = Math.round(Number(entry.nilai));
+        const bVal = Number(String(entry.bobot ?? '').replace(',', '.'));
+        cleanScores[rd.key] = { nilai: skorNum, bobot: Number.isFinite(bVal) ? bVal : '', colId: entry.colId || '', catatan: entry.catatan || '' };
+        cnt++; sumSkor += skorNum;
+        if (Number.isFinite(bVal)) { sumBobot += bVal; bCnt++; }
+      });
+      const rec = {
+        scores: cleanScores,
+        rataRata: cnt > 0 ? Number((sumSkor / cnt).toFixed(2)) : 0,
+        bobotRataRata: bCnt > 0 ? Number((sumBobot / bCnt).toFixed(2)) : 0,
+        catatanAkhir: payload.catatanAkhir || '',
+        assessedBy: session.nama,
+        assessedAt: new Date().toISOString(),
+      };
+      db.rplScoresPusat[payload.noAkun] = rec;
+      writeDb(db);
+      return { ok: true, data: rec };
     }
     if (!db.rplScores) db.rplScores = {};
     const prev = db.rplScores[payload.noAkun] || null;

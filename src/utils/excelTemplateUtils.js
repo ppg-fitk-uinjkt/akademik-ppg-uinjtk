@@ -3142,3 +3142,267 @@ export async function downloadStaffPesertaDataExportXlsx({
   );
   return dataRows.length;
 }
+
+
+// ==================== RUBRIK RPL PANITIA NASIONAL (PUSAT) EXCEL ====================
+export async function downloadRplPusatMassScoreTemplateXlsx({
+  pesertaList = [],
+  staffList = [],
+  rubrikPusat = null,
+  scoresMap = {},
+  mode = 'template',
+} = {}) {
+  const ExcelJS = await loadExcelJs();
+  const wb = new ExcelJS.Workbook();
+  const colsDef = Array.isArray(rubrikPusat?.columns) ? rubrikPusat.columns : [];
+  const rowsDef = Array.isArray(rubrikPusat?.rows) ? rubrikPusat.rows : [];
+  const activeAssessors = getActiveRplAssessors(staffList);
+  const refList = activeAssessors.length > 0
+    ? activeAssessors
+    : (staffList || []).filter((s) => s && s.role !== 'admin' && Array.isArray(s.permissions) && s.permissions.includes('penilaian_rpl'));
+
+  const validSkorCols = colsDef.filter((c) => String(c.skor ?? '').trim() !== '' && Number.isFinite(Number(c.skor)));
+
+  // Sheet 1: Nilai RPL Pusat
+  const ws = wb.addWorksheet('Nilai RPL Pusat');
+  const headers = [
+    'No. Akun',
+    'ID Penilai',
+    ...rowsDef.map((r) => {
+      const k = String(r.kode || '').trim();
+      const n = String(r.mataKuliah || r.key || '').trim();
+      return k && n ? `${k} - ${n}` : (k || n);
+    }),
+    'Rata-Rata Skor',
+    'Rata-Rata Bobot',
+  ];
+  ws.columns = headers.map((h, i) => ({ header: h, width: i === 0 ? 20 : i === 1 ? 15 : 22 }));
+  const hdr = ws.getRow(1);
+  hdr.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 10 };
+  hdr.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF3B2F63' } };
+  hdr.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+  hdr.height = 34;
+
+  // Sheet 2: Referensi_Skor (for VLOOKUP Bobot formula)
+  const wsSkor = wb.addWorksheet('Referensi_Skor');
+  wsSkor.columns = [
+    { header: 'Skor', width: 12 },
+    { header: 'Bobot', width: 12 },
+    { header: 'Tahun Studi (TS)', width: 18 },
+  ];
+  const sHdr = wsSkor.getRow(1);
+  sHdr.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+  sHdr.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF334155' } };
+  validSkorCols.forEach((c) => {
+    const numB = Number(String(c.bobot || '').replace(',', '.'));
+    wsSkor.addRow([
+      Math.round(Number(c.skor)),
+      Number.isFinite(numB) ? numB : '',
+      String(c.ts || ''),
+    ]);
+  });
+  const skorLastRow = Math.max(2, validSkorCols.length + 1);
+
+  // Sheet 3: Rubrik_Pusat (display copy matching web table)
+  const wsRub = wb.addWorksheet('Rubrik_Pusat');
+  wsRub.mergeCells('A1:A3');
+  wsRub.getCell('A1').value = 'Mata kuliah RPL';
+  wsRub.getCell('A1').alignment = { vertical: 'middle', horizontal: 'center' };
+  wsRub.getCell('A1').font = { bold: true };
+  wsRub.getCell('B1').value = 'Skor';
+  wsRub.getCell('B2').value = 'Bobot';
+  wsRub.getCell('B3').value = 'Tahun Studi (TS)';
+  colsDef.forEach((c, idx) => {
+    wsRub.getCell(1, 3 + idx).value = c.skor;
+    wsRub.getCell(2, 3 + idx).value = c.bobot;
+    wsRub.getCell(3, 3 + idx).value = c.ts;
+    wsRub.getColumn(3 + idx).width = 28;
+  });
+  wsRub.getColumn(1).width = 26;
+  wsRub.getColumn(2).width = 16;
+  rowsDef.forEach((r, rIdx) => {
+    const exR = 4 + rIdx;
+    wsRub.getCell(exR, 1).value = [r.kode, r.mataKuliah, r.sks ? `(${r.sks})` : ''].filter(Boolean).join(' ');
+    wsRub.getCell(exR, 2).value = 'Deskripsi';
+    colsDef.forEach((c, cIdx) => {
+      wsRub.getCell(exR, 3 + cIdx).value = r.deskripsi?.[c.id] || '';
+      wsRub.getCell(exR, 3 + cIdx).alignment = { wrapText: true, vertical: 'top' };
+    });
+  });
+
+  // Sheet 4: Referensi_Penilai
+  const wsRef = wb.addWorksheet('Referensi_Penilai');
+  wsRef.columns = [
+    { header: 'ID Penilai', width: 16 },
+    { header: 'Nama Penilai', width: 32 },
+    { header: 'Username', width: 20 },
+    { header: 'Status', width: 14 },
+  ];
+  const rHdr = wsRef.getRow(1);
+  rHdr.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+  rHdr.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F766E' } };
+  refList.forEach((s) => {
+    const r = wsRef.addRow([String(s.staffId || ''), String(s.nama || ''), String(s.username || ''), String(s.statusAkun || '')]);
+    r.getCell(1).numFmt = '@';
+  });
+  const refLastRow = Math.max(2, refList.length + 1);
+
+  const activePeserta = (pesertaList || []).filter((p) => p.statusAktif !== 'Non-Aktif');
+  const dataList = mode === 'export'
+    ? activePeserta
+    : (activePeserta.length > 0 ? activePeserta : [{ noAkun: '91000090199001', verifikatorRpl: refList[0]?.staffId || '' }]);
+
+  const mkStartCol = 3;
+  const mkEndCol = 2 + rowsDef.length;
+  const mkStartLet = excelColLetter(mkStartCol);
+  const mkEndLet = excelColLetter(mkEndCol);
+  const avgSkorCol = mkEndCol + 1;
+  const avgBobotCol = mkEndCol + 2;
+
+  dataList.forEach((p, idx) => {
+    const exR = idx + 2;
+    const cA = ws.getCell(exR, 1);
+    cA.value = String(p.noAkun || '');
+    cA.numFmt = '@';
+    const cB = ws.getCell(exR, 2);
+    cB.value = String(p.verifikatorRpl || '');
+    cB.numFmt = '@';
+    if (refList.length > 0) {
+      cB.dataValidation = { type: 'list', allowBlank: true, formulae: [`Referensi_Penilai!$A$2:$A$${refLastRow}`], showErrorMessage: false };
+    }
+
+    const existing = scoresMap?.[p.noAkun]?.scores || {};
+    const bobotParts = [];
+    rowsDef.forEach((rd, rIdx) => {
+      const col = mkStartCol + rIdx;
+      const cell = ws.getCell(exR, col);
+      const colLet = excelColLetter(col);
+      if (mode === 'export' && existing[rd.key]?.nilai !== undefined && existing[rd.key]?.nilai !== '') {
+        cell.value = Math.round(Number(existing[rd.key].nilai));
+      }
+      cell.numFmt = '0';
+      cell.alignment = { horizontal: 'center', vertical: 'middle' };
+      if (validSkorCols.length > 0) {
+        cell.dataValidation = {
+          type: 'list',
+          allowBlank: true,
+          formulae: [`Referensi_Skor!$A$2:$A$${skorLastRow}`],
+          showErrorMessage: false,
+        };
+      }
+      bobotParts.push(`IFERROR(VLOOKUP(${colLet}${exR},Referensi_Skor!$A$2:$B$${skorLastRow},2,FALSE),0)`);
+    });
+
+    const cAvg = ws.getCell(exR, avgSkorCol);
+    cAvg.value = { formula: `IF(COUNT(${mkStartLet}${exR}:${mkEndLet}${exR})>0,AVERAGE(${mkStartLet}${exR}:${mkEndLet}${exR}),"")` };
+    cAvg.numFmt = '0.00';
+    cAvg.alignment = { horizontal: 'center', vertical: 'middle' };
+    cAvg.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF5F3FF' } };
+
+    const cBob = ws.getCell(exR, avgBobotCol);
+    cBob.value = {
+      formula: `IF(COUNT(${mkStartLet}${exR}:${mkEndLet}${exR})>0,(${bobotParts.join('+')})/COUNT(${mkStartLet}${exR}:${mkEndLet}${exR}),"")`,
+    };
+    cBob.numFmt = '0.00';
+    cBob.alignment = { horizontal: 'center', vertical: 'middle' };
+    cBob.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFECFDF5' } };
+
+    for (let c = 1; c <= avgBobotCol; c++) ws.getCell(exR, c).border = THIN_BORDER;
+  });
+
+  ws.views = [{ state: 'frozen', xSplit: 2, ySplit: 1 }];
+  const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  const buf = await wb.xlsx.writeBuffer();
+  downloadExcelBuffer(
+    buf,
+    mode === 'export' ? `Export_Nilai_RPL_Pusat_${stamp}.xlsx` : `Template_Input_Massal_Nilai_RPL_Pusat_${stamp}.xlsx`
+  );
+  return dataList.length;
+}
+
+export async function parseRplPusatMassScoreImportFile(file, rubrikPusat) {
+  const rowsDef = Array.isArray(rubrikPusat?.rows) ? rubrikPusat.rows : [];
+  const colsDef = Array.isArray(rubrikPusat?.columns) ? rubrikPusat.columns : [];
+  const bobotBySkor = new Map();
+  colsDef.forEach((c) => {
+    if (String(c.skor ?? '').trim() !== '' && Number.isFinite(Number(c.skor))) {
+      const bNum = Number(String(c.bobot || '').replace(',', '.'));
+      bobotBySkor.set(Math.round(Number(c.skor)), Number.isFinite(bNum) ? bNum : NaN);
+    }
+  });
+
+  const buf = await file.arrayBuffer();
+  let matrix = [];
+  try {
+    const ExcelJS = await loadExcelJs();
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(buf);
+    const ws = wb.getWorksheet('Nilai RPL Pusat') || wb.worksheets[0];
+    for (let r = 1; r <= ws.rowCount; r++) {
+      const arr = [];
+      for (let c = 1; c <= ws.columnCount; c++) {
+        const val = ws.getCell(r, c).value;
+        arr.push(val && typeof val === 'object' ? (val.result ?? '') : (val ?? ''));
+      }
+      matrix.push(arr);
+    }
+  } catch {
+    const XLSX = await loadXlsx();
+    const wb = XLSX.read(buf, { type: 'array' });
+    matrix = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' });
+  }
+
+  if (matrix.length < 2) throw new Error('File Excel kosong.');
+  const norm = (v) => String(v || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const headers = (matrix[0] || []).map(norm);
+  const akunCol = headers.findIndex((h) => h.includes('no. akun') || h.includes('no akun') || h.includes('nomor akun'));
+  const penilaiCol = headers.findIndex((h) => h.includes('id penilai') || h.includes('kode penilai'));
+  if (akunCol === -1) throw new Error('Kolom "No. Akun" tidak ditemukan.');
+
+  const mkMappings = [];
+  headers.forEach((h, cIdx) => {
+    if (cIdx === akunCol || cIdx === penilaiCol || h.includes('rata-rata')) return;
+    const matched = rowsDef.find((rd) => {
+      const full = norm([rd.kode, rd.mataKuliah].filter(Boolean).join(' - '));
+      return (full && h === full) || (rd.kode && h.includes(norm(rd.kode))) || (rd.mataKuliah && h.includes(norm(rd.mataKuliah))) || h === norm(rd.key);
+    });
+    if (matched) mkMappings.push({ colIdx: cIdx, key: matched.key });
+  });
+  if (!mkMappings.length) throw new Error('Kolom Mata Kuliah RPL tidak cocok dengan Rubrik Pusat yang difiksasi.');
+
+  const rows = [];
+  const warnings = [];
+  for (let r = 1; r < matrix.length; r++) {
+    const line = matrix[r] || [];
+    const noAkun = cleanAkunImport(line[akunCol]);
+    if (!noAkun) continue;
+    const staffId = penilaiCol !== -1 ? String(line[penilaiCol] || '').trim() : '';
+    const scores = {};
+    let cnt = 0; let sumSkor = 0; let sumBobot = 0; let bCnt = 0;
+    mkMappings.forEach((m) => {
+      const raw = line[m.colIdx];
+      if (raw === '' || raw === null || raw === undefined) return;
+      const num = Math.round(Number(String(raw).replace(',', '.')));
+      if (!Number.isFinite(num) || num < 0 || num > 100) {
+        warnings.push(`Baris ${r + 1} (${noAkun}): nilai "${raw}" tidak valid.`);
+        return;
+      }
+      if (bobotBySkor.size > 0 && !bobotBySkor.has(num)) {
+        warnings.push(`Baris ${r + 1} (${noAkun}): skor ${num} tidak ada di kolom Rubrik Pusat.`);
+      }
+      const bVal = bobotBySkor.get(num);
+      scores[m.key] = { nilai: num, bobot: Number.isFinite(bVal) ? bVal : '' };
+      cnt++; sumSkor += num;
+      if (Number.isFinite(bVal)) { sumBobot += bVal; bCnt++; }
+    });
+    if (!cnt) continue;
+    rows.push({
+      noAkun,
+      staffId,
+      scores,
+      rataRata: Number((sumSkor / cnt).toFixed(2)),
+      bobotRataRata: bCnt > 0 ? Number((sumBobot / bCnt).toFixed(2)) : 0,
+    });
+  }
+  return { rows, warnings };
+}

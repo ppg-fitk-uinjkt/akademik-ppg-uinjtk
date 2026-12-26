@@ -50,19 +50,23 @@ import MasterAndPlottingModal from '../../components/shared/MasterAndPlottingMod
 import QuickPlotModal from '../../components/shared/QuickPlotModal';
 import ModuleStatusControlCard from '../../components/shared/ModuleStatusControlCard';
 import RplMassScoreSection from './RplMassScoreSection';
+import RubrikPusatEditor from './RubrikPusatEditor';
+import RplPusatMassScoreSection from './RplPusatMassScoreSection';
 
 export default function AdminRplPage({ viewMode = 'monitoring', onNavigate }) {
   const { bootstrap, updateSettingsLocal } = useConfig();
   const { showToast } = useToast();
 
-  const [tab, setTab] = useState(viewMode); // 'monitoring' | 'plotting' | 'rubrik' | 'input-massal' | 'pengaturan'
+  const [tab, setTab] = useState(viewMode); // 'monitoring' | 'plotting' | 'rubrik' | 'rubrik-pusat' | 'input-massal' | 'input-massal-pusat' | 'pengaturan'
   useEffect(() => {
     setTab(viewMode);
   }, [viewMode]);
 
   const { peserta, staff, loading, forceRefresh: refreshMonitoring } = useMonitoringData();
   const [rubrik, setRubrik] = useState(null);
+  const [rubrikPusat, setRubrikPusat] = useState(null);
   const [rplSettings, setRplSettings] = useState({
+    rplActiveRubrikType: 'lptk',
     rplRequireLaporDiri: 'Ya',
     rplLockTitle: 'Akses RPL Belum Terbuka — Selesaikan Lapor Diri Terlebih Dahulu',
     rplLockMessage:
@@ -73,6 +77,7 @@ export default function AdminRplPage({ viewMode = 'monitoring', onNavigate }) {
   useEffect(() => {
     if (bootstrap.settings) {
       setRplSettings({
+        rplActiveRubrikType: bootstrap.settings.rplActiveRubrikType === 'pusat' ? 'pusat' : 'lptk',
         rplRequireLaporDiri: bootstrap.settings.rplRequireLaporDiri || 'Ya',
         rplLockTitle:
           bootstrap.settings.rplLockTitle ||
@@ -103,10 +108,12 @@ export default function AdminRplPage({ viewMode = 'monitoring', onNavigate }) {
   const [fixingRubrik, setFixingRubrik] = useState(false);
 
   const loadRubrik = useCallback(async () => {
-    const rubRes = await callApi('rpl.getRubrik');
-    if (rubRes?.ok && rubRes.data) {
-      setRubrik(rubRes.data);
-    }
+    const [rubRes, pusatRes] = await Promise.all([
+      callApi('rpl.getRubrik'),
+      callApi('rpl.getRubrikPusat'),
+    ]);
+    if (rubRes?.ok && rubRes.data) setRubrik(rubRes.data);
+    if (pusatRes?.ok && pusatRes.data) setRubrikPusat(pusatRes.data);
   }, []);
 
   const loadData = useCallback(async () => {
@@ -441,6 +448,7 @@ export default function AdminRplPage({ viewMode = 'monitoring', onNavigate }) {
     setSavingSettings(true);
     try {
       const nextPatch = {
+        rplActiveRubrikType: rplSettings.rplActiveRubrikType === 'pusat' ? 'pusat' : 'lptk',
         rplRequireLaporDiri: rplSettings.rplRequireLaporDiri === 'Tidak' ? 'Tidak' : 'Ya',
         rplLockTitle:
           rplSettings.rplLockTitle.trim() ||
@@ -613,9 +621,13 @@ export default function AdminRplPage({ viewMode = 'monitoring', onNavigate }) {
             {tab === 'monitoring'
               ? 'Monitoring RPL'
               : tab === 'rubrik'
-              ? 'Rubrik & Redaksi Nilai RPL'
+              ? 'Rubrik & Redaksi Nilai (LPTK)'
+              : tab === 'rubrik-pusat'
+              ? 'Rubrik & Redaksi Nilai (Pusat)'
               : tab === 'input-massal'
-              ? 'Input Massal Penilaian RPL'
+              ? 'Input Massal Nilai RPL (LPTK)'
+              : tab === 'input-massal-pusat'
+              ? 'Input Massal Nilai RPL (Pusat)'
               : tab === 'pengaturan'
               ? 'Pengaturan RPL'
               : 'Data & Plotting Penilai RPL'}
@@ -623,7 +635,7 @@ export default function AdminRplPage({ viewMode = 'monitoring', onNavigate }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 self-start">
-          {tab !== 'pengaturan' && tab !== 'rubrik' && tab !== 'input-massal' && (
+          {tab !== 'pengaturan' && tab !== 'rubrik' && tab !== 'rubrik-pusat' && tab !== 'input-massal' && tab !== 'input-massal-pusat' && (
             <>
               <Button
                 variant="primary"
@@ -696,7 +708,17 @@ export default function AdminRplPage({ viewMode = 'monitoring', onNavigate }) {
               }`}
             >
               <Sliders className="w-3.5 h-3.5" />
-              Rubrik Nilai
+              Rubrik (LPTK)
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('rubrik-pusat')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${
+                tab === 'rubrik-pusat' ? 'bg-white ppg-text-primary shadow-sm' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Sliders className="w-3.5 h-3.5" />
+              Rubrik (Pusat)
             </button>
             <button
               type="button"
@@ -706,7 +728,17 @@ export default function AdminRplPage({ viewMode = 'monitoring', onNavigate }) {
               }`}
             >
               <FileSpreadsheet className="w-3.5 h-3.5" />
-              Input Massal
+              Massal (LPTK)
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('input-massal-pusat')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${
+                tab === 'input-massal-pusat' ? 'bg-white ppg-text-primary shadow-sm' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" />
+              Massal (Pusat)
             </button>
             <button
               type="button"
@@ -1259,6 +1291,14 @@ export default function AdminRplPage({ viewMode = 'monitoring', onNavigate }) {
         </div>
       )}
 
+      {tab === 'rubrik-pusat' && rubrikPusat && (
+        <RubrikPusatEditor
+          rubrikPusat={rubrikPusat}
+          setRubrikPusat={setRubrikPusat}
+          onAfterChange={loadRubrik}
+        />
+      )}
+
       {tab === 'input-massal' && (
         <RplMassScoreSection
           peserta={peserta}
@@ -1267,6 +1307,16 @@ export default function AdminRplPage({ viewMode = 'monitoring', onNavigate }) {
           onNavigateTab={(nextTab) => setTab(nextTab)}
           onNavigateRoute={onNavigate}
           onRefresh={loadData}
+        />
+      )}
+
+      {tab === 'input-massal-pusat' && (
+        <RplPusatMassScoreSection
+          peserta={peserta}
+          staff={staff}
+          rubrikPusat={rubrikPusat}
+          onNavigateTab={(nextTab) => setTab(nextTab)}
+          onNavigateRoute={onNavigate}
         />
       )}
 
@@ -1283,6 +1333,54 @@ export default function AdminRplPage({ viewMode = 'monitoring', onNavigate }) {
           />
 
           <form onSubmit={handleSaveRplSettings} className="space-y-4">
+            <Card title="Rubrik Aktif untuk Live Penilaian RPL (Penilai)" icon={Sliders} accent="purple">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setRplSettings((p) => ({ ...p, rplActiveRubrikType: 'lptk' }))}
+                  className={`text-left p-4 rounded-xl border-2 transition ${
+                    rplSettings.rplActiveRubrikType === 'lptk'
+                      ? 'border-blue-600 bg-blue-50/70 ring-2 ring-blue-500/20'
+                      : 'border-slate-200 bg-white hover:border-blue-300'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-extrabold text-slate-900">Rubrik LPTK (UIN)</span>
+                    <Badge tone={rplSettings.rplActiveRubrikType === 'lptk' ? 'info' : 'neutral'}>
+                      {rplSettings.rplActiveRubrikType === 'lptk' ? 'Aktif' : 'Pilih'}
+                    </Badge>
+                  </div>
+                  <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">
+                    Penilai menilai menggunakan 5 komponen &amp; sub-indikator LPTK. Nilai tersimpan di sheet <code>Nilai_RPL</code>.
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setRplSettings((p) => ({ ...p, rplActiveRubrikType: 'pusat' }))}
+                  className={`text-left p-4 rounded-xl border-2 transition ${
+                    rplSettings.rplActiveRubrikType === 'pusat'
+                      ? 'border-purple-600 bg-purple-50/70 ring-2 ring-purple-500/20'
+                      : 'border-slate-200 bg-white hover:border-purple-300'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-extrabold text-slate-900">Rubrik Pusat (Panitia Nasional)</span>
+                    <Badge tone={rplSettings.rplActiveRubrikType === 'pusat' ? 'purple' : 'neutral'}>
+                      {rplSettings.rplActiveRubrikType === 'pusat' ? 'Aktif' : 'Pilih'}
+                    </Badge>
+                  </div>
+                  <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">
+                    Penilai menilai menggunakan tabel matriks Skor bulat, Bobot, TS &amp; Deskripsi. Nilai tersimpan di sheet <code>Nilai_RPL_Pusat</code>.
+                  </p>
+                </button>
+              </div>
+              <div className="mt-3 flex justify-end">
+                <Button type="submit" variant="primary" size="sm" icon={Save} loading={savingSettings}>
+                  Simpan Pilihan Rubrik
+                </Button>
+              </div>
+            </Card>
             <StatusBanner tone="info" title="Prasyarat Penyelesaian Lapor Diri untuk Akses RPL">
               Jika aturan ini diaktifkan, peserta yang belum mengirim formulir <strong>Lapor Diri</strong> tidak dapat
               membuka atau mengisi menu <strong>RPL</strong> dan akan melihat redaksi pengumuman di bawah ini.
