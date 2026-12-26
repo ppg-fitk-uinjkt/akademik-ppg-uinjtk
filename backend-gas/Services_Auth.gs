@@ -195,7 +195,7 @@ function handleLoginStaff_(payload) {
 
 function handleGetMe_(session) {
   const currentEpoch = getSessionEpoch_();
-  if (String(session.epoch || '') !== String(currentEpoch)) {
+  if (session.role !== 'admin' && String(session.epoch || '') !== String(currentEpoch)) {
     return {
       ok: false,
       code: 'SESSION_INVALIDATED',

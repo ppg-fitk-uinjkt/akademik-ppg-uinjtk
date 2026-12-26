@@ -935,7 +935,7 @@ async function mockCallInner(action, payload = {}, token = '') {
   }
 
   if (action === 'auth.me') {
-    if (String(session.epoch || '') !== String(db.sessionEpoch || '1')) {
+    if (session.role !== 'admin' && String(session.epoch || '') !== String(db.sessionEpoch || '1')) {
       return {
         ok: false,
         code: 'SESSION_INVALIDATED',
